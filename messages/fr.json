@@ -65,6 +65,7 @@
 	"account_source": "Source",
 	"account_opening_balance": "Solde d’ouverture",
 	"account_current_balance": "Solde actuel",
+	"account_balance_as_of": "Au {date}",
 	"account_incoming": "Entrées",
 	"account_outgoing": "Sorties",
 	"account_transaction_count": "Transactions",

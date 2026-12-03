@@ -7,6 +7,7 @@ export interface ReconciledCheckpoint extends BalanceCheckpoint {
 }
 export interface BalanceResult {
 	current_balance_cents: number;
+	current_balance_date: string | null;
 	anchor: BalanceCheckpoint | null;
 	checkpoints: ReconciledCheckpoint[];
 	mismatch_count: number;
@@ -29,6 +30,10 @@ export function calculateBalance(
 	);
 	const anchor = ordered.find((checkpoint) => !checkpoint.ignored) ?? null;
 	const included = transactions.filter((transaction) => !transaction.excluded);
+	const currentBalanceDate = included.reduce<string | null>((latest, transaction) => {
+		const date = transaction.date.slice(0, 10);
+		return date > (latest ?? '') ? date : latest;
+	}, anchor?.date ?? null);
 	const sumBetween = (after: string, through?: string) =>
 		included
 			.filter(
@@ -52,6 +57,7 @@ export function calculateBalance(
 	});
 	return {
 		current_balance_cents: anchor ? anchor.balance_cents + sumBetween(anchor.date) : sumBetween(''),
+		current_balance_date: currentBalanceDate,
 		anchor,
 		checkpoints: reconciled,
 		mismatch_count: reconciled.filter(

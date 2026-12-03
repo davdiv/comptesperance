@@ -65,6 +65,7 @@
 	"account_source": "Source",
 	"account_opening_balance": "Opening balance",
 	"account_current_balance": "Current balance",
+	"account_balance_as_of": "As of {date}",
 	"account_incoming": "Incoming",
 	"account_outgoing": "Outgoing",
 	"account_transaction_count": "Transactions",
