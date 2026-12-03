@@ -223,6 +223,42 @@ test('writer edit mode, account, transaction, allocation, large evidence and CSV
 	await signOut(page);
 });
 
+test('adds, warns about and manually replaces a pending bank transaction', async ({ page }) => {
+	await signIn(page, 'alice');
+	await page.getByRole('button', { name: 'Switch to edit mode', exact: true }).click();
+	const accountName = 'E2E pending checking';
+	const accountUrl = await createAccount(page, accountName, 'csv');
+	await page.getByText('New pending transaction', { exact: true }).click();
+	const form = page.locator('form[action="?/add_transaction"]');
+	await form.locator('[name="date"]').fill('2026-09-28');
+	await form.locator('[name="amount"]').fill('57.90');
+	await form.locator('[name="label"]').fill('Temporary deposit');
+	await form.locator('[name="notes"]').fill('Keep this note');
+	await form.getByRole('button', { name: 'Create', exact: true }).click();
+	const pending = page.getByRole('link', { name: 'Temporary deposit', exact: true });
+	await expect(pending.locator('..')).toContainText('Pending');
+	await pending.click();
+	await expect(page.getByText('No eligible bank transaction', { exact: false })).toBeVisible();
+	await importStatement(page, accountName, 'ccp');
+	await page.goto('/warnings');
+	const warning = page.locator('article').filter({ hasText: 'Temporary deposit' });
+	await warning.getByRole('link', { name: 'Pending transaction to reconcile' }).click();
+	const field = page.getByRole('combobox', { name: 'Bank transaction', exact: true });
+	const option = field.locator('option').nth(1);
+	await expect(option).toContainText('57.90');
+	const bankId = await option.getAttribute('value');
+	await field.selectOption(bankId!);
+	await page.getByRole('button', { name: 'Replace pending transaction', exact: true }).click();
+	await expect(page).toHaveURL(new RegExp(encodeURIComponent(bankId!) + '$'));
+	await expect(page.getByRole('heading', { name: 'Temporary deposit' })).toHaveCount(0);
+	await expect(page.locator('dd').filter({ hasText: 'Keep this note' })).toBeVisible();
+	await expectWriterCommit();
+	await page.goto(accountUrl);
+	await expect(pending).toHaveCount(0);
+	await page.goto('/warnings');
+	await expect(warning).toHaveCount(0);
+});
+
 test('transaction pagination and internal-transfer selections, allocation movement and responsive layout', async ({
 	page,
 	baseURL

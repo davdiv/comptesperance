@@ -2,13 +2,15 @@
 	import type { TransactionView } from '#lib/server/queries.ts';
 	import { formatDate } from '#lib/format.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import PendingTransactionBadge from '#lib/components/PendingTransactionBadge.svelte';
 	import Amount from './Amount.svelte';
 	let {
 		members,
 		accountNames,
 		canRemove = false
 	}: {
-		members: Pick<TransactionView, 'account_id' | 'id' | 'date' | 'label' | 'amount_cents'>[];
+		members: (Pick<TransactionView, 'account_id' | 'id' | 'date' | 'label' | 'amount_cents'> &
+			Partial<Pick<TransactionView, 'is_pending'>>)[];
 		accountNames: Record<string, string>;
 		canRemove?: boolean;
 	} = $props();
@@ -24,6 +26,7 @@
 					>{accountNames[member.account_id] ?? member.account_id} · {formatDate(member.date)}</span
 				>{member.label}</a
 			>
+			{#if member.is_pending}<PendingTransactionBadge />{/if}
 			<Amount cents={member.amount_cents} class="shrink-0" />
 			{#if canRemove}<form method="POST" action="?/unlink_transfer">
 					<input type="hidden" name="member" value={member.account_id + ':' + member.id} /><button

@@ -12,6 +12,7 @@ import type {
 	ThirdParty,
 	TransactionAnnotation
 } from '#lib/types.ts';
+import { pendingReplacementDistance } from '#lib/server/pending-transactions.ts';
 import { ensureConfig } from './config';
 import { detectCsvFormat, parseCsvStatement } from './csv';
 import { getEnv } from './env';
@@ -110,6 +111,7 @@ async function readStoredAccount(root: string, id: string): Promise<StoredAccoun
 	const file: StoredAccountFile = {
 		account,
 		dir,
+		transactions: parsed.transactions ?? [],
 		checkpoints: parsed.checkpoints ?? [],
 		ignored_statement_checkpoints: parsed.ignored_statement_checkpoints ?? []
 	};
@@ -118,8 +120,6 @@ async function readStoredAccount(root: string, id: string): Promise<StoredAccoun
 			path.join(dir, 'annotations.json'),
 			{}
 		);
-	} else {
-		file.transactions = parsed.transactions ?? [];
 	}
 	return file;
 }
@@ -128,21 +128,42 @@ async function writeStoredAccount(root: string, file: StoredAccountFile): Promis
 	const { dir, ...stored } = file;
 	const payload: AccountFile = {
 		account: stored.account,
+		transactions: stored.transactions ?? [],
 		checkpoints: stored.checkpoints ?? [],
 		ignored_statement_checkpoints: stored.ignored_statement_checkpoints ?? []
 	};
-	if (stored.account.source === 'manual') {
-		payload.transactions = stored.transactions ?? [];
-		await writeJsonFile(path.join(dir, 'account.json'), payload);
-	} else {
-		payload.annotations = stored.annotations ?? {};
-		await writeJsonFile(path.join(dir, 'account.json'), {
-			account: stored.account,
-			checkpoints: payload.checkpoints,
-			ignored_statement_checkpoints: payload.ignored_statement_checkpoints
-		});
-		await writeJsonFile(path.join(dir, 'annotations.json'), payload.annotations);
-	}
+	await writeJsonFile(path.join(dir, 'account.json'), payload);
+	if (stored.account.source === 'csv')
+		await writeJsonFile(path.join(dir, 'annotations.json'), stored.annotations ?? {});
+}
+
+function* storedTransactionMetadata(file: StoredAccountFile) {
+	for (const transaction of file.transactions ?? []) yield [transaction.id, transaction] as const;
+	yield* Object.entries(file.annotations ?? {});
+}
+
+function manualTransaction(file: StoredAccountFile, id: string) {
+	return file.transactions?.find((transaction) => transaction.id === id);
+}
+
+function csvAnnotation(file: StoredAccountFile, id: string): TransactionAnnotation {
+	return file.annotations?.[id] ?? {};
+}
+
+function transactionMetadata(
+	file: StoredAccountFile,
+	id: string,
+	notFound = 'Transaction not found'
+) {
+	const transaction = manualTransaction(file, id);
+	if (transaction) return { source: 'manual' as const, data: transaction };
+	if (file.account.source !== 'csv') throw new Error(notFound);
+	return { source: 'csv' as const, data: csvAnnotation(file, id) };
+}
+
+function storeAnnotation(file: StoredAccountFile, id: string, annotation: TransactionAnnotation) {
+	const annotations = (file.annotations ??= {});
+	annotations[id] = annotation;
 }
 
 export async function listStoredAccounts(root?: string): Promise<StoredAccountFile[]> {
@@ -244,7 +265,6 @@ export async function createManualTransaction(
 	const repo = await repoRoot(root);
 	const file = await readStoredAccount(repo, accountId);
 	if (!file) throw new Error('Account not found');
-	if (file.account.source !== 'manual') throw new Error('Account is not manual');
 	const timestamp = now();
 	const transaction: ManualTransaction = cleanManualTransaction({
 		...input,
@@ -267,7 +287,6 @@ export async function updateManualTransaction(
 	const repo = await repoRoot(root);
 	const file = await readStoredAccount(repo, accountId);
 	if (!file) throw new Error('Account not found');
-	if (file.account.source !== 'manual') throw new Error('Account is not manual');
 	const transactions = file.transactions ?? [];
 	const index = transactions.findIndex((transaction) => transaction.id === transactionId);
 	if (index === -1) throw new Error('Transaction not found');
@@ -294,8 +313,7 @@ export async function deleteManualTransaction(
 	const repo = await repoRoot(root);
 	const file = await readStoredAccount(repo, accountId);
 	if (!file) throw new Error('Account not found');
-	if (file.account.source !== 'manual') throw new Error('Account is not manual');
-	const transaction = (file.transactions ?? []).find((item) => item.id === transactionId);
+	const transaction = manualTransaction(file, transactionId);
 	if (!transaction) throw new Error('Transaction not found');
 	await removeTransferMemberInternal(repo, {
 		account_id: accountId,
@@ -303,11 +321,10 @@ export async function deleteManualTransaction(
 	});
 	const currentFile = await readStoredAccount(repo, accountId);
 	if (!currentFile) throw new Error('Account not found');
-	file.transactions = currentFile.transactions;
-	file.transactions = (file.transactions ?? []).filter(
+	currentFile.transactions = (currentFile.transactions ?? []).filter(
 		(transaction) => transaction.id !== transactionId
 	);
-	await writeStoredAccount(repo, file);
+	await writeStoredAccount(repo, currentFile);
 	await commitData(repo, `data: delete transaction ${transactionId} from ${accountId}`);
 }
 
@@ -354,22 +371,48 @@ export async function upsertAnnotation(
 		payment_mode_id:
 			annotation.payment_mode_id ?? file.annotations?.[transactionId]?.payment_mode_id
 	});
-	const annotations = { ...(file.annotations ?? {}) };
-	if (isEmptyAnnotation(cleaned)) delete annotations[transactionId];
-	else annotations[transactionId] = cleaned;
-	file.annotations = annotations;
+	if (isEmptyAnnotation(cleaned)) {
+		if (file.annotations) delete file.annotations[transactionId];
+	} else storeAnnotation(file, transactionId, cleaned);
 	await writeStoredAccount(repo, file);
 	await commitData(repo, `data: annotate transaction ${transactionId} in ${accountId}`);
+}
+
+export async function replacePendingTransaction(
+	ref: TransactionRef,
+	bankId: string,
+	root?: string
+): Promise<void> {
+	const repo = await repoRoot(root);
+	const file = await readStoredAccount(repo, ref.account_id);
+	const pending = file && manualTransaction(file, ref.transaction_id);
+	if (!file || file.account.source !== 'csv' || !pending || manualTransaction(file, bankId))
+		throw new Error('Invalid pending replacement');
+	const bank = await findCsvTransaction(file, bankId);
+	const existing = csvAnnotation(file, bankId);
+	if (pendingReplacementDistance(pending, { ...bank, transfer_id: existing.transfer_id }) === null)
+		throw new Error('Invalid pending replacement');
+	const merged = cleanAnnotation({
+		notes: pending.notes?.trim() || existing.notes,
+		category_id: pending.category_id || existing.category_id,
+		payment_mode_id: pending.payment_mode_id || existing.payment_mode_id,
+		third_party_id: pending.third_party_id || existing.third_party_id,
+		allocations: pending.allocations?.length ? pending.allocations : existing.allocations,
+		evidence: pending.evidence?.length ? pending.evidence : existing.evidence,
+		transfer_id: pending.transfer_id || existing.transfer_id,
+		excluded: pending.excluded ?? existing.excluded
+	});
+	if (merged.allocations) validateAllocations(bank.amount_cents, merged.allocations);
+	if (!isEmptyAnnotation(merged)) storeAnnotation(file, bankId, merged);
+	file.transactions = file.transactions?.filter((transaction) => transaction !== pending);
+	await writeStoredAccount(repo, file);
+	await commitData(repo, `data: replace pending transaction ${pending.id} in ${ref.account_id}`);
 }
 
 async function storedTransferMembers(root: string, id: string): Promise<TransactionRef[]> {
 	const members: TransactionRef[] = [];
 	for (const file of await listStoredAccounts(root)) {
-		const items =
-			file.account.source === 'manual'
-				? (file.transactions ?? []).map((item) => [item.id, item] as const)
-				: Object.entries(file.annotations ?? {});
-		for (const [transaction_id, item] of items)
+		for (const [transaction_id, item] of storedTransactionMetadata(file))
 			if (item.transfer_id === id) members.push({ account_id: file.account.id, transaction_id });
 	}
 	return members;
@@ -377,26 +420,21 @@ async function storedTransferMembers(root: string, id: string): Promise<Transact
 async function transferRecord(root: string, ref: TransactionRef) {
 	const file = await readStoredAccount(root, ref.account_id);
 	if (!file) throw new Error('transfer_invalid');
-	if (file.account.source === 'manual') {
-		const transaction = file.transactions?.find((item) => item.id === ref.transaction_id);
-		if (!transaction) throw new Error('transfer_invalid');
-		return { file, transaction };
-	}
-	await findCsvTransaction(file, ref.transaction_id);
-	return { file, transaction: file.annotations?.[ref.transaction_id] ?? {} };
+	const metadata = transactionMetadata(file, ref.transaction_id, 'transfer_invalid');
+	if (metadata.source === 'csv') await findCsvTransaction(file, ref.transaction_id);
+	return { file, transaction: metadata.data };
 }
 async function setTransferId(root: string, ref: TransactionRef, transfer_id: string | null) {
 	const file = await readStoredAccount(root, ref.account_id);
 	if (!file) return;
-	if (file.account.source === 'manual') {
-		file.transactions = (file.transactions ?? []).map((item) =>
-			item.id === ref.transaction_id ? { ...item, transfer_id } : item
-		);
+	const metadata = transactionMetadata(file, ref.transaction_id);
+	if (metadata.source === 'manual') {
+		metadata.data.transfer_id = transfer_id;
 	} else {
-		file.annotations = {
-			...file.annotations,
-			[ref.transaction_id]: { ...file.annotations?.[ref.transaction_id], transfer_id }
-		};
+		storeAnnotation(file, ref.transaction_id, {
+			...metadata.data,
+			transfer_id
+		});
 	}
 	await writeStoredAccount(root, file);
 }
@@ -546,9 +584,7 @@ export async function deleteProject(id: string, root?: string): Promise<void> {
 	if (!(await readProjectFile(repo, id))) throw new Error('Project not found');
 	for (const file of await listStoredAccounts(repo)) {
 		let changed = false;
-		for (const item of file.account.source === 'manual'
-			? (file.transactions ?? [])
-			: Object.values(file.annotations ?? {})) {
+		for (const [, item] of storedTransactionMetadata(file)) {
 			const next = (item.allocations ?? []).filter((allocation) => allocation.project_id !== id);
 			if (next.length !== (item.allocations ?? []).length) {
 				item.allocations = next;
@@ -691,19 +727,16 @@ export async function saveDocuments(
 async function appendEvidence(root: string, ref: TransactionRef, paths: string[]): Promise<void> {
 	const file = await readStoredAccount(root, ref.account_id);
 	if (!file) throw new Error('Account not found');
-	if (file.account.source === 'manual') {
-		const transaction = file.transactions?.find((item) => item.id === ref.transaction_id);
-		if (!transaction) throw new Error('Transaction not found');
-		transaction.evidence = [...new Set([...(transaction.evidence ?? []), ...paths])];
-		transaction.updated_at = now();
+	const metadata = transactionMetadata(file, ref.transaction_id);
+	const evidence = [...new Set([...(metadata.data.evidence ?? []), ...paths])];
+	if (metadata.source === 'manual') {
+		metadata.data.evidence = evidence;
+		metadata.data.updated_at = now();
 	} else {
-		const annotations = file.annotations ?? {};
-		const annotation = annotations[ref.transaction_id] ?? {};
-		annotations[ref.transaction_id] = {
-			...annotation,
-			evidence: [...new Set([...(annotation.evidence ?? []), ...paths])]
-		};
-		file.annotations = annotations;
+		storeAnnotation(file, ref.transaction_id, {
+			...metadata.data,
+			evidence
+		});
 	}
 	await writeStoredAccount(root, file);
 }
@@ -735,8 +768,7 @@ export async function uploadEvidence(
 	const account = await readStoredAccount(repo, ref.account_id);
 	if (
 		!account ||
-		(account.account.source === 'manual' &&
-			!account.transactions?.some((t) => t.id === ref.transaction_id))
+		(account.account.source === 'manual' && !manualTransaction(account, ref.transaction_id))
 	) {
 		throw new Error('Transaction not found');
 	}
@@ -771,20 +803,11 @@ export async function deleteDocument(documentPath: string, root?: string): Promi
 	const fullPath = safeJoin(repo, normalizedPath);
 	for (const file of await listStoredAccounts(repo)) {
 		let changed = false;
-		if (file.account.source === 'manual') {
-			for (const transaction of file.transactions ?? []) {
-				if (transaction.evidence?.includes(normalizedPath)) {
-					transaction.evidence = transaction.evidence.filter((item) => item !== normalizedPath);
-					transaction.updated_at = now();
-					changed = true;
-				}
-			}
-		} else {
-			for (const annotation of Object.values(file.annotations ?? {})) {
-				if (annotation.evidence?.includes(normalizedPath)) {
-					annotation.evidence = annotation.evidence.filter((item) => item !== normalizedPath);
-					changed = true;
-				}
+		for (const [, item] of storedTransactionMetadata(file)) {
+			if (item.evidence?.includes(normalizedPath)) {
+				item.evidence = item.evidence.filter((evidence) => evidence !== normalizedPath);
+				if ('id' in item) item.updated_at = now();
+				changed = true;
 			}
 		}
 		if (changed) await writeStoredAccount(repo, file);
@@ -879,7 +902,8 @@ export async function setTransactionAllocations(
 	}
 	const file = await readStoredAccount(repo, ref.account_id);
 	if (!file) throw new Error('Account not found');
-	if (file.account.source === 'manual') {
+	const metadata = transactionMetadata(file, ref.transaction_id);
+	if (metadata.source === 'manual') {
 		await updateManualTransaction(
 			ref.account_id,
 			ref.transaction_id,
@@ -887,11 +911,10 @@ export async function setTransactionAllocations(
 			repo
 		);
 	} else {
-		const annotation = file.annotations?.[ref.transaction_id] ?? {};
 		await upsertAnnotation(
 			ref.account_id,
 			ref.transaction_id,
-			{ ...annotation, allocations: existingAllocations },
+			{ ...metadata.data, allocations: existingAllocations },
 			repo
 		);
 	}

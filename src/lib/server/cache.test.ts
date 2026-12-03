@@ -27,6 +27,11 @@ import {
 import { parseCsvStatement } from './csv';
 import { mutateConfig } from './config';
 import { annotationFromTransaction, editedClassification } from './annotations';
+import {
+	listOverduePendingTransactions,
+	listPendingReplacementCandidates
+} from '#lib/server/queries.ts';
+import { replacePendingTransaction } from '#lib/server/repository.ts';
 
 vi.mock('./git', () => ({
 	commitAll: vi.fn().mockResolvedValue(true),
@@ -43,6 +48,49 @@ beforeEach(async () => {
 afterEach(async () => {
 	vi.unstubAllEnvs();
 	await rm(root, { recursive: true, force: true });
+});
+
+it('counts pending transactions, suggests bank matches and warns only through that account’s latest bank day', async () => {
+	const bank = await createAccount({ name: 'Checking', source: 'csv' }, root);
+	const empty = await createAccount({ name: 'No statement', source: 'csv' }, root);
+	const cash = await createAccount({ name: 'Cash', source: 'manual' }, root);
+	const create = (accountId: string, date: string, label: string, amount_cents = 5790) =>
+		createManualTransaction(accountId, { date, label, amount_cents }, root);
+	const pending = await create(bank.id, '2026-09-28', 'Pending deposit');
+	const newer = await create(bank.id, '2026-10-04', 'Upcoming expense', -1000);
+	await create(empty.id, '2026-09-25', 'No statement yet');
+	const ordinary = await create(cash.id, '2026-09-27', 'Manual cash entry');
+	expect(await getAccountWithTotals(bank.id)).toMatchObject({
+		incoming_cents: 5790,
+		outgoing_cents: -1000,
+		current_balance_cents: 4790
+	});
+	expect(await listOverduePendingTransactions()).toEqual([]);
+	const entry = (await getTransaction(bank.id, pending.id))!;
+	expect(entry).toMatchObject({ is_pending: true, source: 'manual' });
+	expect(await getTransaction(cash.id, ordinary.id)).toMatchObject({ is_pending: false });
+	expect(await listPendingReplacementCandidates(entry)).toEqual([]);
+	const sample = await readFile(new URL('./csv/testdata/ccp-sample.csv', import.meta.url), 'utf8');
+	await importCsvFile(bank.id, 'sample.csv', sample, 'ccp', root);
+	vi.mocked(statusFingerprint).mockResolvedValue('imported');
+	const candidates = await listPendingReplacementCandidates(entry);
+	expect(candidates).toMatchObject([{ date: pending.date, amount_cents: 5790, distance: 0 }]);
+	expect(await listOverduePendingTransactions()).toMatchObject([
+		{ id: pending.id, account_id: bank.id }
+	]);
+	await replacePendingTransaction(
+		{ account_id: bank.id, transaction_id: pending.id },
+		candidates[0].id,
+		root
+	);
+	vi.mocked(statusFingerprint).mockResolvedValue('replaced');
+	expect(await getTransaction(bank.id, pending.id)).toBeNull();
+	expect(await getTransaction(bank.id, newer.id)).toMatchObject({ is_pending: true });
+	expect(await getTransaction(bank.id, candidates[0].id)).toMatchObject({
+		is_pending: false,
+		source: 'csv'
+	});
+	expect(await listOverduePendingTransactions()).toEqual([]);
 });
 it('reallocates a CSV transaction despite orphan allocations, preserving unrelated annotations', async () => {
 	const account = await createAccount({ name: 'SumUp', source: 'csv' }, root);

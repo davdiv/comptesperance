@@ -12,6 +12,7 @@
 		transfer_balance: m.warnings_transfer_balance(),
 		transfer_allocations: m.warnings_transfer_allocations(),
 		checkpoint: m.warnings_checkpoint(),
+		pending_transaction: m.warnings_pending_transaction(),
 		import: m.warnings_import()
 	});
 </script>

@@ -105,8 +105,7 @@ async function isUsed(
 						{}
 					)
 				: {};
-		const items =
-			file.account.source === 'manual' ? (file.transactions ?? []) : Object.values(annotations);
+		const items = [...(file.transactions ?? []), ...Object.values(annotations)];
 		if (items.some((item) => item[field] === id)) return true;
 		if (file.account.source === 'csv') {
 			for (const statement of await listFilesRecursive(path.join(dir, 'statements'))) {

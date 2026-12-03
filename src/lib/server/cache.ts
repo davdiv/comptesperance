@@ -221,12 +221,10 @@ async function rebuildDatabase(root: string, dbPath: string, fingerprint: string
 			);
 		}
 
-		if (account.source === 'manual') {
-			for (const transaction of accountFile.transactions ?? []) {
-				insertTransaction.run(...manualTransactionValues(accountFile, transaction));
-			}
-			continue;
+		for (const transaction of accountFile.transactions ?? []) {
+			insertTransaction.run(...manualTransactionValues(accountFile, transaction));
 		}
+		if (account.source === 'manual') continue;
 
 		const statementFiles = await listCsvFiles(accountFile.dir);
 		const byId = new Map<string, { transaction: ParsedTransaction; sourceFiles: Set<string> }>();
