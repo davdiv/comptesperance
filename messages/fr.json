@@ -262,7 +262,7 @@
 	"filters_next": "Suivant",
 	"third_party_perspective": "Montants du point de vue du tiers.",
 	"nav_warnings": "Avertissements",
-	"warnings_subtitle": "Transferts déséquilibrés, écarts de soldes de contrôle et problèmes d’import à vérifier.",
+	"warnings_subtitle": "Transferts déséquilibrés, écarts de soldes de contrôle, transactions en attente et problèmes d’import à vérifier.",
 	"warnings_import": "Problème d’import",
 	"warnings_transfer_balance": "Transfert interne déséquilibré",
 	"warnings_transfer_allocations": "Allocations de transfert déséquilibrées",

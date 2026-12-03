@@ -92,6 +92,42 @@ it('counts pending transactions, suggests bank matches and warns only through th
 	});
 	expect(await listOverduePendingTransactions()).toEqual([]);
 });
+it.each([
+	{ bankOverride: undefined, pendingExcluded: false, expected: true },
+	{ bankOverride: false, pendingExcluded: false, expected: false },
+	{ bankOverride: false, pendingExcluded: true, expected: true }
+])(
+	'preserves bank exclusion unless the replacement explicitly excludes the pending entry (%j)',
+	async ({ bankOverride, pendingExcluded, expected }) => {
+		const account = await createAccount({ name: 'SumUp', source: 'csv' }, root);
+		const content = await readFile(
+			new URL('./csv/testdata/sumup-sample.csv', import.meta.url),
+			'utf8'
+		);
+		await importCsvFile(account.id, 'sample.csv', content, 'sumup', root);
+		const cancelled = parseCsvStatement(content, 'sumup').transactions.find(
+			(transaction) => transaction.status === 'Annulé'
+		)!;
+		if (bankOverride !== undefined)
+			await upsertAnnotation(account.id, cancelled.id, { excluded: bankOverride }, root);
+		const pending = await createManualTransaction(
+			account.id,
+			{
+				date: cancelled.date,
+				amount_cents: cancelled.amount_cents,
+				label: 'Temporary entry',
+				excluded: pendingExcluded
+			},
+			root
+		);
+		await replacePendingTransaction(
+			{ account_id: account.id, transaction_id: pending.id },
+			cancelled.id,
+			root
+		);
+		expect(await getTransaction(account.id, cancelled.id)).toMatchObject({ excluded: expected });
+	}
+);
 it('reallocates a CSV transaction despite orphan allocations, preserving unrelated annotations', async () => {
 	const account = await createAccount({ name: 'SumUp', source: 'csv' }, root);
 	const project = await createProject({ name: 'Active project' }, root);
