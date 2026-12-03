@@ -26,7 +26,7 @@ beforeEach(() => {
 		CREATE TABLE projects (id TEXT, name TEXT, description TEXT, created_at TEXT, updated_at TEXT);
  CREATE TABLE categories (id TEXT, name TEXT);
  CREATE TABLE payment_modes (id TEXT, name TEXT);
-		CREATE TABLE accounts (id TEXT, name TEXT);
+		CREATE TABLE accounts (id TEXT, name TEXT, source TEXT DEFAULT 'manual');
 		CREATE TABLE third_parties (id TEXT, name TEXT);
 		CREATE TABLE project_allocations (project_id TEXT, account_id TEXT, transaction_id TEXT, amount_cents INTEGER, note TEXT);
 		CREATE TABLE transactions (
@@ -37,7 +37,7 @@ beforeEach(() => {
 			category_is_guessed INTEGER NOT NULL DEFAULT 0, payment_mode_is_guessed INTEGER NOT NULL DEFAULT 0
 		);
 		INSERT INTO projects VALUES ('project', 'Project', NULL, '', '');
-		INSERT INTO accounts VALUES ('cash', 'Cash');
+		INSERT INTO accounts (id, name) VALUES ('cash', 'Cash');
 		INSERT INTO third_parties VALUES ('party', 'Party');
 	`);
 });
@@ -121,7 +121,7 @@ describe('getProjectDetails', () => {
 		for (const id of ['income', 'expense', 'transfer', 'other', 'zero'])
 			addAllocation(id, id === 'transfer' ? 'group' : null);
 		db.exec(`
-			INSERT INTO accounts VALUES ('bank', 'Bank');
+			INSERT INTO accounts (id, name) VALUES ('bank', 'Bank');
 			UPDATE project_allocations SET amount_cents = -500 WHERE transaction_id = 'expense';
 			UPDATE project_allocations SET amount_cents = -300 WHERE transaction_id = 'transfer';
 			UPDATE project_allocations SET amount_cents = 0 WHERE transaction_id = 'zero';
@@ -302,7 +302,7 @@ describe('getProjectDetails', () => {
 describe('unallocated pseudo-project', () => {
 	it('applies shared filters before project and unallocated summaries, independently of visible pages', async () => {
 		db.exec(
-			"ALTER TABLE accounts ADD COLUMN notes TEXT; ALTER TABLE accounts ADD COLUMN source TEXT DEFAULT 'manual'; CREATE TABLE balance_checkpoints (account_id TEXT);"
+			'ALTER TABLE accounts ADD COLUMN notes TEXT; CREATE TABLE balance_checkpoints (account_id TEXT);'
 		);
 		for (const [id, amount, allocated, category, transfer, excluded] of [
 			['in', 1000, 300, 'c', 'group', 0],
@@ -428,7 +428,7 @@ describe('unallocated pseudo-project', () => {
 		expect(afterDeletion.total_cents).toBe(overall);
 	});
 	it('uses full or partial remainders, excludes excluded and fully allocated rows, and keeps totals stable when transfers are hidden', async () => {
-		db.exec("INSERT INTO accounts VALUES ('bank','Bank')");
+		db.exec("INSERT INTO accounts (id, name) VALUES ('bank','Bank')");
 		for (const [account, id, amount, allocated, transfer, excluded] of [
 			['cash', 'partial', 10000, 3000, null, 0],
 			['cash', 'expense', -5000, -2000, null, 0],
@@ -582,7 +582,6 @@ it('paginates transaction, project and unallocated lists without paginating thei
 it('includes transfer members in account and third-party summaries', async () => {
 	db.exec(`
   ALTER TABLE accounts ADD COLUMN notes TEXT;
-  ALTER TABLE accounts ADD COLUMN source TEXT DEFAULT 'manual';
   CREATE TABLE balance_checkpoints (account_id TEXT);
   ALTER TABLE third_parties ADD COLUMN aliases_json TEXT DEFAULT '[]';
   ALTER TABLE third_parties ADD COLUMN created_at TEXT DEFAULT '';

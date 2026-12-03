@@ -82,47 +82,41 @@
 />
 
 {#if data.user.canWrite}
-	{#if account.source === 'manual'}
-		<FormPanel label={m.transaction_new()}>
-			<form
-				method="POST"
-				action="?/add_transaction"
-				class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
-			>
-				<label class="field">
-					<span class="field-label">{m.transaction_date()}</span>
-					<input name="date" type="date" required class="control" />
+	<FormPanel label={account.source === 'csv' ? m.transaction_pending_new() : m.transaction_new()}>
+		<form method="POST" action="?/add_transaction" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+			<label class="field">
+				<span class="field-label">{m.transaction_date()}</span>
+				<input name="date" type="date" required class="control" />
+			</label>
+			<label class="field">
+				<span class="field-label">{m.transaction_amount()}</span>
+				<input name="amount" required inputmode="decimal" placeholder="-12.50" class="control" />
+			</label>
+			<ReferenceFields
+				categories={data.config.categories}
+				paymentModes={data.config.paymentModes}
+			/>
+			<label class="field sm:col-span-2">
+				<span class="field-label">{m.common_label()}</span>
+				<input name="label" class="control" />
+			</label>
+			<label class="field sm:col-span-2">
+				<span class="field-label">{m.common_description()}</span>
+				<input name="description" class="control" />
+			</label>
+			<label class="field sm:col-span-2 lg:col-span-4">
+				<span class="field-label">{m.common_notes()}</span>
+				<input name="notes" class="control" />
+			</label>
+			<div class="flex flex-wrap items-center gap-4 sm:col-span-2 lg:col-span-4">
+				<button class="btn">{m.common_create()}</button>
+				<label class="flex items-center gap-2 text-sm text-stone-700">
+					<input name="excluded" type="checkbox" class="checkbox" />
+					{m.transaction_excluded()}
 				</label>
-				<label class="field">
-					<span class="field-label">{m.transaction_amount()}</span>
-					<input name="amount" required inputmode="decimal" placeholder="-12.50" class="control" />
-				</label>
-				<ReferenceFields
-					categories={data.config.categories}
-					paymentModes={data.config.paymentModes}
-				/>
-				<label class="field sm:col-span-2">
-					<span class="field-label">{m.common_label()}</span>
-					<input name="label" class="control" />
-				</label>
-				<label class="field sm:col-span-2">
-					<span class="field-label">{m.common_description()}</span>
-					<input name="description" class="control" />
-				</label>
-				<label class="field sm:col-span-2 lg:col-span-4">
-					<span class="field-label">{m.common_notes()}</span>
-					<input name="notes" class="control" />
-				</label>
-				<div class="flex flex-wrap items-center gap-4 sm:col-span-2 lg:col-span-4">
-					<button class="btn">{m.common_create()}</button>
-					<label class="flex items-center gap-2 text-sm text-stone-700">
-						<input name="excluded" type="checkbox" class="checkbox" />
-						{m.transaction_excluded()}
-					</label>
-				</div>
-			</form>
-		</FormPanel>
-	{/if}
+			</div>
+		</form>
+	</FormPanel>
 {/if}
 
 <div class="mb-6">

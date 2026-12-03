@@ -96,7 +96,6 @@ export const actions: Actions = {
 		requireWrite(locals.user);
 		const account = await getAccountWithTotals(params.account_id);
 		if (!account) error(404, 'Account not found');
-		if (account.source !== 'manual') return fail(400, { error: 'CSV accounts are read-only' });
 		const form = await request.formData();
 		const amount = parseDecimalToCents(String(form.get('amount') ?? ''));
 		const date = String(form.get('date') ?? '').trim();

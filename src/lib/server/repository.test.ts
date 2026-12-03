@@ -2,9 +2,11 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { parseCsvStatement } from '#lib/server/csv/index.ts';
 import { commitAll } from './git';
 import {
 	deleteManualTransaction,
+	replacePendingTransaction,
 	createAccount,
 	addManualCheckpoint,
 	deleteManualCheckpoint,
@@ -43,16 +45,19 @@ beforeEach(async () => {
 			path.join(root, 'accounts', id, 'account.json'),
 			JSON.stringify({
 				account: { id, name: id, source: id === 'cash' ? 'manual' : 'csv' },
-				transactions: [
-					{
-						id: 'sale',
-						date: '2026-10-03',
-						amount_cents: 1000,
-						allocations: [{ project_id: 'project', amount_cents: 100 }],
-						transfer_id: 'transfer'
-					},
-					{ id: 'keep', amount_cents: 500, allocations: [] }
-				]
+				transactions:
+					id === 'cash'
+						? [
+								{
+									id: 'sale',
+									date: '2026-10-03',
+									amount_cents: 1000,
+									allocations: [{ project_id: 'project', amount_cents: 100 }],
+									transfer_id: 'transfer'
+								},
+								{ id: 'keep', amount_cents: 500, allocations: [] }
+							]
+						: []
 			})
 		);
 	}
@@ -105,6 +110,105 @@ it('rejects a missing transaction without committing', async () => {
 		'Transaction not found'
 	);
 	expect(commitAll).not.toHaveBeenCalled();
+});
+
+it('replaces a pending transaction in one commit, carrying its metadata and transfer membership', async () => {
+	const content = await readFile(new URL('./csv/testdata/ccp-sample.csv', import.meta.url), 'utf8');
+	const bank = parseCsvStatement(content, 'ccp').transactions[0];
+	const dir = path.join(root, 'accounts/bank');
+	await mkdir(path.join(dir, 'statements'));
+	await writeFile(path.join(dir, 'statements/sample.csv'), content);
+	const pending = await createManualTransaction(
+		'bank',
+		{
+			date: bank.date,
+			amount_cents: bank.amount_cents,
+			label: 'Temporary label',
+			notes: 'Pending notes',
+			category_id: 'pending-category',
+			third_party_id: 'pending-party',
+			excluded: false
+		},
+		root
+	);
+	const ref = { account_id: 'bank', transaction_id: pending.id };
+	const [evidence] = await uploadEvidence(
+		ref,
+		[{ name: 'receipt.pdf', data: new Uint8Array([1]) }],
+		root
+	);
+	const allocations = [{ project_id: 'project', amount_cents: bank.amount_cents }];
+	await setTransactionAllocations(ref, allocations, root);
+	const cash = await createManualTransaction(
+		'cash',
+		{
+			date: bank.date,
+			label: 'Other leg',
+			amount_cents: -bank.amount_cents
+		},
+		root
+	);
+	const transfer = await createTransferGroup(
+		[ref, { account_id: 'cash', transaction_id: cash.id }],
+		root
+	);
+	const annotationsPath = path.join(dir, 'annotations.json');
+	const existing = {
+		notes: 'Bank notes',
+		category_id: 'bank-category',
+		payment_mode_id: 'bank-mode',
+		third_party_id: 'bank-party',
+		excluded: true,
+		evidence: ['documents/old.pdf']
+	};
+	const bankAnnotations = { other: { notes: 'Unrelated' }, [bank.id]: existing };
+	await writeFile(
+		annotationsPath,
+		JSON.stringify({
+			...bankAnnotations,
+			[bank.id]: { ...existing, transfer_id: 'conflicting-group' }
+		})
+	);
+	vi.mocked(commitAll).mockClear();
+	await expect(replacePendingTransaction(ref, bank.id, root)).rejects.toThrow(
+		'Invalid pending replacement'
+	);
+	await expect(replacePendingTransaction(ref, 'missing', root)).rejects.toThrow(
+		'Transaction not found'
+	);
+	await expect(replacePendingTransaction(ref, pending.id, root)).rejects.toThrow(
+		'Invalid pending replacement'
+	);
+	expect(commitAll).not.toHaveBeenCalled();
+	expect((await readStoredAccountById('bank', root))?.transactions).toHaveLength(1);
+	await writeFile(annotationsPath, JSON.stringify(bankAnnotations));
+	await replacePendingTransaction(ref, bank.id, root);
+	await expect(replacePendingTransaction(ref, bank.id, root)).rejects.toThrow(
+		'Invalid pending replacement'
+	);
+	const stored = await readStoredAccountById('bank', root);
+	expect(stored?.transactions).toEqual([]);
+	expect(stored?.annotations).toEqual({
+		other: { notes: 'Unrelated' },
+		[bank.id]: {
+			notes: 'Pending notes',
+			category_id: 'pending-category',
+			third_party_id: 'pending-party',
+			payment_mode_id: 'bank-mode',
+			allocations,
+			evidence: [evidence],
+			excluded: false,
+			transfer_id: transfer
+		}
+	});
+	expect(
+		(await readStoredAccountById('cash', root))?.transactions?.find((item) => item.id === cash.id)
+			?.transfer_id
+	).toBe(transfer);
+	expect(commitAll).toHaveBeenCalledExactlyOnceWith(
+		root,
+		`data: replace pending transaction ${pending.id} in bank`
+	);
 });
 
 it('deletes an unlinked transaction with no allocations', async () => {

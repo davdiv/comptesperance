@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import {
 	listAccountsWithTotals,
 	listIssues,
+	listOverduePendingTransactions,
 	listTransferGroups,
 	type TransactionView
 } from './queries';
@@ -15,6 +16,7 @@ import Warnings from '../../routes/warnings/+page.svelte';
 vi.mock('./queries', () => ({
 	listAccountsWithTotals: vi.fn(),
 	listIssues: vi.fn(),
+	listOverduePendingTransactions: vi.fn(),
 	listTransferGroups: vi.fn()
 }));
 beforeEach(() => {
@@ -22,6 +24,7 @@ beforeEach(() => {
 	vi.mocked(listAccountsWithTotals).mockResolvedValue([]);
 	vi.mocked(listTransferGroups).mockResolvedValue([]);
 	vi.mocked(listIssues).mockResolvedValue([]);
+	vi.mocked(listOverduePendingTransactions).mockResolvedValue([]);
 });
 
 function group(id: string, incoming = 100, differentProjects = false) {
@@ -106,6 +109,17 @@ it('reports no warnings for reconciled data', async () => {
 	const html = render(Warnings, { props: { data } as never }).body;
 	expect(html).toContain('No warnings found.');
 	expect(html).not.toContain('<article');
+});
+
+it('links overdue pending transactions from the warnings page', async () => {
+	vi.mocked(listOverduePendingTransactions).mockResolvedValue([
+		{ account_id: 'bank', account_name: 'Checking', id: 'one', date: '2026-10-01', label: 'Rent' }
+	]);
+	const data = await load({ url: new URL('http://localhost/warnings') } as never);
+	const html = render(Warnings, { props: { data } as never }).body;
+	expect(html).toContain('Pending transaction to reconcile');
+	expect(html).toContain('href="/transactions/bank/one"');
+	expect(html).toContain('Rent');
 });
 
 it('paginates the complete warning list with stale-page recovery and escapes imported text', async () => {

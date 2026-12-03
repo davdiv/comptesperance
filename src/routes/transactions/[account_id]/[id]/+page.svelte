@@ -13,12 +13,13 @@
 	import Amount from '#lib/components/Amount.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import ReferenceFields from '#lib/components/ReferenceFields.svelte';
+	import PendingTransactionBadge from '#lib/components/PendingTransactionBadge.svelte';
 	import type { PageProps } from './$types';
 
 	const { data, form }: PageProps = $props();
 	const transaction = $derived(data.transaction);
 	const account = $derived(data.account);
-	const isManual = $derived(account.source === 'manual');
+	const isManual = $derived(transaction.source === 'manual');
 
 	const remaining = $derived(
 		transaction.amount_cents -
@@ -49,13 +50,41 @@
 				cents={transaction.amount_cents}
 				class="text-3xl font-semibold"
 			/>{/snippet}
-		{#snippet meta()}<span class="badge badge-blue">{accountSourceLabel(account.source)}</span
-			>{#if transaction.transfer_id}<span class="badge badge-violet">{m.common_transfers()}</span
-				>{/if}{#if transaction.excluded}<span class="badge badge-amber"
-					>{m.transaction_excluded()}</span
-				>{/if}{/snippet}
+		{#snippet meta()}
+			<span class="badge badge-blue">{accountSourceLabel(account.source)}</span>
+			{#if transaction.is_pending}<PendingTransactionBadge />{/if}
+			{#if transaction.transfer_id}<span class="badge badge-violet">{m.common_transfers()}</span
+				>{/if}
+			{#if transaction.excluded}<span class="badge badge-amber">{m.transaction_excluded()}</span
+				>{/if}
+		{/snippet}
 	</PageHeader>
 	{#if form?.error}<Alert tone="error">{form.error}</Alert>{/if}
+
+	{#if transaction.is_pending && data.user.canWrite}
+		<section class="card space-y-3 p-4" aria-labelledby="pending-replacement">
+			<h2 class="card-title" id="pending-replacement">{m.transaction_pending_replace()}</h2>
+			{#if data.replacementCandidates.length}
+				<p class="text-sm text-stone-600">{m.transaction_pending_explainer()}</p>
+				<form method="POST" action="?/replace_pending" class="flex flex-wrap items-end gap-3">
+					<label class="field min-w-0 flex-1 basis-72">
+						<span class="field-label">{m.transaction_pending_candidate()}</span>
+						<select name="bank_id" class="control w-full" required>
+							<option value="">{m.transaction_pending_choose()}</option>
+							{#each data.replacementCandidates as bank (bank.id)}
+								<option value={bank.id}>
+									{formatDate(bank.date)} · {bank.label} · {formatMoney(bank.amount_cents)}
+								</option>
+							{/each}
+						</select>
+					</label>
+					<button class="btn">{m.transaction_pending_replace()}</button>
+				</form>
+			{:else}
+				<p class="text-sm text-stone-600">{m.transaction_pending_empty()}</p>
+			{/if}
+		</section>
+	{/if}
 
 	<div class="grid gap-6 lg:grid-cols-3">
 		<section class="space-y-6 lg:col-span-2">

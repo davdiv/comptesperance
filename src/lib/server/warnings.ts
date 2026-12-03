@@ -1,8 +1,14 @@
-import { listAccountsWithTotals, listIssues, listTransferGroups } from './queries';
+import {
+	listAccountsWithTotals,
+	listIssues,
+	listOverduePendingTransactions,
+	listTransferGroups
+} from '#lib/server/queries.ts';
 
 export interface WarningRow {
 	id: string;
-	kind: 'transfer_balance' | 'transfer_allocations' | 'checkpoint' | 'import';
+	kind:
+		'transfer_balance' | 'transfer_allocations' | 'checkpoint' | 'pending_transaction' | 'import';
 	subject: string | null;
 	href: string;
 	detail?: string;
@@ -11,9 +17,10 @@ export interface WarningRow {
 }
 
 export async function listWarnings(): Promise<WarningRow[]> {
-	const [accounts, groups, issues] = await Promise.all([
+	const [accounts, groups, pending, issues] = await Promise.all([
 		listAccountsWithTotals(),
 		listTransferGroups(),
+		listOverduePendingTransactions(),
 		listIssues()
 	]);
 	const names = Object.fromEntries(accounts.map((account) => [account.account_id, account.name]));
@@ -53,6 +60,15 @@ export async function listWarnings(): Promise<WarningRow[]> {
 					detail: checkpoint.statement_file ?? checkpoint.note,
 					difference_cents: checkpoint.difference_cents
 				});
+	for (const transaction of pending)
+		warnings.push({
+			id: `pending:${transaction.account_id}:${transaction.id}`,
+			kind: 'pending_transaction',
+			subject: transaction.account_name,
+			href: `/transactions/${transaction.account_id}/${transaction.id}`,
+			detail: transaction.label,
+			date: transaction.date
+		});
 	for (const issue of issues)
 		warnings.push({
 			id: `import:${issue.id}`,

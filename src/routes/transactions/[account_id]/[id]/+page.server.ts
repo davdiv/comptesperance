@@ -15,6 +15,7 @@ import {
 	getAccountWithTotals,
 	getTransaction,
 	listAccountsWithTotals,
+	listPendingReplacementCandidates,
 	listProjectsWithTotals,
 	listThirdPartiesWithCounts
 } from '#lib/server/queries.ts';
@@ -25,38 +26,20 @@ import {
 	readProject,
 	linkDocument,
 	listDocuments,
+	replacePendingTransaction,
 	uploadEvidence,
 	unlinkTransfer,
 	updateManualTransaction,
 	setTransactionAllocations,
 	upsertAnnotation
 } from '#lib/server/repository.ts';
-async function setEvidence(
-	source: 'csv' | 'manual',
-	accountId: string,
-	transactionId: string,
-	evidence: string[]
-): Promise<void> {
-	const transaction = await getTransaction(accountId, transactionId);
-	if (!transaction) throw new Error('Transaction not found');
-	if (source === 'csv') {
-		await upsertAnnotation(
-			accountId,
-			transactionId,
-			annotationFromTransaction(transaction, { evidence })
-		);
-	} else {
-		await updateManualTransaction(accountId, transactionId, { evidence });
-	}
-}
-
 function parseCounterpart(value: string): { account_id: string; transaction_id: string } | null {
 	const index = value.indexOf(':');
 	if (index <= 0) return null;
 	return { account_id: value.slice(0, index), transaction_id: value.slice(index + 1) };
 }
 
-export const load: PageServerLoad = async ({ params }) => {
+export const load: PageServerLoad = async ({ params, locals }) => {
 	const [transaction, account, accounts, candidates, projects, thirdParties] = await Promise.all([
 		getTransaction(params.account_id, params.id),
 		getAccountWithTotals(params.account_id),
@@ -71,6 +54,10 @@ export const load: PageServerLoad = async ({ params }) => {
 	const accountNames = new Map(accounts.map((item) => [item.account_id, item.name]));
 	return {
 		transaction,
+		replacementCandidates:
+			locals.user?.canWrite && transaction.is_pending
+				? await listPendingReplacementCandidates(transaction)
+				: [],
 		sumupLinks:
 			transaction.record_type === 'vente'
 				? {
@@ -130,7 +117,7 @@ export const actions: Actions = {
 		const form = await request.formData();
 		const excluded = form.get('excluded') === 'on';
 		try {
-			if (account.source === 'manual') {
+			if (transaction.source === 'manual') {
 				const amount = parseDecimalToCents(String(form.get('amount') ?? ''));
 				await updateManualTransaction(account.account_id, transaction.id, {
 					date: String(form.get('date') ?? transaction.date),
@@ -169,11 +156,27 @@ export const actions: Actions = {
 	},
 	delete: async ({ locals, params }) => {
 		requireWrite(locals.user);
-		const account = await getAccountWithTotals(params.account_id);
-		if (!account) error(404, 'Account not found');
-		if (account.source !== 'manual') return fail(400, { error: 'CSV transactions are read-only' });
-		await deleteManualTransaction(account.account_id, params.id);
-		redirect(303, `/accounts/${account.account_id}`);
+		const transaction = await getTransaction(params.account_id, params.id);
+		if (!transaction) error(404, 'Transaction not found');
+		if (transaction.source !== 'manual')
+			return fail(400, { error: 'CSV transactions are read-only' });
+		await deleteManualTransaction(params.account_id, params.id);
+		redirect(303, `/accounts/${params.account_id}`);
+	},
+	replace_pending: async ({ request, locals, params }) => {
+		requireWrite(locals.user);
+		const form = await request.formData();
+		const bankId = String(form.get('bank_id') ?? '');
+		if (!bankId) return fail(400, { error: m.transaction_pending_invalid() });
+		try {
+			await replacePendingTransaction(
+				{ account_id: params.account_id, transaction_id: params.id },
+				bankId
+			);
+		} catch {
+			return fail(400, { error: m.transaction_pending_invalid() });
+		}
+		redirect(303, `/transactions/${params.account_id}/${encodeURIComponent(bankId)}`);
 	},
 	link_transfer: async ({ request, locals, params }) => {
 		requireWrite(locals.user);
@@ -260,21 +263,21 @@ export const actions: Actions = {
 	},
 	delete_evidence: async ({ request, locals, params }) => {
 		requireWrite(locals.user);
-		const [transaction, account] = await Promise.all([
-			getTransaction(params.account_id, params.id),
-			getAccountWithTotals(params.account_id)
-		]);
-		if (!transaction || !account) error(404, 'Transaction not found');
+		const transaction = await getTransaction(params.account_id, params.id);
+		if (!transaction) error(404, 'Transaction not found');
 		const form = await request.formData();
 		const documentPath = String(form.get('path') ?? '');
 		if (!transaction.evidence.includes(documentPath))
 			return fail(400, { error: 'Unknown evidence' });
-		await setEvidence(
-			account.source,
-			account.account_id,
-			transaction.id,
-			transaction.evidence.filter((item) => item !== documentPath)
-		);
+		const evidence = transaction.evidence.filter((item) => item !== documentPath);
+		if (transaction.source === 'manual')
+			await updateManualTransaction(params.account_id, transaction.id, { evidence });
+		else
+			await upsertAnnotation(
+				params.account_id,
+				transaction.id,
+				annotationFromTransaction(transaction, { evidence })
+			);
 		return { ok: true };
 	},
 	add_project_allocation: async ({ request, locals, params }) => {

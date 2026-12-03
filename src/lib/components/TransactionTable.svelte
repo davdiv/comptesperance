@@ -6,6 +6,7 @@
 	import Amount from './Amount.svelte';
 	import EmptyState from './EmptyState.svelte';
 	import Icon from './Icon.svelte';
+	import PendingTransactionBadge from '#lib/components/PendingTransactionBadge.svelte';
 	interface Row {
 		id: string;
 		account_id: string;
@@ -22,6 +23,7 @@
 		transfer_id?: string | null;
 		evidence?: string[];
 		excluded?: boolean;
+		is_pending?: boolean;
 		unallocated_cents?: number;
 		allocation_details?: {
 			project_id: string;
@@ -114,6 +116,7 @@
 								class="row-link block truncate sm:overflow-visible sm:whitespace-normal"
 								>{tx.label || tx.description || '—'}</a
 							>
+							{#if tx.is_pending}<PendingTransactionBadge />{/if}
 							{#if tx.description?.trim() && tx.description.trim() !== (tx.label || tx.description).trim()}<p
 									class="mt-1 line-clamp-2 text-xs leading-relaxed text-stone-500 sm:line-clamp-none"
 									title={tx.description}

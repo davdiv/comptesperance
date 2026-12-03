@@ -1,5 +1,6 @@
 import { transactionWhere, visiblePage } from './transaction-filters';
 import { pagination } from '#lib/pagination.ts';
+import { pendingReplacementDistance } from '#lib/server/pending-transactions.ts';
 import type { TransactionFilters } from '#lib/transaction-filters.ts';
 export type { TransactionFilters } from '#lib/transaction-filters.ts';
 import { summarizeTransferGroup } from './transfer-groups';
@@ -21,6 +22,7 @@ export interface AccountWithTotals extends AccountTotals, BalanceResult {
 }
 
 export interface TransactionView extends CachedTransaction {
+	is_pending: boolean;
 	category_is_guessed: boolean;
 	payment_mode_is_guessed: boolean;
 	allocation_details: (CachedTransaction['allocations'][number] & {
@@ -114,6 +116,7 @@ function transactionFromRow(row: Record<string, unknown>): TransactionView {
 		raw: parseJsonArray<string>(row.raw_json),
 		attributes: parseJsonObject<Record<string, string>>(row.attributes_json),
 		source: row.source as AccountSource,
+		is_pending: row.source === 'manual' && row.account_source === 'csv',
 		source_files: parseJsonArray<string>(row.source_files_json),
 		third_party_id: stringOrNull(row.third_party_id),
 		notes: String(row.notes ?? ''),
@@ -133,11 +136,12 @@ function transactionFromRow(row: Record<string, unknown>): TransactionView {
 }
 
 const TRANSACTION_SELECT = `
-	SELECT t.*, tp.name AS third_party_name, c.name AS category_name, pm.name AS payment_mode_name,
+	SELECT t.*, a.source AS account_source, tp.name AS third_party_name, c.name AS category_name, pm.name AS payment_mode_name,
   (SELECT json_group_array(json_object('project_id', pa.project_id, 'amount_cents', pa.amount_cents, 'note', pa.note, 'project_name', p.name))
    FROM project_allocations pa LEFT JOIN projects p ON p.id = pa.project_id
    WHERE pa.account_id = t.account_id AND pa.transaction_id = t.id) AS named_allocations_json
 	FROM transactions t
+	LEFT JOIN accounts a ON a.id = t.account_id
 	LEFT JOIN third_parties tp ON tp.id = t.third_party_id
 	LEFT JOIN categories c ON c.id = t.category_id
 	LEFT JOIN payment_modes pm ON pm.id = t.payment_mode_id
@@ -277,6 +281,55 @@ export async function listTransactionCandidates(
 		offset: 0
 	});
 	return result.transactions;
+}
+
+export async function listPendingReplacementCandidates(pending: TransactionView) {
+	if (!pending.is_pending) return [];
+	const db = await getDatabase();
+	const rows = db
+		.prepare(
+			`SELECT id, date, label, amount_cents, transfer_id FROM transactions
+			 WHERE account_id = ? AND source = 'csv' AND amount_cents = ? ORDER BY date DESC, id`
+		)
+		.all(pending.account_id, pending.amount_cents);
+	return rows
+		.flatMap((row) => {
+			const bank = {
+				id: String(row.id),
+				date: String(row.date),
+				label: String(row.label),
+				amount_cents: Number(row.amount_cents),
+				transfer_id: stringOrNull(row.transfer_id)
+			};
+			const distance = pendingReplacementDistance(pending, bank);
+			return distance === null ? [] : [{ ...bank, distance }];
+		})
+		.sort((a, b) => a.distance - b.distance);
+}
+
+export async function listOverduePendingTransactions() {
+	const db = await getDatabase();
+	const rows = db
+		.prepare(
+			`WITH latest_bank_dates AS (
+				SELECT account_id, MAX(substr(date, 1, 10)) AS date
+				FROM transactions WHERE source = 'csv' GROUP BY account_id
+			)
+			SELECT t.account_id, a.name AS account_name, t.id, t.label, t.date
+			FROM transactions t
+			JOIN accounts a ON a.id = t.account_id
+			JOIN latest_bank_dates bank ON bank.account_id = t.account_id
+			WHERE a.source = 'csv' AND t.source = 'manual' AND substr(t.date, 1, 10) <= bank.date
+			ORDER BY t.date, t.account_id, t.id`
+		)
+		.all();
+	return rows.map((row) => ({
+		account_id: String(row.account_id),
+		account_name: String(row.account_name),
+		id: String(row.id),
+		label: String(row.label),
+		date: String(row.date)
+	}));
 }
 
 export async function listProjectsWithTotals(
