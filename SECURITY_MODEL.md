@@ -32,7 +32,7 @@ Trust boundaries:
 
 - All routes require identity headers except `/healthz`, `/robots.txt`, `/favicon.svg` (`hooks.server.ts`).
 - Read endpoints (page loads incl. `/warnings`, `GET /documents/download?path=documents/...`, `GET /projects/[id]/export.pdf`): any user in `comptes-readonly` or `comptes-readwrite`.
-- CI: `publish-image.yml` runs only on manual dispatch by someone with write access to the GitHub repository; the `tag` input is validated (regex + `git check-ref-format`) and passed via `env`, never interpolated into the script.
+- CI: `publish-image.yml` runs only on manual dispatch by someone with write access to the GitHub repository; the `tag` input is validated (regex + `git check-ref-format`, `latest` reserved) and passed via `env`, never interpolated into the script.
 - Form actions (create/edit accounts, transactions, allocations, projects, third parties, settings, transfers, CSV import, document upload/delete): `comptes-readwrite` **and** edit-mode cookie (`requireWrite`).
 - `POST /edit-mode`: read-write users; sets HttpOnly SameSite=Strict cookie; `return_to` restricted to same origin.
 - File inputs: evidence uploads (pdf/png/jpg/webp by extension, `MAX_EVIDENCE_BYTES` 25 MiB each, `BODY_SIZE_LIMIT` 100M) and bank CSV statements (CCP, SumUp parsers).
@@ -86,7 +86,7 @@ Inferred from the code: how this codebase must prevent each vulnerability class.
 - **Command / argument injection (CWE-78/88)** — git runs via `execFile('git', ['-C', root, ...args])` (`src/lib/server/git.ts`), no shell. Invariant: user-controlled values passed to git are never positioned where a leading `-` becomes an option (use `--` before paths), and commit author identity comes from `identityForUser`/`cleanName` (`commit-author.ts`).
 - **File upload / resource exhaustion (CWE-400/434)** — `MAX_EVIDENCE_BYTES` per file and `BODY_SIZE_LIMIT` per request; only read-write users in edit mode can upload or import CSV. Trusted-user DoS is accepted _(owner)_.
 - **Secrets (CWE-798)** — Demo secrets in `deploy/authelia/`, `docker-compose.yml`, `.env.example` are local only _(owner)_. Invariant: no production secret is committed; CI uses `github.token` only.
-- **CI / supply chain (CWE-94, CWE-829)** — Workflow inputs are passed through `env` and validated before use in shell (`publish-image.yml`); actions are pinned by major tag (`actions/checkout@v4`), not SHA (gap, low). Invariant: never interpolate `${{ inputs.* }}` or event fields directly in `run:`; no `pull_request_target` with checkout of PR code.
+- **CI / supply chain (CWE-94, CWE-829)** — Workflow inputs are passed through `env` and validated before use in shell (`publish-image.yml`); actions are pinned by major tag (`actions/checkout@v7`), not SHA (gap, low). Invariant: never interpolate `${{ inputs.* }}` or event fields directly in `run:`; no `pull_request_target` with checkout of PR code.
 
 ## Out of scope / accepted risk _(owner)_
 
