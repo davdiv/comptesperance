@@ -262,7 +262,7 @@
 	"filters_next": "Next",
 	"third_party_perspective": "Amounts from the third party’s point of view.",
 	"nav_warnings": "Warnings",
-	"warnings_subtitle": "Transfer imbalances, checkpoint mismatches and import issues to review.",
+	"warnings_subtitle": "Transfer imbalances, checkpoint mismatches, pending transactions and import issues to review.",
 	"warnings_import": "Import issue",
 	"warnings_transfer_balance": "Unbalanced internal transfer",
 	"warnings_transfer_allocations": "Unbalanced transfer allocations",

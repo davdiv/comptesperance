@@ -197,7 +197,7 @@ it('replaces a pending transaction in one commit, carrying its metadata and tran
 			payment_mode_id: 'bank-mode',
 			allocations,
 			evidence: [evidence],
-			excluded: false,
+			excluded: true,
 			transfer_id: transfer
 		}
 	});

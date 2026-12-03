@@ -400,7 +400,7 @@ export async function replacePendingTransaction(
 		allocations: pending.allocations?.length ? pending.allocations : existing.allocations,
 		evidence: pending.evidence?.length ? pending.evidence : existing.evidence,
 		transfer_id: pending.transfer_id || existing.transfer_id,
-		excluded: pending.excluded ?? existing.excluded
+		excluded: pending.excluded || existing.excluded
 	});
 	if (merged.allocations) validateAllocations(bank.amount_cents, merged.allocations);
 	if (!isEmptyAnnotation(merged)) storeAnnotation(file, bankId, merged);
