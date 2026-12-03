@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { BalanceCheckpoint } from '#lib/types.ts';
-import { calculateBalance } from './balances';
+import { calculateBalance } from '#lib/server/balances.ts';
 
 it('excludes ignored statements from anchors and warnings, including when every checkpoint is ignored', () => {
 	const ignored: BalanceCheckpoint = {
@@ -19,17 +19,20 @@ it('excludes ignored statements from anchors and warnings, including when every 
 	const transactions = [{ date: '2026-10-03', amount_cents: 100 }];
 	const result = calculateBalance([ignored, active], transactions);
 	expect(result).toMatchObject({ current_balance_cents: 1100, anchor: active, mismatch_count: 0 });
+	expect(result.current_balance_date).toBe('2026-10-03');
 	expect(result.checkpoints.find((c) => c.id === 'ignored')).toMatchObject({
 		is_anchor: false,
 		computed_balance_cents: 1100
 	});
 	expect(calculateBalance([ignored], transactions)).toMatchObject({
 		current_balance_cents: 100,
+		current_balance_date: '2026-10-03',
 		anchor: null,
 		mismatch_count: 0
 	});
 	expect(calculateBalance([{ ...ignored, ignored: false }, active], transactions)).toMatchObject({
 		current_balance_cents: 50000,
+		current_balance_date: '2026-10-05',
 		mismatch_count: 1
 	});
 });
@@ -44,6 +47,7 @@ const checkpoint = (
 it('starts at zero without a checkpoint and ignores excluded transactions', () => {
 	expect(calculateBalance([], [])).toMatchObject({
 		current_balance_cents: 0,
+		current_balance_date: null,
 		anchor: null,
 		checkpoints: [],
 		mismatch_count: 0
@@ -73,6 +77,7 @@ it('selects the latest checkpoint, then adds only transactions on later days', (
 	);
 	expect(result.anchor).toEqual(latest);
 	expect(result.current_balance_cents).toBe(900);
+	expect(result.current_balance_date).toBe('2026-10-03');
 	expect(result.mismatch_count).toBe(0);
 });
 it('prefers a statement on the same date regardless of input order and reconciles the manual count', () => {

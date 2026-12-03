@@ -42,14 +42,18 @@
 	outgoing={data.outgoing_cents}
 	totalLabel={m.account_current_balance()}
 >
-	{#snippet totalHint()}<span class="text-stone-500"
-			>{account.anchor
-				? m.checkpoint_as_of({
-						date: formatDate(account.anchor.date),
-						source: checkpointSourceLabel(account.anchor.source)
-					})
-				: m.checkpoint_zero_start()}</span
-		>{/snippet}
+	{#snippet totalHint()}
+		{#if account.anchor && account.current_balance_date === account.anchor.date}
+			{m.checkpoint_as_of({
+				date: formatDate(account.anchor.date),
+				source: checkpointSourceLabel(account.anchor.source)
+			})}
+		{:else if account.current_balance_date}
+			{m.account_balance_as_of({ date: formatDate(account.current_balance_date) })}
+		{:else}
+			{m.checkpoint_zero_start()}
+		{/if}
+	{/snippet}
 </FinancialSummary>
 
 {#if data.issues.length || account.mismatch_count}
