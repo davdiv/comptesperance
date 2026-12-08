@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { parseTransactionFilters, transactionWhere, visiblePage } from './transaction-filters';
-import { filterHref, resetFilterHref } from '#lib/transaction-filters.ts';
+import { filterHref, NO_CATEGORY, resetFilterHref } from '#lib/transaction-filters.ts';
 import { thirdPartyPerspective, transactionFilterState } from './transaction-list';
 vi.mock('./queries', () => ({
 	listAccountsWithTotals: vi.fn().mockResolvedValue([]),
@@ -72,6 +72,12 @@ it('uses bound SQL parameters rather than interpolating filter values', () => {
 	expect(params).toContain("%x' OR 1=1%");
 	expect(where.join(' ')).toContain('JOIN projects');
 	expect(transactionWhere({})).toEqual({ where: [], params: [] });
+});
+it('filters transactions without a category', () => {
+	expect(transactionWhere({ category_id: NO_CATEGORY })).toEqual({
+		where: ["COALESCE(t.category_id, '') = ''"],
+		params: []
+	});
 });
 it('keeps page params and anchors while changing filters or pagination', () => {
 	const base = '/projects/p?search=cake&offset=50&limit=5&mode=custom#allocations';

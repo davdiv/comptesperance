@@ -9,6 +9,7 @@ import { budgetUsage, type BudgetAmounts, type BudgetSummary } from '#lib/projec
 import type { ProjectDetails } from '#lib/server/queries.ts';
 import type { transactionFilterState } from '#lib/server/transaction-list.ts';
 import type { DataConfig } from '#lib/types.ts';
+import { NO_CATEGORY } from '#lib/transaction-filters.ts';
 
 export type PdfFilterState = Awaited<ReturnType<typeof transactionFilterState>>;
 const require = createRequire(import.meta.url);
@@ -39,7 +40,11 @@ export function projectFilterSummary(state: PdfFilterState, config: DataConfig):
 	);
 	add(m.date_from(), f.date_from && formatDate(f.date_from));
 	add(m.date_to(), f.date_to && formatDate(f.date_to));
-	add(m.common_category(), f.category_id && name(config.categories, f.category_id));
+	add(
+		m.common_category(),
+		f.category_id &&
+			(f.category_id === NO_CATEGORY ? m.category_none() : name(config.categories, f.category_id))
+	);
 	add(m.payment_mode(), f.payment_mode_id && name(config.paymentModes, f.payment_mode_id));
 	add(
 		m.allocation_status(),

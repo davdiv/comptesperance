@@ -3,6 +3,8 @@ import { expect, it } from 'vitest';
 import ReferenceFields from './ReferenceFields.svelte';
 import Settings from '../../routes/settings/+page.svelte';
 import type { DataConfig } from '#lib/types.ts';
+import { NO_CATEGORY } from '#lib/transaction-filters.ts';
+import { m } from '#lib/paraglide/messages.js';
 
 const config: DataConfig = {
 	app: { name: 'Custom name' },
@@ -57,4 +59,15 @@ it('shows settings but no forms or editable controls to read-only users', () => 
 	expect(html).toContain('Income category');
 	expect(html).toContain('Old mode');
 	expect(html).not.toMatch(/<(form|input|select)\b/);
+});
+
+it('offers a no-category option only in filters', () => {
+	const option = `<option value="${NO_CATEGORY}"`;
+	expect(render(ReferenceFields, { props: config }).body).not.toContain(option);
+	const html = render(ReferenceFields, {
+		props: { ...config, filter: true, categoryId: NO_CATEGORY }
+	}).body;
+	expect(html).toContain(`${option} selected`);
+	expect(html).toContain(m.category_none());
+	expect(html).not.toContain('text-amber-700');
 });

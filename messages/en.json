@@ -135,7 +135,7 @@
 	"project_budget_difference": "Difference",
 	"project_budget_used": "Used",
 	"project_budget_total": "Total",
-	"project_budget_uncategorized": "Uncategorized",
+	"category_none": "Uncategorized",
 	"project_budget_empty": "No budget or categorized amount yet.",
 	"project_budget_filtered_legend": "Matching the filters",
 	"project_budget_rest_legend": "Rest of the project",

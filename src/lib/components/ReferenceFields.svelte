@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Category, PaymentMode } from '#lib/types.ts';
+	import { NO_CATEGORY } from '#lib/transaction-filters.ts';
 	const {
 		categories,
 		paymentModes,
@@ -14,13 +15,21 @@
 		paymentModeId?: string;
 		filter?: boolean;
 	} = $props();
+	const unknownCategory = $derived(
+		!!categoryId &&
+			!(filter && categoryId === NO_CATEGORY) &&
+			!categories.some((item) => item.id === categoryId)
+	);
 </script>
 
 <label class="field">
 	<span class="field-label">{m.common_category()}</span>
 	<select name="category_id" class="control">
 		<option value="">{filter ? m.common_all() : '—'}</option>
-		{#if categoryId && !categories.some((item) => item.id === categoryId)}
+		{#if filter}<option value={NO_CATEGORY} selected={categoryId === NO_CATEGORY}
+				>{m.category_none()}</option
+			>{/if}
+		{#if unknownCategory}
 			<option value={categoryId} selected>{m.config_unknown()} ({categoryId})</option>
 		{/if}
 		{#each ['income', 'expense'] as const as kind (kind)}
@@ -33,8 +42,8 @@
 			</optgroup>
 		{/each}
 	</select>
-	{#if categoryId && !categories.some((item) => item.id === categoryId)}<span
-			class="text-xs text-amber-700">{m.config_unknown()} ({categoryId})</span
+	{#if unknownCategory}<span class="text-xs text-amber-700"
+			>{m.config_unknown()} ({categoryId})</span
 		>{/if}
 </label>
 <label class="field">

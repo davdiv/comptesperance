@@ -12,6 +12,7 @@ export const filterFields = [
 	'excluded',
 	'include_transfers'
 ] as const;
+export const NO_CATEGORY = '__none__';
 export type FilterField = (typeof filterFields)[number];
 export interface TransactionFilters {
 	search?: string;

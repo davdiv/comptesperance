@@ -135,7 +135,7 @@
 	"project_budget_difference": "Écart",
 	"project_budget_used": "Consommé",
 	"project_budget_total": "Total",
-	"project_budget_uncategorized": "Sans catégorie",
+	"category_none": "Sans catégorie",
 	"project_budget_empty": "Aucun budget ni montant catégorisé pour le moment.",
 	"project_budget_filtered_legend": "Selon les filtres",
 	"project_budget_rest_legend": "Reste du projet",
