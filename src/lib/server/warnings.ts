@@ -8,7 +8,12 @@ import {
 export interface WarningRow {
 	id: string;
 	kind:
-		'transfer_balance' | 'transfer_allocations' | 'checkpoint' | 'pending_transaction' | 'import';
+		| 'transfer_balance'
+		| 'transfer_allocations'
+		| 'transfer_category'
+		| 'checkpoint'
+		| 'pending_transaction'
+		| 'import';
 	subject: string | null;
 	href: string;
 	detail?: string;
@@ -46,6 +51,15 @@ export async function listWarnings(): Promise<WarningRow[]> {
 				href,
 				detail: project.name,
 				difference_cents: project.amount_cents
+			});
+		for (const member of group.members.filter((item) => item.category_id))
+			warnings.push({
+				id: `category:${member.account_id}:${member.id}`,
+				kind: 'transfer_category',
+				subject: names[member.account_id] ?? member.account_id,
+				href: `/transactions/${member.account_id}/${member.id}`,
+				detail: `${member.label} · ${member.category_name ?? member.category_id}`,
+				date: member.date
 			});
 	}
 	for (const account of accounts)

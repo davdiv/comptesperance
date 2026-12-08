@@ -20,7 +20,8 @@ const details: ProjectDetails = {
 		name: 'Été solidaire — Łódź Žižek',
 		description: 'Description',
 		created_at: '',
-		updated_at: ''
+		updated_at: '',
+		budgets: {}
 	},
 	total_cents: 123456,
 	incoming_cents: 123456,
@@ -57,10 +58,58 @@ const details: ProjectDetails = {
 				payment_mode_name: 'Card'
 			} as ProjectDetails['allocations'][number]['transaction']
 		}
-	]
+	],
+	budget: { sections: [], filtered: false, budget_cents: null, amount_cents: 0, total_cents: 0 }
 };
 
 describe('project PDF', () => {
+	it('starts with the budget summary, showing whole-project amounts when filtered', async () => {
+		const amounts = { budget_cents: -20000, amount_cents: -5000, total_cents: -25000 };
+		const definition = buildProjectPdfDefinition(
+			{
+				...details,
+				budget: {
+					...amounts,
+					filtered: true,
+					sections: [
+						{
+							...amounts,
+							kind: 'expense',
+							lines: [{ ...amounts, type: 'category', category_id: 'food', name: 'Food' }]
+						},
+						{
+							kind: null,
+							budget_cents: null,
+							amount_cents: 0,
+							total_cents: 100,
+							lines: [
+								{
+									type: 'uncategorized',
+									category_id: null,
+									name: null,
+									budget_cents: null,
+									amount_cents: 0,
+									total_cents: 100
+								}
+							]
+						}
+					]
+				}
+			},
+			config,
+			state
+		);
+		const content = definition.content as { text?: string; table?: { body: unknown[][] } }[];
+		const body = content.find((c) => c.table)!.table!.body as { text?: string }[][];
+		expect(body.map((row) => row.map((cell) => cell.text))).toEqual([
+			['Category', 'Budget', 'Actual', 'Whole project', 'Difference', 'Used'],
+			['Expense', '-€200.00', '-€50.00', '-€250.00', '€150.00', '25% / 125%'],
+			['Food', '-€200.00', '-€50.00', '-€250.00', '€150.00', '25% / 125%'],
+			['Uncategorized', '—', '€0.00', '€1.00', '—', ''],
+			['Total', '-€200.00', '-€50.00', '-€250.00', '€150.00', '']
+		]);
+		expect((await renderProjectPdf(definition)).subarray(0, 4).toString()).toBe('%PDF');
+	});
 	it('separates transfers in summary, accounts and displayed rows', () => {
 		const definition = buildProjectPdfDefinition(
 			{

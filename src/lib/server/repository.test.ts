@@ -515,3 +515,24 @@ it('rejects project and third-party ids that escape their directory', async () =
 	const longParty = await createThirdParty({ name: longName }, root);
 	expect(longParty.id).toBe('a'.repeat(59));
 });
+
+it('stores positive category budgets, dropping zero entries and rejecting invalid ones', async () => {
+	await mkdir(path.join(root, 'config'));
+	await writeFile(
+		path.join(root, 'config/categories.json'),
+		JSON.stringify([
+			{ id: 'grants', name: 'Grants', kind: 'income' },
+			{ id: 'food', name: 'Food', kind: 'expense' }
+		])
+	);
+	await updateProject('project', { budgets: { grants: 50000, food: 0 } }, root);
+	expect((await readProject('project', root))?.budgets).toEqual({ grants: 50000 });
+	for (const budgets of [{ missing: 100 }, { food: -100 }, { food: 1.5 }] as Record<
+		string,
+		number
+	>[])
+		await expect(updateProject('project', { budgets }, root)).rejects.toThrow('Invalid budget');
+	expect((await readProject('project', root))?.budgets).toEqual({ grants: 50000 });
+	await updateProject('project', { budgets: { grants: 0 } }, root);
+	expect((await readProject('project', root))?.budgets).toBeUndefined();
+});

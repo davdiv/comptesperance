@@ -102,6 +102,31 @@ it('aggregates every existing warning type, excluding ignored/valid checkpoints 
 	expect(new Set(warnings.map((item) => item.id)).size).toBe(warnings.length);
 });
 
+it('flags internal transfer members that have a category', async () => {
+	const categorized = group('categorized');
+	Object.assign(categorized.members[1], {
+		category_id: 'food',
+		category_name: 'Food',
+		label: 'Card payment',
+		date: '2026-11-05'
+	});
+	vi.mocked(listAccountsWithTotals).mockResolvedValue([
+		{ account_id: 'a', name: 'Cash', checkpoints: [] },
+		{ account_id: 'b', name: 'Bank', checkpoints: [] }
+	] as never);
+	vi.mocked(listTransferGroups).mockResolvedValue([categorized]);
+	expect(await listWarnings()).toEqual([
+		{
+			id: 'category:b:categorized-1',
+			kind: 'transfer_category',
+			subject: 'Bank',
+			href: '/transactions/b/categorized-1',
+			detail: 'Card payment · Food',
+			date: '2026-11-05'
+		}
+	]);
+});
+
 it('reports no warnings for reconciled data', async () => {
 	vi.mocked(listTransferGroups).mockResolvedValue([group('healthy')]);
 	expect(await listWarnings()).toEqual([]);

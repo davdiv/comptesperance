@@ -4,6 +4,8 @@ import type { Actions, PageServerLoad } from './$types';
 import { requireWrite } from '#lib/server/auth.ts';
 import { getProjectDetails } from '#lib/server/queries.ts';
 import { deleteProject, updateProject } from '#lib/server/repository.ts';
+import { parseBudgetForm } from '#lib/server/project-budget.ts';
+import { m } from '#lib/paraglide/messages.js';
 
 export const load: PageServerLoad = async ({ params, url }) => {
 	const state = await transactionFilterState(url, { project_id: params.id });
@@ -20,10 +22,13 @@ export const actions: Actions = {
 	update: async ({ request, locals, params }) => {
 		requireWrite(locals.user);
 		const form = await request.formData();
+		const budgets = parseBudgetForm(form);
+		if (!budgets) return fail(400, { error: m.project_budget_invalid() });
 		try {
 			await updateProject(params.id, {
 				name: String(form.get('name') ?? '').trim() || undefined,
-				description: String(form.get('description') ?? '').trim() || undefined
+				description: String(form.get('description') ?? '').trim() || undefined,
+				budgets
 			});
 		} catch (e) {
 			return fail(400, { error: e instanceof Error ? e.message : 'Update failed' });

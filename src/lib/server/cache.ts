@@ -128,6 +128,7 @@ async function rebuildDatabase(root: string, dbPath: string, fingerprint: string
 			id TEXT PRIMARY KEY,
 			name TEXT NOT NULL,
 			description TEXT,
+			budgets_json TEXT NOT NULL,
 			created_at TEXT NOT NULL,
 			updated_at TEXT NOT NULL
 		);
@@ -295,8 +296,8 @@ async function rebuildDatabase(root: string, dbPath: string, fingerprint: string
 	}
 
 	const insertProject = db.prepare(`
-		INSERT INTO projects (id, name, description, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?)
+		INSERT INTO projects (id, name, description, budgets_json, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?)
 	`);
 	const insertAllocation = db.prepare(`
 		INSERT INTO project_allocations (project_id, account_id, transaction_id, amount_cents, note)
@@ -307,6 +308,7 @@ async function rebuildDatabase(root: string, dbPath: string, fingerprint: string
 			project.id,
 			project.name,
 			project.description ?? null,
+			JSON.stringify(project.budgets ?? {}),
 			project.created_at,
 			project.updated_at
 		);

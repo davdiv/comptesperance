@@ -21,3 +21,9 @@ export function formatDate(value: string | null | undefined): string {
 		...(match[2] ? { timeStyle: 'short' } : {})
 	}).format(date);
 }
+
+export function formatPercent(ratio: number): string {
+	return new Intl.NumberFormat(locale(), { style: 'percent', maximumFractionDigits: 0 }).format(
+		ratio
+	);
+}
