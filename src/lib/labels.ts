@@ -12,6 +12,6 @@ export function checkpointSourceLabel(source: 'statement' | 'manual'): string {
 
 export function budgetLineLabel(line: BudgetLine): string {
 	if (line.type === 'transfers') return m.common_transfers();
-	if (line.type === 'uncategorized') return m.project_budget_uncategorized();
+	if (line.type === 'uncategorized') return m.category_none();
 	return line.name ?? `${m.config_unknown()} (${line.category_id})`;
 }

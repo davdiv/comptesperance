@@ -1,4 +1,4 @@
-import { filterFields, type TransactionFilters } from '#lib/transaction-filters.ts';
+import { filterFields, NO_CATEGORY, type TransactionFilters } from '#lib/transaction-filters.ts';
 import { PAGE_SIZE, paginate } from '#lib/pagination.ts';
 export function parseTransactionFilters(
 	url: URL,
@@ -36,6 +36,7 @@ export function parseTransactionFilters(
 export function transactionWhere(filters: TransactionFilters) {
 	const where: string[] = [];
 	const params: (string | number)[] = [];
+	if (filters.category_id === NO_CATEGORY) where.push("COALESCE(t.category_id, '') = ''");
 	for (const key of [
 		'account_id',
 		'third_party_id',
@@ -43,7 +44,7 @@ export function transactionWhere(filters: TransactionFilters) {
 		'payment_mode_id',
 		'record_type'
 	] as const)
-		if (filters[key]) {
+		if (filters[key] && !(key === 'category_id' && filters[key] === NO_CATEGORY)) {
 			where.push('t.' + key + ' = ?');
 			params.push(filters[key]!);
 		}
