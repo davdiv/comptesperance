@@ -7,6 +7,7 @@ import type {
 	DataConfig,
 	PaymentMode,
 	AccountFile,
+	Project,
 	TransactionAnnotation
 } from '#lib/types.ts';
 import { getEnv } from './env';
@@ -94,6 +95,13 @@ async function isUsed(
 	id: string,
 	config: DataConfig
 ): Promise<boolean> {
+	if (field === 'category_id')
+		for (const file of await listFilesRecursive(path.join(root, 'projects'), (name) =>
+			name.endsWith('.json')
+		)) {
+			const project = await readJsonFile<Project | null>(path.join(root, 'projects', file), null);
+			if (project?.budgets?.[id]) return true;
+		}
 	for (const accountId of await listDirectoryNames(path.join(root, 'accounts'))) {
 		const dir = path.join(root, 'accounts', accountId);
 		const file = await readJsonFile<AccountFile | null>(path.join(dir, 'account.json'), null);
