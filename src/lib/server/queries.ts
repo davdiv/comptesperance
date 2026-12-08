@@ -4,10 +4,12 @@ import { pendingReplacementDistance } from '#lib/server/pending-transactions.ts'
 import type { TransactionFilters } from '#lib/transaction-filters.ts';
 export type { TransactionFilters } from '#lib/transaction-filters.ts';
 import { summarizeTransferGroup } from './transfer-groups';
+import { summarizeProjectBudget, type BudgetSummary } from '#lib/project-budget.ts';
 import type {
 	AccountSource,
 	AccountTotals,
 	CachedTransaction,
+	Category,
 	Project,
 	BalanceCheckpoint
 } from '#lib/types.ts';
@@ -44,7 +46,7 @@ export interface ProjectAllocationView {
 }
 
 export interface ProjectDetails {
-	project: Project;
+	project: Project & { budgets: Record<string, number> };
 	total_cents: number;
 	incoming_cents: number;
 	outgoing_cents: number;
@@ -61,6 +63,7 @@ export interface ProjectDetails {
 		count: number;
 	}[];
 	allocations: ProjectAllocationView[];
+	budget: BudgetSummary;
 }
 
 export interface ThirdPartyWithCounts {
@@ -377,11 +380,30 @@ export async function getProjectDetails(
 	options: boolean | TransactionFilters = false
 ): Promise<ProjectDetails | null> {
 	const db = await getDatabase();
-	const project = db.prepare('SELECT * FROM projects WHERE id=?').get(projectId) as unknown as
-		Project | undefined;
-	if (!project) return null;
+	const row = db.prepare('SELECT * FROM projects WHERE id=?').get(projectId);
+	if (!row) return null;
+	const { budgets_json, ...fields } = row;
+	const project = {
+		...fields,
+		budgets: parseJsonObject<Record<string, number>>(budgets_json)
+	} as unknown as ProjectDetails['project'];
 	const filters = typeof options === 'boolean' ? { include_transfers: options } : options;
 	const transactions = await matchingTransactions({ ...filters, project_id: projectId });
+	const budgetAllocations = (items: TransactionView[]) =>
+		items.map((transaction) => ({
+			amount_cents: transaction.allocation_details.find((a) => a.project_id === projectId)!
+				.amount_cents,
+			category_id: transaction.category_id,
+			transfer: !!transaction.transfer_id
+		}));
+	const categories = (
+		db.prepare('SELECT id, name, kind, archived FROM categories ORDER BY rowid').all() as {
+			id: string;
+			name: string;
+			kind: Category['kind'];
+			archived: number;
+		}[]
+	).map((category) => ({ ...category, archived: !!category.archived }));
 	const names = new Map(
 		(db.prepare('SELECT id,name FROM accounts').all() as { id: string; name: string }[]).map(
 			(a) => [a.id, a.name]
@@ -441,7 +463,13 @@ export async function getProjectDetails(
 			.sort((a, b) =>
 				(a.account_name ?? a.account_id).localeCompare(b.account_name ?? b.account_id)
 			),
-		allocations: page.rows
+		allocations: page.rows,
+		budget: summarizeProjectBudget(
+			categories,
+			project.budgets,
+			budgetAllocations(transactions),
+			budgetAllocations(await matchingTransactions({ project_id: projectId }))
+		)
 	};
 }
 

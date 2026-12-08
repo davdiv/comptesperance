@@ -3,7 +3,9 @@ import { createRequire } from 'node:module';
 import type { Content, TableCell, TDocumentDefinitions } from 'pdfmake/interfaces';
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
-import { formatDate, formatMoney } from '#lib/format.ts';
+import { formatDate, formatMoney, formatPercent } from '#lib/format.ts';
+import { budgetLineLabel } from '#lib/labels.ts';
+import { budgetUsage, type BudgetAmounts, type BudgetSummary } from '#lib/project-budget.ts';
 import type { ProjectDetails } from '#lib/server/queries.ts';
 import type { transactionFilterState } from '#lib/server/transaction-list.ts';
 import type { DataConfig } from '#lib/types.ts';
@@ -61,6 +63,75 @@ export function projectFilterSummary(state: PdfFilterState, config: DataConfig):
 	if (f.include_transfers !== undefined)
 		parts.push(f.include_transfers ? m.common_include_transfers() : m.common_hide_transfers());
 	return parts.join(' · ');
+}
+
+function budgetTable(summary: BudgetSummary): Content[] {
+	if (!summary.sections.length) return [];
+	const none: TableCell = { text: '—', alignment: 'right', color: '#78716c' };
+	const usage = (item: BudgetAmounts) => {
+		const filtered = budgetUsage(item.budget_cents, item.amount_cents);
+		const total = budgetUsage(item.budget_cents, item.total_cents);
+		return filtered === null || total === null
+			? { text: '' }
+			: {
+					text:
+						summary.filtered && total !== filtered
+							? `${formatPercent(filtered)} / ${formatPercent(total)}`
+							: formatPercent(filtered),
+					alignment: 'right' as const,
+					noWrap: true
+				};
+	};
+	const row = (
+		label: string,
+		item: BudgetAmounts,
+		{ bold = false, indent = false, showUsage = true } = {}
+	): TableCell[] =>
+		[
+			{ text: label, margin: [indent ? 12 : 0, 0, 0, 0] as [number, number, number, number] },
+			item.budget_cents === null ? none : money(item.budget_cents),
+			money(item.amount_cents),
+			...(summary.filtered ? [money(item.total_cents)] : []),
+			item.budget_cents === null ? none : money(item.amount_cents - item.budget_cents),
+			showUsage ? usage(item) : { text: '' }
+		].map((cell) => (bold ? ({ ...(cell as object), bold } as TableCell) : cell));
+	const header = (text: string) => ({ text, alignment: 'right' as const, bold: true });
+	return [
+		{ text: m.project_budget_title(), style: 'section' },
+		{
+			table: {
+				headerRows: 1,
+				dontBreakRows: true,
+				widths: ['*', ...Array(summary.filtered ? 5 : 4).fill(90)],
+				body: [
+					[
+						{ text: m.common_category(), bold: true },
+						header(m.project_budget()),
+						header(m.project_budget_actual()),
+						...(summary.filtered ? [header(m.project_budget_whole_project())] : []),
+						header(m.project_budget_difference()),
+						header(m.project_budget_used())
+					],
+					...summary.sections.flatMap((section) => [
+						...(section.kind
+							? [
+									row(
+										section.kind === 'income' ? m.category_income() : m.category_expense(),
+										section,
+										{ bold: true }
+									)
+								]
+							: []),
+						...section.lines.map((line) =>
+							row(budgetLineLabel(line), line, { indent: !!section.kind })
+						)
+					]),
+					row(m.project_budget_total(), summary, { bold: true, showUsage: false })
+				]
+			},
+			layout: 'lightHorizontalLines'
+		}
+	];
 }
 
 export function buildProjectPdfDefinition(
@@ -136,6 +207,7 @@ export function buildProjectPdfDefinition(
 		...(summary
 			? [{ text: `${m.filters_title()}: ${summary}`, margin: [0, 5, 0, 0] } as Content]
 			: []),
+		...budgetTable(details.budget),
 		{
 			text: `${m.project_total()}: ${formatMoney(details.total_cents)}`,
 			fontSize: 15,

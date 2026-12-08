@@ -10,9 +10,18 @@
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import FormPanel from '#lib/components/FormPanel.svelte';
 	import FinancialSummary from '#lib/components/FinancialSummary.svelte';
+	import ProjectBudget from '#lib/components/ProjectBudget.svelte';
 	import type { PageProps } from './$types';
 
 	const { data, form }: PageProps = $props();
+	const budgetGroups = $derived(
+		(['income', 'expense'] as const).map((kind) => ({
+			kind,
+			categories: data.config.categories.filter(
+				(c) => c.kind === kind && (!c.archived || data.project.budgets[c.id])
+			)
+		}))
+	);
 </script>
 
 <div class="space-y-6">
@@ -33,6 +42,7 @@
 		{/snippet}
 	</PageHeader>
 	{#if form?.error}<Alert tone="error">{form.error}</Alert>{/if}
+	<ProjectBudget summary={data.budget} />
 
 	<TransactionFilters
 		filters={data.filters}
@@ -86,6 +96,35 @@
 						rows="3">{data.project.description ?? ''}</textarea
 					></label
 				>
+				<fieldset class="space-y-3">
+					<legend class="text-sm font-semibold">{m.project_budget_title()}</legend>
+					<p class="text-xs text-stone-500">{m.project_budget_edit_hint()}</p>
+					<div class="grid gap-6 md:grid-cols-2">
+						{#each budgetGroups as group (group.kind)}
+							<div class="space-y-2">
+								<h3 class="eyebrow">
+									{group.kind === 'income' ? m.category_income() : m.category_expense()}
+								</h3>
+								{#each group.categories as category (category.id)}
+									<label class="flex items-center justify-between gap-3 text-sm"
+										><span class="min-w-0 truncate"
+											>{category.name}{#if category.archived}<span class="muted">
+													({m.config_archived()})</span
+												>{/if}</span
+										><input
+											name="budget:{category.id}"
+											value={data.project.budgets[category.id]
+												? (data.project.budgets[category.id] / 100).toFixed(2)
+												: ''}
+											inputmode="decimal"
+											class="control w-36 text-right tabular-nums"
+										/></label
+									>
+								{/each}
+							</div>
+						{/each}
+					</div>
+				</fieldset>
 				<button class="btn">{m.common_save()}</button>
 			</form>
 			<form

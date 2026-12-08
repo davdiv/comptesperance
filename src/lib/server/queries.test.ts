@@ -23,8 +23,8 @@ beforeEach(() => {
 	db = new DatabaseSync(':memory:');
 	vi.mocked(getDatabase).mockResolvedValue(db);
 	db.exec(`
-		CREATE TABLE projects (id TEXT, name TEXT, description TEXT, created_at TEXT, updated_at TEXT);
- CREATE TABLE categories (id TEXT, name TEXT);
+		CREATE TABLE projects (id TEXT, name TEXT, description TEXT, budgets_json TEXT, created_at TEXT, updated_at TEXT);
+ CREATE TABLE categories (id TEXT, name TEXT, kind TEXT DEFAULT 'income', archived INTEGER DEFAULT 0);
  CREATE TABLE payment_modes (id TEXT, name TEXT);
 		CREATE TABLE accounts (id TEXT, name TEXT, source TEXT DEFAULT 'manual');
 		CREATE TABLE third_parties (id TEXT, name TEXT);
@@ -36,7 +36,7 @@ beforeEach(() => {
 			source TEXT, source_files_json TEXT, raw_json TEXT, attributes_json TEXT,
 			category_is_guessed INTEGER NOT NULL DEFAULT 0, payment_mode_is_guessed INTEGER NOT NULL DEFAULT 0
 		);
-		INSERT INTO projects VALUES ('project', 'Project', NULL, '', '');
+		INSERT INTO projects VALUES ('project', 'Project', NULL, '{}', '', '');
 		INSERT INTO accounts (id, name) VALUES ('cash', 'Cash');
 		INSERT INTO third_parties VALUES ('party', 'Party');
 	`);
@@ -69,7 +69,7 @@ function addAllocation(id: string, transferId: string | null = null) {
 it('searches category and payment mode display names rather than opaque ids', async () => {
 	addAllocation('sale');
 	db.exec(`
-		INSERT INTO categories VALUES ('category-uuid', 'Fundraising');
+		INSERT INTO categories (id, name) VALUES ('category-uuid', 'Fundraising');
 		INSERT INTO payment_modes VALUES ('mode-uuid', 'Bank card');
 		UPDATE transactions SET category_id = 'category-uuid', payment_mode_id = 'mode-uuid';
 	`);
@@ -94,6 +94,46 @@ it('searches category and payment mode display names rather than opaque ids', as
 });
 
 describe('getProjectDetails', () => {
+	it('summarizes budgets by category, reconciled with the filtered and whole-project totals', async () => {
+		for (const id of ['grant', 'food', 'late-food', 'none', 'transfer'])
+			addAllocation(id, id === 'transfer' ? 'group' : null);
+		db.exec(`
+			INSERT INTO categories VALUES ('grants', 'Grants', 'income', 0), ('food', 'Food', 'expense', 0), ('rent', 'Rent', 'expense', 0);
+			UPDATE projects SET budgets_json = '{"food":2000,"rent":500}';
+			UPDATE transactions SET category_id = 'grants' WHERE id = 'grant';
+			UPDATE transactions SET category_id = 'food' WHERE id IN ('food', 'late-food', 'transfer');
+			UPDATE transactions SET date = '2026-12-01' WHERE id = 'late-food';
+			UPDATE project_allocations SET amount_cents = -1000 WHERE transaction_id IN ('food', 'late-food');
+		`);
+		const whole = await getProjectDetails('project');
+		expect(whole!.project.budgets).toEqual({ food: 2000, rent: 500 });
+		expect(whole!.budget).toMatchObject({
+			filtered: false,
+			budget_cents: -2500,
+			amount_cents: whole!.total_cents,
+			total_cents: whole!.total_cents
+		});
+		expect(
+			whole!.budget.sections.flatMap((s) => s.lines.map((l) => [l.name ?? l.type, l.amount_cents]))
+		).toEqual([
+			['Grants', 1250],
+			['Food', -2000],
+			['Rent', 0],
+			['uncategorized', 1250],
+			['transfers', 1250]
+		]);
+		const filtered = await getProjectDetails('project', { date_to: '2026-11-01' });
+		expect(filtered!.budget).toMatchObject({
+			filtered: true,
+			amount_cents: filtered!.total_cents,
+			total_cents: whole!.total_cents
+		});
+		expect(filtered!.budget.sections[1].lines[0]).toMatchObject({
+			amount_cents: -1000,
+			total_cents: -2000,
+			budget_cents: -2000
+		});
+	});
 	it('separates transfer-only account nets and reconciles totals regardless of row visibility', async () => {
 		addAllocation('transfer-only', 'group');
 		db.exec("UPDATE transactions SET excluded = 0 WHERE id = 'transfer-only'");
@@ -677,7 +717,7 @@ describe('transaction allocation names and filters', () => {
 			);
 	}
 	beforeEach(() => {
-		db.exec("INSERT INTO projects VALUES ('second', 'Second project', NULL, '', '')");
+		db.exec("INSERT INTO projects VALUES ('second', 'Second project', NULL, '{}', '', '')");
 		insert('full', 1000, [['project', 1000]]);
 		insert('partial', -1000, [
 			['project', -200],

@@ -13,7 +13,7 @@ import type {
 	TransactionAnnotation
 } from '#lib/types.ts';
 import { pendingReplacementDistance } from '#lib/server/pending-transactions.ts';
-import { ensureConfig } from './config';
+import { ensureConfig, readConfig } from './config';
 import { detectCsvFormat, parseCsvStatement } from './csv';
 import { getEnv } from './env';
 import { commitAll, ensureGitRepo } from './git';
@@ -559,9 +559,21 @@ export async function createProject(
 	return project;
 }
 
+async function validBudgets(
+	root: string,
+	budgets: Record<string, number>
+): Promise<Record<string, number> | undefined> {
+	const categories = new Set((await readConfig(root)).categories.map((category) => category.id));
+	const entries = Object.entries(budgets).filter(([, amount]) => amount !== 0);
+	for (const [categoryId, amount] of entries)
+		if (!categories.has(categoryId) || !Number.isSafeInteger(amount) || amount < 0)
+			throw new Error('Invalid budget');
+	return entries.length ? Object.fromEntries(entries) : undefined;
+}
+
 export async function updateProject(
 	id: string,
-	patch: Partial<Pick<Project, 'name' | 'description'>>,
+	patch: Partial<Pick<Project, 'name' | 'description' | 'budgets'>>,
 	root?: string
 ): Promise<Project> {
 	const repo = await repoRoot(root);
@@ -572,6 +584,8 @@ export async function updateProject(
 		name: patch.name?.trim() || project.name,
 		description:
 			patch.description === undefined ? project.description : patch.description.trim() || undefined,
+		budgets:
+			patch.budgets === undefined ? project.budgets : await validBudgets(repo, patch.budgets),
 		updated_at: now()
 	};
 	await writeJsonFile(entityFilePath(repo, 'projects', id), next);
