@@ -65,6 +65,16 @@
 			entityHref="/third-parties/{tx.third_party_id}"
 		/>{:else}—{/if}
 {/snippet}
+{#snippet category(tx: Row)}
+	{#if tx.category_id}<FilterLink
+			field="category_id"
+			value={tx.category_id}
+			label={tx.category_name ?? m.config_unknown() + ' (' + tx.category_id + ')'}
+			current={filterUrl}
+			fixed={fixedFilters}
+			class={tx.category_name ? '' : 'text-amber-700'}
+		/>{:else}—{/if}
+{/snippet}
 {#snippet payment(tx: Row)}
 	{#if tx.payment_mode_id}<FilterLink
 			field="payment_mode_id"
@@ -81,6 +91,7 @@
 				><tr>
 					<th class="hidden w-px sm:table-cell">{m.common_date()}</th><th>{m.common_label()}</th>
 					{#if accountNames}<th class="hidden sm:table-cell">{m.import_account()}</th>{/if}
+					<th class="hidden sm:table-cell">{m.common_category()}</th>
 					{#if !compact && !('third_party_id' in fixedFilters)}<th class="hidden sm:table-cell"
 							>{m.common_third_party()}</th
 						>{/if}
@@ -155,14 +166,6 @@
 										/>{/if}
 								</div>{/if}
 							<div class="mt-1 flex flex-wrap items-center gap-1.5">
-								{#if tx.category_id}<FilterLink
-										field="category_id"
-										value={tx.category_id}
-										label={tx.category_name ?? m.config_unknown() + ' (' + tx.category_id + ')'}
-										current={filterUrl}
-										fixed={fixedFilters}
-										class="badge {tx.category_name ? 'badge-blue' : 'badge-amber'}"
-									/>{/if}
 								{#if tx.transfer_id}<span class="badge badge-violet"
 										><Icon name="transactions" class="size-3" />{m.common_transfers()}</span
 									>{/if}
@@ -174,15 +177,18 @@
 										><Icon name="paperclip" class="size-3" />{tx.evidence.length}</span
 									>{/if}
 							</div>
-							{#if !compact}<div class="mt-1 flex flex-wrap gap-2 text-xs sm:hidden">
-									{#if !('third_party_id' in fixedFilters)}{@render party(tx)}{/if}{@render payment(
-										tx
-									)}
-								</div>{/if}
+							<div class="mt-1 flex flex-wrap gap-2 text-xs sm:hidden">
+								{@render category(
+									tx
+								)}{#if !compact}{#if !('third_party_id' in fixedFilters)}{@render party(
+											tx
+										)}{/if}{@render payment(tx)}{/if}
+							</div>
 						</td>
 						{#if accountNames}<td class="hidden whitespace-nowrap text-stone-600 sm:table-cell"
 								>{accountNames[tx.account_id] ?? tx.account_id}</td
 							>{/if}
+						<td class="hidden whitespace-nowrap sm:table-cell">{@render category(tx)}</td>
 						{#if !compact && !('third_party_id' in fixedFilters)}<td
 								class="hidden whitespace-nowrap text-stone-600 sm:table-cell"
 								>{@render party(tx)}</td

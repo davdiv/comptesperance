@@ -1,6 +1,7 @@
 import { render } from 'svelte/server';
 import { expect, it } from 'vitest';
 import { formatMoney } from '#lib/format.ts';
+import { m } from '#lib/paraglide/messages.js';
 import TransactionTable from './TransactionTable.svelte';
 const row = {
 	id: 'sale',
@@ -115,4 +116,20 @@ it('shows amounts and a clickable remainder only for partially allocated rows in
 		expect(html).toContain('Unallocated: ' + formatMoney(remainder));
 		expect(html).toContain('href="/transactions?search=sale&amp;allocation_status=partial"');
 	}
+});
+it('shows categories in their own column, with a mobile fallback and unknown ids', () => {
+	const html = render(TransactionTable, {
+		props: {
+			transactions: [
+				{ ...row, category_id: 'food', category_name: 'Food' },
+				{ ...row, id: 'other', category_id: 'gone' }
+			],
+			compact: true
+		}
+	}).body;
+	expect(html).toContain(`<th class="hidden sm:table-cell">${m.common_category()}</th>`);
+	expect(html.match(/data-filter="category_id"/g)).toHaveLength(4);
+	expect(html).toContain('Food');
+	expect(html).toContain('gone');
+	expect(html).not.toContain('badge-blue');
 });
