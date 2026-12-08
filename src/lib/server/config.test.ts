@@ -189,3 +189,15 @@ it('blocks deleting a derived fee category unless the fee has an explicit overri
 	);
 	expect(commitAll).toHaveBeenCalledTimes(1);
 });
+
+it('blocks deleting a category that has a project budget', async () => {
+	await mkdir(path.join(root, 'projects'));
+	await writeFile(
+		path.join(root, 'projects/fete.json'),
+		JSON.stringify({ id: 'fete', name: 'Fête', budgets: { achats: 5000 } })
+	);
+	await expect(mutateConfig('categories', { id: 'achats', remove: true }, root)).rejects.toThrow(
+		'config_in_use'
+	);
+	expect(commitAll).not.toHaveBeenCalled();
+});
