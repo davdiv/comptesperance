@@ -54,6 +54,8 @@
 							><a
 								class="link inline-flex items-center gap-2 break-all"
 								href="/documents/download?path={encodeURIComponent(document.path)}"
+								target="_blank"
+								rel="noopener"
 								title={document.path}><Icon name="file" />{documentDisplayName(document.path)}</a
 							></td
 						>
