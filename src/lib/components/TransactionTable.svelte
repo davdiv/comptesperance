@@ -113,6 +113,7 @@
 							.filter((a) => a.project_name !== null)
 							.reduce((sum, a) => sum + a.amount_cents, 0)}
 					{@const isPartial = remaining !== 0 && remaining !== tx.amount_cents}
+					{@const projectChips = allocations.filter((a) => a.project_id !== projectId)}
 					<tr class="group">
 						<td class="hidden whitespace-nowrap text-stone-500 tabular-nums sm:table-cell"
 							>{formatDate(tx.date)}</td
@@ -134,8 +135,10 @@
 								>
 									{tx.description}
 								</p>{/if}
-							{#if allocations.length}<div class="mt-1.5 flex flex-wrap items-center gap-1">
-									{#each allocations as a (a.project_id)}
+							{#if projectChips.length || (allocations.length && isPartial)}<div
+									class="mt-1.5 flex flex-wrap items-center gap-1"
+								>
+									{#each projectChips as a (a.project_id)}
 										<span
 											class="inline-flex max-w-full min-w-0 flex-wrap items-center gap-1 rounded-md bg-brand-50 px-1.5 py-0.5 text-xs text-brand-800"
 										>

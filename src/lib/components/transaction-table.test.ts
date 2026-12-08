@@ -29,6 +29,7 @@ it('keeps transaction rows read-only in edit mode, including project allocation 
 	}).body;
 	expect(html).toContain(formatMoney(400));
 	expect(html).toContain('Allocation note');
+	expect(html).not.toContain('href="/projects/p"');
 	expect(html).toContain('href="/transactions/cash/sale"');
 	for (const tag of ['<input', '<select', '<textarea', '<form']) expect(html).not.toContain(tag);
 });
@@ -132,4 +133,23 @@ it('shows categories in their own column, with a mobile fallback and unknown ids
 	expect(html).toContain('Food');
 	expect(html).toContain('gone');
 	expect(html).not.toContain('badge-blue');
+});
+it('lists only the other projects of split transactions on a project page', () => {
+	const html = render(TransactionTable, {
+		props: {
+			transactions: [
+				{
+					...row,
+					allocation_details: [
+						{ project_id: 'p', project_name: 'Current project', amount_cents: 400 },
+						{ project_id: 'q', project_name: 'Other project', amount_cents: 300 }
+					]
+				}
+			],
+			projectId: 'p'
+		}
+	}).body;
+	expect(html).not.toContain('Current project');
+	expect(html).toContain('href="/projects/q"');
+	expect(html).toContain(m.allocation_remaining({ amount: formatMoney(300) }));
 });
