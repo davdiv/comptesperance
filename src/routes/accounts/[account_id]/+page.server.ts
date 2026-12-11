@@ -7,13 +7,14 @@ import { parseDecimalToCents } from '#lib/server/money.ts';
 import { getAccountWithTotals, listIssues, listTransactions } from '#lib/server/queries.ts';
 import {
 	createManualTransaction,
+	readStoredAccountById,
 	updateAccount,
 	addManualCheckpoint,
 	deleteManualCheckpoint,
 	setStatementCheckpointIgnored
 } from '#lib/server/repository.ts';
 
-export const load: PageServerLoad = async ({ params, url }) => {
+export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const account = await getAccountWithTotals(params.account_id);
 	if (!account) error(404, 'Account not found');
 	const state = await transactionFilterState(
@@ -21,15 +22,25 @@ export const load: PageServerLoad = async ({ params, url }) => {
 		{ account_id: params.account_id },
 		{ include_transfers: true }
 	);
-	const [transactions, issues] = await Promise.all([
+	const [transactions, issues, stored] = await Promise.all([
 		listTransactions(state.filters),
-		listIssues(account.account_id)
+		listIssues(account.account_id),
+		account.source === 'csv' && locals.user.canWrite
+			? readStoredAccountById(account.account_id)
+			: null
 	]);
 	return {
 		...state,
 		...transactions,
 		account,
 		issues,
+		csvSettings: stored
+			? {
+					ccp_account_number: stored.account.ccp_account_number,
+					sumup_emails: stored.account.sumup_emails,
+					upload_groups: stored.account.upload_groups
+				}
+			: undefined,
 		checkpointId: url.searchParams.get('checkpoint')
 	};
 };
@@ -85,7 +96,16 @@ export const actions: Actions = {
 		try {
 			await updateAccount(params.account_id, {
 				name: name || undefined,
-				notes: String(form.get('notes') ?? '').trim() || undefined
+				notes: String(form.get('notes') ?? '').trim() || undefined,
+				...(form.has('ccp_account_number') && {
+					ccp_account_number: String(form.get('ccp_account_number') ?? '')
+				}),
+				...(form.has('sumup_emails') && {
+					sumup_emails: String(form.get('sumup_emails') ?? '').split(/[,\n]/)
+				}),
+				...(form.has('upload_groups') && {
+					upload_groups: String(form.get('upload_groups') ?? '').split(/[,\n]/)
+				})
 			});
 		} catch (e) {
 			return fail(400, { error: e instanceof Error ? e.message : 'Update failed' });

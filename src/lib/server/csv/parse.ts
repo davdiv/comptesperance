@@ -9,6 +9,7 @@ export interface ParsedCsvStatement {
 	transactions: ParsedTransaction[];
 	errors: string[];
 	account?: CcpAccountMeta | null;
+	emails?: string[];
 }
 
 export function detectCsvFormat(input: string): CsvFormat | null {
@@ -20,7 +21,7 @@ export function detectCsvFormat(input: string): CsvFormat | null {
 export function parseCsvStatement(input: string, format: CsvFormat): ParsedCsvStatement {
 	if (format === 'sumup') {
 		const result = parseSumupReport(input);
-		return { format, transactions: result.transactions, errors: result.errors };
+		return { format, ...result };
 	}
 	const result = parseCcpReport(input);
 	return {

@@ -1,6 +1,12 @@
 export type AccountSource = 'csv' | 'manual';
 
-export interface Account {
+export interface CsvAccountSettings {
+	ccp_account_number?: string;
+	sumup_emails?: string[];
+	upload_groups?: string[];
+}
+
+export interface Account extends CsvAccountSettings {
 	id: string;
 	name: string;
 	source: AccountSource;

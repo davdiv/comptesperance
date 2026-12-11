@@ -85,7 +85,7 @@
 		<nav class="flex-1 space-y-5 overflow-y-auto px-3 py-2">
 			{#each sections as section, i (i)}
 				<ul class="space-y-0.5">
-					{#each section as link (link.href)}
+					{#each section.filter((link) => link.href !== '/import' || data.canUploadStatements) as link (link.href)}
 						{@const active = isActive(link.href)}
 						<li>
 							<a
