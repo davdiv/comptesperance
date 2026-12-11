@@ -372,6 +372,57 @@ it('persists ignore decisions across re-imports and account edits, and restores 
 	expect(restored!.checkpoints.every((c) => !c.ignored)).toBe(true);
 });
 
+it.each(['manual', 'statement'] as const)(
+	'keeps the existing %s reference when a CCP statement is imported',
+	async (source) => {
+		const account = await createAccount({ name: 'CCP', source: 'csv', csv_format: 'ccp' }, root);
+		const content = await readFile(
+			new URL('./csv/testdata/ccp-sample.csv', import.meta.url),
+			'utf8'
+		);
+		if (source === 'manual') {
+			await addManualCheckpoint(account.id, { date: '2026-10-02', balance_cents: 100 }, root);
+		} else {
+			await importCsvFile(account.id, content.replace('02/10/2026', '01/10/2026'), { root });
+		}
+		const before = await getAccountWithTotals(account.id);
+		expect(before?.anchor).toMatchObject({ source });
+		const imported = await importCsvFile(account.id, content.replaceAll('\n', '\r\n'), { root });
+		const newId = `statement:${path.basename(imported.path)}`;
+		vi.mocked(statusFingerprint).mockResolvedValue('new-statement');
+		const after = await getAccountWithTotals(account.id);
+		expect(after?.anchor).toEqual(before?.anchor);
+		expect(after?.transaction_count).toBe(4);
+		expect(after?.checkpoints).toContainEqual(
+			expect.objectContaining({ id: newId, ignored: true })
+		);
+
+		await setStatementCheckpointIgnored(account.id, newId, false, root);
+		vi.mocked(statusFingerprint).mockResolvedValue('restored-new-statement');
+		expect((await getAccountWithTotals(account.id))?.anchor?.id).toBe(newId);
+	}
+);
+
+it('adopts a new statement if all existing statements are ignored', async () => {
+	const account = await createAccount({ name: 'CCP', source: 'csv', csv_format: 'ccp' }, root);
+	const content = await readFile(new URL('./csv/testdata/ccp-sample.csv', import.meta.url), 'utf8');
+	const first = await importCsvFile(account.id, content, { root });
+	await setStatementCheckpointIgnored(
+		account.id,
+		`statement:${path.basename(first.path)}`,
+		true,
+		root
+	);
+	expect((await getAccountWithTotals(account.id))?.anchor).toBeNull();
+	const next = await importCsvFile(account.id, content.replace('02/10/2026', '03/10/2026'), {
+		root
+	});
+	vi.mocked(statusFingerprint).mockResolvedValue('new-reference');
+	expect((await getAccountWithTotals(account.id))?.anchor?.id).toBe(
+		`statement:${path.basename(next.path)}`
+	);
+});
+
 it('rejects invalid statement checkpoint mutations without committing', async () => {
 	const account = await createAccount(
 		{ name: 'SumUp validation', source: 'csv', csv_format: 'sumup' },

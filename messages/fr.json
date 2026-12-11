@@ -312,5 +312,6 @@
 	"warnings_transfer_category": "Transfert interne avec une catégorie",
 	"warnings_difference": "Solde enregistré − calculé",
 	"warnings_empty": "Aucun avertissement détecté.",
-	"checkpoint_history": "Soldes de contrôle antérieurs ({count})"
+	"checkpoint_history": "Soldes de contrôle antérieurs ({count})",
+	"checkpoint_other_history": "Autres soldes de contrôle ({count})"
 }

@@ -312,5 +312,6 @@
 	"warnings_transfer_category": "Internal transfer with a category",
 	"warnings_difference": "Recorded − computed",
 	"warnings_empty": "No warnings found.",
-	"checkpoint_history": "Earlier checkpoints ({count})"
+	"checkpoint_history": "Earlier checkpoints ({count})",
+	"checkpoint_other_history": "Other checkpoints ({count})"
 }

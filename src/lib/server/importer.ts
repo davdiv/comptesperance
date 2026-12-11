@@ -16,9 +16,12 @@ import {
 	validateCsvAccountIdentity
 } from '#lib/server/csv-accounts.ts';
 import { commitAll, git } from '#lib/server/git.ts';
-import { ensureDataRepo, listStoredAccounts, saveAccountSettings } from '#lib/server/repository.ts';
-import { statementCheckpointKey } from '#lib/server/statement-checkpoints.ts';
-import { listFilesRecursive, readTextFile, writeTextFile } from '#lib/server/store.ts';
+import { ensureDataRepo, listStoredAccounts, updateAccountFile } from '#lib/server/repository.ts';
+import {
+	getStatementCheckpoint,
+	statementCheckpointKey
+} from '#lib/server/statement-checkpoints.ts';
+import { listFilesRecursive, readTextFile, removeFile, writeTextFile } from '#lib/server/store.ts';
 
 export interface ImportResult {
 	path: string;
@@ -136,17 +139,23 @@ async function importStatement(
 		if (status.stdout) await commitAll(repo, commitMessage);
 		return duplicate;
 	};
+	const addsCheckpoint = !!getStatementCheckpoint(parsed);
+	const statementKeys = new Set<string>();
 	for (const file of await listFilesRecursive(statementsDir, (name) =>
 		name.toLowerCase().endsWith('.csv')
 	)) {
-		if (hash === importContentHash(await readTextFile(path.join(statementsDir, file))))
-			return duplicateResult(file);
+		const statement = await readTextFile(path.join(statementsDir, file));
+		if (hash === importContentHash(statement)) return duplicateResult(file);
+		if (addsCheckpoint && hasStatementCheckpoint(statement))
+			statementKeys.add(statementCheckpointKey(statement));
 	}
 
 	const name = `${date}-${hash.slice(0, 16)}.csv`;
 	const target = path.join(statementsDir, name);
 	let duplicate = false;
-	await saveAccountSettings(repo, account.id, async (current) => {
+	let created = false;
+	await updateAccountFile(repo, account.id, async (file) => {
+		const current = file.account;
 		if (!canUpload(current)) error(403, m.import_forbidden());
 		accountFormat(current, format);
 		const latest = await listStoredAccounts(repo);
@@ -175,13 +184,34 @@ async function importStatement(
 		}
 		try {
 			await writeTextFile(target, content, 'wx');
+			created = true;
 		} catch (err) {
 			if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
 			if (hash !== importContentHash(await readTextFile(target)))
 				throw new Error(m.import_filename_conflict(), { cause: err });
 			duplicate = true;
 		}
-		return !duplicate && options.confirm === 'save' ? identity : undefined;
+		if (duplicate) return false;
+		const ignored = new Set(file.ignored_statement_checkpoints);
+		const hasReference =
+			!!file.checkpoints?.length || [...statementKeys].some((key) => !ignored.has(key));
+		let checkpointChanged = false;
+		if (addsCheckpoint) {
+			const key = statementCheckpointKey(content);
+			checkpointChanged = hasReference !== ignored.has(key);
+			if (checkpointChanged) {
+				if (hasReference) ignored.add(key);
+				else ignored.delete(key);
+				file.ignored_statement_checkpoints = [...ignored];
+			}
+		}
+		const saveIdentity = options.confirm === 'save' && identity;
+		if (saveIdentity)
+			file.account = { ...current, ...saveIdentity, updated_at: new Date().toISOString() };
+		return checkpointChanged || !!saveIdentity;
+	}).catch(async (err) => {
+		if (created) await removeFile(target);
+		throw err;
 	});
 	if (duplicate) return duplicateResult(name);
 	await commitAll(repo, commitMessage);
@@ -192,6 +222,17 @@ function accountFormat(account: Account, detected: CsvFormat): CsvFormat {
 	if (!account.csv_format) throw new Error(m.account_csv_format_required());
 	if (account.csv_format !== detected) throw new Error(m.import_wrong_format());
 	return account.csv_format;
+}
+
+function hasStatementCheckpoint(content: string): boolean {
+	try {
+		return (
+			detectCsvFormat(content) === 'ccp' &&
+			!!getStatementCheckpoint(parseCsvStatement(content, 'ccp'))
+		);
+	} catch {
+		return false;
+	}
 }
 
 function identityForImport(account: Account, statement: ParsedCsvStatement, accounts: Account[]) {

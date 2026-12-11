@@ -22,7 +22,7 @@ import { ensureConfig, readConfig } from './config';
 import { detectCsvFormat, parseCsvStatement } from './csv';
 import { getEnv } from './env';
 import { commitAll, ensureGitRepo } from './git';
-import { statementCheckpointKey } from './statement-checkpoints';
+import { getStatementCheckpoint, statementCheckpointKey } from './statement-checkpoints';
 import {
 	listDirectoryNames,
 	listFilesRecursive,
@@ -157,8 +157,13 @@ async function writeStoredAccount(root: string, file: StoredAccountFile): Promis
 			path.join(file.dir, 'account.json'),
 			null
 		);
-		const account = current?.account ?? file.account;
-		await persistStoredAccount({ ...file, account });
+		await persistStoredAccount({
+			...file,
+			account: current?.account ?? file.account,
+			checkpoints: current?.checkpoints ?? file.checkpoints,
+			ignored_statement_checkpoints:
+				current?.ignored_statement_checkpoints ?? file.ignored_statement_checkpoints
+		});
 	});
 }
 
@@ -276,7 +281,8 @@ export async function updateAccount(
 	root?: string
 ): Promise<Account> {
 	const repo = await repoRoot(root);
-	const account = await saveAccountSettings(repo, id, async (current) => {
+	const { account } = await updateAccountFile(repo, id, async (file) => {
+		const current = file.account;
 		const next: Account = {
 			...current,
 			name: patch.name ?? current.name,
@@ -290,26 +296,23 @@ export async function updateAccount(
 				accounts.map((file) => file.account)
 			);
 		}
-		return next;
+		file.account = { ...next, updated_at: now() };
+		return true;
 	});
 	await commitData(repo, `data: update account ${id}`);
 	return account;
 }
 
-export async function saveAccountSettings(
+export async function updateAccountFile(
 	root: string,
 	id: string,
-	update: (account: Account) => Partial<Account> | undefined | Promise<Partial<Account> | undefined>
-): Promise<Account> {
+	update: (file: StoredAccountFile) => boolean | Promise<boolean>
+): Promise<StoredAccountFile> {
 	return withAccountWrite(root, async () => {
 		const file = await readStoredAccount(root, id);
 		if (!file) throw new Error('Account not found');
-		const settings = await update(file.account);
-		if (settings) {
-			file.account = { ...file.account, ...settings, updated_at: now() };
-			await writeAccountJson(file);
-		}
-		return file.account;
+		if (await update(file)) await writeAccountJson(file);
+		return file;
 	});
 }
 
@@ -1017,22 +1020,24 @@ export async function setStatementCheckpointIgnored(
 	root?: string
 ): Promise<void> {
 	const repo = await repoRoot(root);
-	const file = await readStoredAccount(repo, accountId);
-	if (!file || file.account.source !== 'csv' || !id.startsWith('statement:'))
-		throw new Error('Checkpoint not found');
-	const content = await readTextFile(
-		safeJoin(file.dir, 'statements', id.slice('statement:'.length))
-	);
-	if (detectCsvFormat(content) !== 'ccp') throw new Error('Checkpoint not found');
-	const parsed = parseCsvStatement(content, 'ccp');
-	if (!parsed.account?.statement_date || parsed.account.closing_balance_cents === null)
-		throw new Error('Checkpoint not found');
-	const key = statementCheckpointKey(content);
-	const keys = new Set(file.ignored_statement_checkpoints ?? []);
-	if (ignored) keys.add(key);
-	else keys.delete(key);
-	file.ignored_statement_checkpoints = [...keys];
-	await writeStoredAccount(repo, file);
+	await updateAccountFile(repo, accountId, async (file) => {
+		if (file.account.source !== 'csv' || !id.startsWith('statement:'))
+			throw new Error('Checkpoint not found');
+		const content = await readTextFile(
+			safeJoin(file.dir, 'statements', id.slice('statement:'.length))
+		);
+		if (
+			detectCsvFormat(content) !== 'ccp' ||
+			!getStatementCheckpoint(parseCsvStatement(content, 'ccp'))
+		)
+			throw new Error('Checkpoint not found');
+		const key = statementCheckpointKey(content);
+		const keys = new Set(file.ignored_statement_checkpoints ?? []);
+		if (ignored) keys.add(key);
+		else keys.delete(key);
+		file.ignored_statement_checkpoints = [...keys];
+		return true;
+	});
 	await commitData(
 		repo,
 		`data: ${ignored ? 'ignore' : 'restore'} statement checkpoint on ${accountId}`
@@ -1046,11 +1051,11 @@ export async function addManualCheckpoint(
 ): Promise<ManualCheckpoint> {
 	validateCheckpoint(input);
 	const repo = await repoRoot(root);
-	const file = await readStoredAccount(repo, accountId);
-	if (!file) throw new Error('Account not found');
 	const checkpoint = { ...input, note: input.note?.trim() || undefined, id: randomUUID() };
-	file.checkpoints = [...(file.checkpoints ?? []), checkpoint];
-	await writeStoredAccount(repo, file);
+	await updateAccountFile(repo, accountId, (file) => {
+		file.checkpoints = [...(file.checkpoints ?? []), checkpoint];
+		return true;
+	});
 	await commitData(repo, `data: add checkpoint to ${accountId}`);
 	return checkpoint;
 }
@@ -1061,11 +1066,11 @@ export async function deleteManualCheckpoint(
 	root?: string
 ): Promise<void> {
 	const repo = await repoRoot(root);
-	const file = await readStoredAccount(repo, accountId);
-	if (!file) throw new Error('Account not found');
-	if (!file.checkpoints?.some((checkpoint) => checkpoint.id === id))
-		throw new Error('Checkpoint not found');
-	file.checkpoints = file.checkpoints.filter((checkpoint) => checkpoint.id !== id);
-	await writeStoredAccount(repo, file);
+	await updateAccountFile(repo, accountId, (file) => {
+		if (!file.checkpoints?.some((checkpoint) => checkpoint.id === id))
+			throw new Error('Checkpoint not found');
+		file.checkpoints = file.checkpoints.filter((checkpoint) => checkpoint.id !== id);
+		return true;
+	});
 	await commitData(repo, `data: delete checkpoint from ${accountId}`);
 }
