@@ -111,7 +111,10 @@ async function importStatement(
 		if (hash === importContentHash(await readTextFile(target))) return result(name, true);
 		throw new Error(m.import_filename_conflict(), { cause: err });
 	}
-	if (identity) await saveAccountSettings(accountFile, identity);
+	if (identity)
+		await saveAccountSettings(repo, account.id, (current) =>
+			learnCsvAccountIdentity(current, parsed)
+		);
 	await commitAll(repo, `data: import ${format} csv into ${account.id}`);
 	return result(name, false);
 }
