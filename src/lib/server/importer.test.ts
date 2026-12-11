@@ -154,6 +154,19 @@ it('lists eligible accounts and enforces scoped upload access for explicit and A
 	});
 });
 
+it('denies unauthorized uploads before inspecting unsupported CSV content', async () => {
+	const allowed = await createAccount({ name: 'Allowed', source: 'csv' }, root);
+	const blocked = await createAccount({ name: 'Blocked', source: 'csv' }, root);
+	await updateAccount(allowed.id, { upload_groups: ['uploaders'] }, root);
+
+	const user = session('comptes-readonly, uploaders');
+	const reader = session('comptes-readonly');
+	const unsupported = 'unsupported CSV';
+	expect((await post('', unsupported, reader))?.status).toBe(403);
+	expect((await post(blocked.id, unsupported, user))?.status).toBe(403);
+	expect((await post('', unsupported, user))?.status).toBe(400);
+});
+
 function session(groups: string, cookie?: string) {
 	const user = getSessionUser({
 		request: new Request('http://localhost/import', {

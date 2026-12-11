@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { error } from '@sveltejs/kit';
 import { m } from '#lib/paraglide/messages.js';
 import type { Account } from '#lib/types.ts';
 import { detectCsvFormat, parseCsvStatement, type CsvFormat } from '#lib/server/csv/index.ts';
@@ -23,7 +24,7 @@ export interface ImportResult {
 interface ImportOptions {
 	format?: CsvFormat;
 	root?: string;
-	authorize?: (account: Account) => void;
+	canUpload?: (account: Account) => boolean;
 }
 
 const imports = new Map<string, Promise<ImportResult>>();
@@ -52,6 +53,15 @@ async function importStatement(
 	content: string,
 	options: ImportOptions
 ): Promise<ImportResult> {
+	const accounts = (await listStoredAccounts(repo)).filter(
+		({ account }) => account.source === 'csv'
+	);
+	const canUpload = options.canUpload ?? (() => true);
+	if (!accounts.some(({ account }) => canUpload(account))) error(403, m.import_forbidden());
+	const selected = accountId ? accounts.find(({ account }) => account.id === accountId) : null;
+	if (accountId && !selected) throw new Error(m.import_invalid_account());
+	if (selected && !canUpload(selected.account)) error(403, m.import_forbidden());
+
 	const format = options.format ?? detectCsvFormat(content);
 	if (!format) throw new Error(m.import_unsupported());
 	const parsed = parseCsvStatement(content, format);
@@ -59,15 +69,9 @@ async function importStatement(
 		throw new Error(parsed.errors.join(' '));
 	}
 
-	const accounts = (await listStoredAccounts(repo)).filter(
-		({ account }) => account.source === 'csv'
-	);
-	const accountFile = accountId
-		? accounts.find(({ account }) => account.id === accountId)
-		: autoCsvAccount(parsed, accounts);
-	if (!accountFile) throw new Error(m.import_invalid_account());
+	const accountFile = selected ?? autoCsvAccount(parsed, accounts);
 	const { account } = accountFile;
-	options.authorize?.(account);
+	if (!selected && !canUpload(account)) error(403, m.import_forbidden());
 
 	const identity = learnCsvAccountIdentity(account, parsed);
 	validateCsvAccountIdentity(
