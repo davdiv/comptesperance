@@ -1,4 +1,4 @@
-import { error, fail, isHttpError } from '@sveltejs/kit';
+import { fail, isHttpError } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { m } from '#lib/paraglide/messages.js';
 import { canUploadCsv } from '#lib/server/auth.ts';
@@ -26,9 +26,7 @@ export const actions: Actions = {
 		try {
 			const result = await importCsvFile(accountId, await file.text(), {
 				format: format === 'ccp' || format === 'sumup' ? format : undefined,
-				authorize: (account) => {
-					if (!canUploadCsv(locals.user, account)) error(403, m.import_forbidden());
-				}
+				canUpload: (account) => canUploadCsv(locals.user, account)
 			});
 			return { ok: true, result };
 		} catch (e) {
