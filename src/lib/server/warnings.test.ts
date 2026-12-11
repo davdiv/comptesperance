@@ -84,12 +84,12 @@ it('aggregates every existing warning type, excluding ignored/valid checkpoints 
 	expect(warnings.filter((item) => item.kind === 'transfer_allocations')).toHaveLength(3);
 	expect(warnings.filter((item) => item.kind === 'checkpoint')).toEqual([
 		{
-			id: 'checkpoint:a:earlier',
+			id: 'checkpoint:a:latest',
 			kind: 'checkpoint',
 			subject: 'Cash',
-			href: '/accounts/a?checkpoint=earlier#checkpoints',
-			date: '2026-11-02',
-			difference_cents: -2000,
+			href: '/accounts/a?checkpoint=latest#checkpoints',
+			date: '2026-11-03',
+			difference_cents: 2000,
 			detail: undefined
 		}
 	]);
