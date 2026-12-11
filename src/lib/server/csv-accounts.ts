@@ -1,13 +1,35 @@
-import type { Account, CsvAccountSettings } from '#lib/types.ts';
+import type { Account, CsvAccountSettings, CsvFormat } from '#lib/types.ts';
 import type { ParsedCsvStatement } from '#lib/server/csv/index.ts';
 import { m } from '#lib/paraglide/messages.js';
 
 export function normalizeCsvAccountSettings(settings: CsvAccountSettings): CsvAccountSettings {
+	const format = settings.csv_format;
+	if (!isCsvFormat(format)) throw new Error(m.account_csv_format_required());
 	return {
-		ccp_account_number: settings.ccp_account_number?.trim() || undefined,
-		sumup_emails: uniqueValues(settings.sumup_emails?.map((email) => email.toLowerCase())),
+		csv_format: format,
+		ccp_account_number:
+			format === 'ccp' ? settings.ccp_account_number?.trim() || undefined : undefined,
+		sumup_emails:
+			format === 'sumup'
+				? uniqueValues(settings.sumup_emails?.map((email) => email.toLowerCase()))
+				: undefined,
 		upload_groups: uniqueValues(settings.upload_groups)
 	};
+}
+
+export function isCsvFormat(value: unknown): value is CsvFormat {
+	return value === 'ccp' || value === 'sumup';
+}
+
+export function readCsvAccountFields(form: FormData): CsvAccountSettings {
+	const format = form.get('csv_format');
+	if (!isCsvFormat(format)) throw new Error(m.account_csv_format_required());
+	return normalizeCsvAccountSettings({
+		csv_format: format,
+		ccp_account_number: String(form.get('ccp_account_number') ?? ''),
+		sumup_emails: String(form.get('sumup_emails') ?? '').split(/[,\n]/),
+		upload_groups: String(form.get('upload_groups') ?? '').split(/[,\n]/)
+	});
 }
 
 function uniqueValues(values?: string[]): string[] | undefined {
@@ -18,7 +40,12 @@ function uniqueValues(values?: string[]): string[] | undefined {
 export function validateCsvAccountIdentity(account: Account, accounts: Account[]): void {
 	const identity = normalizeCsvAccountSettings(account);
 	for (const other of accounts) {
-		if (other.source !== 'csv' || other.id === account.id) continue;
+		if (
+			other.source !== 'csv' ||
+			other.id === account.id ||
+			other.csv_format !== account.csv_format
+		)
+			continue;
 		const settings = normalizeCsvAccountSettings(other);
 		if (identity.ccp_account_number && identity.ccp_account_number === settings.ccp_account_number)
 			throw new Error(m.import_ccp_conflict());
@@ -34,6 +61,7 @@ export function autoCsvAccount<T extends { account: Account }>(
 	const number = statement.account?.account_number;
 	const emails = statement.emails ?? [];
 	const matches = accounts
+		.filter(({ account }) => account.csv_format === statement.format)
 		.map((file) => ({
 			file,
 			settings: normalizeCsvAccountSettings(file.account)
@@ -57,7 +85,7 @@ export function autoCsvAccount<T extends { account: Account }>(
 	return match.file;
 }
 
-export function learnCsvAccountIdentity(
+export function suggestCsvAccountIdentity(
 	account: Account,
 	statement: ParsedCsvStatement
 ): Pick<CsvAccountSettings, 'ccp_account_number' | 'sumup_emails'> | undefined {

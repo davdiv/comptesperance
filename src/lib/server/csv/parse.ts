@@ -1,8 +1,8 @@
-import type { ParsedTransaction } from '#lib/types.ts';
+import type { CsvFormat, ParsedTransaction } from '#lib/types.ts';
 import { detectCcp, parseCcpReport, type CcpAccountMeta } from './ccp';
 import { detectSumup, parseSumupReport } from './sumup';
 
-export type CsvFormat = 'ccp' | 'sumup';
+export type { CsvFormat } from '#lib/types.ts';
 
 export interface ParsedCsvStatement {
 	format: CsvFormat;

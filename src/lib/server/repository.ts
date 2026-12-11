@@ -231,7 +231,7 @@ export async function createAccount(
 		source: AccountSource;
 		notes?: string;
 		initial_checkpoint?: Omit<ManualCheckpoint, 'id'>;
-	},
+	} & CsvAccountSettings,
 	root?: string
 ): Promise<Account> {
 	const repo = await repoRoot(root);
@@ -247,6 +247,7 @@ export async function createAccount(
 		created_at: timestamp,
 		updated_at: timestamp
 	};
+	if (account.source === 'csv') Object.assign(account, normalizeCsvAccountSettings(input));
 	const file: StoredAccountFile = {
 		account,
 		dir: path.join(repo, 'accounts', id),
@@ -254,8 +255,17 @@ export async function createAccount(
 	};
 	if (account.source === 'manual') file.transactions = [];
 	else file.annotations = {};
-	if (account.source === 'csv') await mkdir(path.join(file.dir, 'statements'), { recursive: true });
-	await writeStoredAccount(repo, file);
+	await withAccountWrite(repo, async () => {
+		if (account.source === 'csv') {
+			const accounts = await listStoredAccounts(repo);
+			validateCsvAccountIdentity(
+				account,
+				accounts.map((file) => file.account)
+			);
+			await mkdir(path.join(file.dir, 'statements'), { recursive: true });
+		}
+		await persistStoredAccount(file);
+	});
 	await commitData(repo, `data: create account ${id}`);
 	return account;
 }
@@ -289,7 +299,7 @@ export async function updateAccount(
 export async function saveAccountSettings(
 	root: string,
 	id: string,
-	update: (account: Account) => Partial<Account> | undefined | Promise<Partial<Account>>
+	update: (account: Account) => Partial<Account> | undefined | Promise<Partial<Account> | undefined>
 ): Promise<Account> {
 	return withAccountWrite(root, async () => {
 		const file = await readStoredAccount(root, id);

@@ -1,6 +1,8 @@
 export type AccountSource = 'csv' | 'manual';
+export type CsvFormat = 'ccp' | 'sumup';
 
 export interface CsvAccountSettings {
+	csv_format?: CsvFormat;
 	ccp_account_number?: string;
 	sumup_emails?: string[];
 	upload_groups?: string[];

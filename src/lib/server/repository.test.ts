@@ -44,7 +44,11 @@ beforeEach(async () => {
 		await writeFile(
 			path.join(root, 'accounts', id, 'account.json'),
 			JSON.stringify({
-				account: { id, name: id, source: id === 'cash' ? 'manual' : 'csv' },
+				account: {
+					id,
+					name: id,
+					...(id === 'cash' ? { source: 'manual' } : { source: 'csv', csv_format: 'ccp' })
+				},
 				transactions:
 					id === 'cash'
 						? [
@@ -485,7 +489,12 @@ it('creates an account and initial manual checkpoint in the same commit', async 
 	expect(commitAll).toHaveBeenCalledTimes(1);
 	await expect(
 		createAccount(
-			{ name: 'Invalid', source: 'csv', initial_checkpoint: { date: 'invalid', balance_cents: 0 } },
+			{
+				name: 'Invalid',
+				source: 'csv',
+				csv_format: 'ccp',
+				initial_checkpoint: { date: 'invalid', balance_cents: 0 }
+			},
 			root
 		)
 	).rejects.toThrow('checkpoint_invalid');

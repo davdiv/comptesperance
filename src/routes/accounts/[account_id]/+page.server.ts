@@ -3,6 +3,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { error, fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { requireWrite } from '#lib/server/auth.ts';
+import { readCsvAccountFields } from '#lib/server/csv-accounts.ts';
 import { parseDecimalToCents } from '#lib/server/money.ts';
 import { getAccountWithTotals, listIssues, listTransactions } from '#lib/server/queries.ts';
 import {
@@ -36,6 +37,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		issues,
 		csvSettings: stored
 			? {
+					csv_format: stored.account.csv_format,
 					ccp_account_number: stored.account.ccp_account_number,
 					sumup_emails: stored.account.sumup_emails,
 					upload_groups: stored.account.upload_groups
@@ -97,15 +99,7 @@ export const actions: Actions = {
 			await updateAccount(params.account_id, {
 				name: name || undefined,
 				notes: String(form.get('notes') ?? '').trim() || undefined,
-				...(form.has('ccp_account_number') && {
-					ccp_account_number: String(form.get('ccp_account_number') ?? '')
-				}),
-				...(form.has('sumup_emails') && {
-					sumup_emails: String(form.get('sumup_emails') ?? '').split(/[,\n]/)
-				}),
-				...(form.has('upload_groups') && {
-					upload_groups: String(form.get('upload_groups') ?? '').split(/[,\n]/)
-				})
+				...(form.has('csv_format') ? readCsvAccountFields(form) : {})
 			});
 		} catch (e) {
 			return fail(400, { error: e instanceof Error ? e.message : 'Update failed' });
