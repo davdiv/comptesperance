@@ -53,6 +53,18 @@ export interface TransactionRef {
 }
 
 const ACCOUNT_SOURCES: AccountSource[] = ['csv', 'manual'];
+const accountWrites = new Map<string, Promise<unknown>>();
+
+async function withAccountWrite<T>(root: string, write: () => Promise<T>): Promise<T> {
+	const key = path.resolve(root);
+	const pending = (accountWrites.get(key)?.catch(() => undefined) ?? Promise.resolve()).then(write);
+	accountWrites.set(key, pending);
+	try {
+		return await pending;
+	} finally {
+		if (accountWrites.get(key) === pending) accountWrites.delete(key);
+	}
+}
 
 function now(): string {
 	return new Date().toISOString();
@@ -140,6 +152,17 @@ async function writeAccountJson(file: StoredAccountFile): Promise<void> {
 }
 
 async function writeStoredAccount(root: string, file: StoredAccountFile): Promise<void> {
+	await withAccountWrite(root, async () => {
+		const current = await readJsonFile<AccountFile | null>(
+			path.join(file.dir, 'account.json'),
+			null
+		);
+		const account = current?.account ?? file.account;
+		await persistStoredAccount({ ...file, account });
+	});
+}
+
+async function persistStoredAccount(file: StoredAccountFile): Promise<void> {
 	await writeAccountJson(file);
 	if (file.account.source === 'csv')
 		await writeJsonFile(path.join(file.dir, 'annotations.json'), file.annotations ?? {});
@@ -243,32 +266,41 @@ export async function updateAccount(
 	root?: string
 ): Promise<Account> {
 	const repo = await repoRoot(root);
-	const file = await readStoredAccount(repo, id);
-	if (!file) throw new Error('Account not found');
-	const account: Account = {
-		...file.account,
-		name: patch.name ?? file.account.name,
-		notes: 'notes' in patch ? patch.notes : file.account.notes
-	};
-	if (account.source === 'csv') {
-		Object.assign(account, normalizeCsvAccountSettings({ ...account, ...patch }));
-		const accounts = await listStoredAccounts(repo);
-		validateCsvAccountIdentity(
-			account,
-			accounts.map((file) => file.account)
-		);
-	}
-	await saveAccountSettings(file, account);
+	const account = await saveAccountSettings(repo, id, async (current) => {
+		const next: Account = {
+			...current,
+			name: patch.name ?? current.name,
+			notes: 'notes' in patch ? patch.notes : current.notes
+		};
+		if (next.source === 'csv') {
+			Object.assign(next, normalizeCsvAccountSettings({ ...next, ...patch }));
+			const accounts = await listStoredAccounts(repo);
+			validateCsvAccountIdentity(
+				next,
+				accounts.map((file) => file.account)
+			);
+		}
+		return next;
+	});
 	await commitData(repo, `data: update account ${id}`);
-	return file.account;
+	return account;
 }
 
 export async function saveAccountSettings(
-	file: StoredAccountFile,
-	settings: Pick<Account, 'name' | 'notes'> | CsvAccountSettings
-): Promise<void> {
-	file.account = { ...file.account, ...settings, updated_at: now() };
-	await writeAccountJson(file);
+	root: string,
+	id: string,
+	update: (account: Account) => Partial<Account> | undefined | Promise<Partial<Account>>
+): Promise<Account> {
+	return withAccountWrite(root, async () => {
+		const file = await readStoredAccount(root, id);
+		if (!file) throw new Error('Account not found');
+		const settings = await update(file.account);
+		if (settings) {
+			file.account = { ...file.account, ...settings, updated_at: now() };
+			await writeAccountJson(file);
+		}
+		return file.account;
+	});
 }
 
 function cleanManualTransaction(transaction: ManualTransaction): ManualTransaction {
@@ -888,10 +920,12 @@ export async function writeAccountJsonOnly(
 	root?: string
 ): Promise<void> {
 	const repo = await repoRoot(root);
-	const file = await readStoredAccount(repo, accountId);
-	if (!file) throw new Error('Account not found');
-	file.account = account;
-	await writeStoredAccount(repo, file);
+	await withAccountWrite(repo, async () => {
+		const file = await readStoredAccount(repo, accountId);
+		if (!file) throw new Error('Account not found');
+		file.account = account;
+		await persistStoredAccount(file);
+	});
 }
 
 export function validateAllocations(amount: number, allocations: ProjectAllocation[]): void {

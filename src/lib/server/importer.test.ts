@@ -6,13 +6,23 @@ import { m } from '#lib/paraglide/messages.js';
 import { getSessionUser } from '#lib/server/auth.ts';
 import { commitAll } from '#lib/server/git.ts';
 import { importCsvFile } from '#lib/server/importer.ts';
-import { createAccount, readStoredAccountById, updateAccount } from '#lib/server/repository.ts';
+import {
+	addManualCheckpoint,
+	createAccount,
+	readStoredAccountById,
+	updateAccount
+} from '#lib/server/repository.ts';
+import { readTextFile } from '#lib/server/store.ts';
 import { actions, load } from '../../routes/import/+page.server';
 
 vi.mock('#lib/server/git.ts', () => ({
 	commitAll: vi.fn().mockResolvedValue(true),
 	ensureGitRepo: vi.fn()
 }));
+vi.mock(import('#lib/server/store.ts'), async (importOriginal) => {
+	const store = await importOriginal();
+	return { ...store, readTextFile: vi.fn(store.readTextFile) };
+});
 
 const ccp = await readFile(new URL('./csv/testdata/ccp-sample.csv', import.meta.url), 'utf8');
 const sumup = await readFile(new URL('./csv/testdata/sumup-sample.csv', import.meta.url), 'utf8');
@@ -71,6 +81,21 @@ it('recognizes contents already stored under other filenames only in the target 
 	const imported = await importCsvFile(other.id, content, { root });
 	expect(imported.duplicate).toBe(false);
 	expect(imported.path).toMatch(/2026-09-28-[a-f0-9]{16}\.csv$/);
+});
+
+it('preserves a manual checkpoint written while scanning statements before learning the account number', async () => {
+	const { id } = await createAccount({ name: 'CCP', source: 'csv' }, root);
+	await writeFile(path.join(statements(id), 'older.csv'), ccp.replace('02/10/2026', '01/10/2026'));
+	vi.mocked(readTextFile).mockImplementationOnce(async (file) => {
+		await addManualCheckpoint(id, { date: '2026-10-01', balance_cents: 25000 }, root);
+		return readFile(file, 'utf8');
+	});
+
+	await importCsvFile(id, ccp, { root });
+	expect(await readStoredAccountById(id, root)).toMatchObject({
+		account: { ccp_account_number: '****1234' },
+		checkpoints: [{ date: '2026-10-01', balance_cents: 25000 }]
+	});
 });
 
 it('learns CCP numbers on explicit import, selects matching accounts in Auto and refuses identity conflicts', async () => {
