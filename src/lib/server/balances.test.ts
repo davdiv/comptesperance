@@ -44,6 +44,18 @@ const checkpoint = (
 	source: BalanceCheckpoint['source'] = 'manual'
 ): BalanceCheckpoint => ({ id, date, balance_cents: balance, source });
 
+it('uses an explicit older reference and falls back for a missing reference', () => {
+	const older = checkpoint('older', '2026-10-01', 100);
+	const newer = checkpoint('newer', '2026-10-02', 500);
+	const transactions = [{ date: '2026-10-02', amount_cents: 200 }];
+	expect(calculateBalance([older, newer], transactions, older.id)).toMatchObject({
+		anchor: older,
+		current_balance_cents: 300,
+		mismatch_count: 1
+	});
+	expect(calculateBalance([older, newer], transactions, 'missing').anchor).toEqual(newer);
+});
+
 it('starts at zero without a checkpoint and ignores excluded transactions', () => {
 	expect(calculateBalance([], [])).toMatchObject({
 		current_balance_cents: 0,

@@ -19,6 +19,7 @@ import { commitAll, git } from '#lib/server/git.ts';
 import { ensureDataRepo, listStoredAccounts, updateAccountFile } from '#lib/server/repository.ts';
 import {
 	getStatementCheckpoint,
+	STATEMENT_CHECKPOINT_PREFIX,
 	statementCheckpointKey
 } from '#lib/server/statement-checkpoints.ts';
 import { listFilesRecursive, readTextFile, removeFile, writeTextFile } from '#lib/server/store.ts';
@@ -139,15 +140,11 @@ async function importStatement(
 		if (status.stdout) await commitAll(repo, commitMessage);
 		return duplicate;
 	};
-	const addsCheckpoint = !!getStatementCheckpoint(parsed);
-	const statementKeys = new Set<string>();
 	for (const file of await listFilesRecursive(statementsDir, (name) =>
 		name.toLowerCase().endsWith('.csv')
 	)) {
 		const statement = await readTextFile(path.join(statementsDir, file));
 		if (hash === importContentHash(statement)) return duplicateResult(file);
-		if (addsCheckpoint && hasStatementCheckpoint(statement))
-			statementKeys.add(statementCheckpointKey(statement));
 	}
 
 	const name = `${date}-${hash.slice(0, 16)}.csv`;
@@ -192,23 +189,15 @@ async function importStatement(
 			duplicate = true;
 		}
 		if (duplicate) return false;
-		const ignored = new Set(file.ignored_statement_checkpoints);
-		const hasReference =
-			!!file.checkpoints?.length || [...statementKeys].some((key) => !ignored.has(key));
-		let checkpointChanged = false;
-		if (addsCheckpoint) {
-			const key = statementCheckpointKey(content);
-			checkpointChanged = hasReference !== ignored.has(key);
-			if (checkpointChanged) {
-				if (hasReference) ignored.add(key);
-				else ignored.delete(key);
-				file.ignored_statement_checkpoints = [...ignored];
-			}
-		}
+		const setReference =
+			!file.reference_checkpoint &&
+			!!getStatementCheckpoint(parsed) &&
+			!file.ignored_statement_checkpoints?.includes(statementCheckpointKey(content));
+		if (setReference) file.reference_checkpoint = STATEMENT_CHECKPOINT_PREFIX + name;
 		const saveIdentity = options.confirm === 'save' && identity;
 		if (saveIdentity)
 			file.account = { ...current, ...saveIdentity, updated_at: new Date().toISOString() };
-		return checkpointChanged || !!saveIdentity;
+		return setReference || !!saveIdentity;
 	}).catch(async (err) => {
 		if (created) await removeFile(target);
 		throw err;
@@ -222,17 +211,6 @@ function accountFormat(account: Account, detected: CsvFormat): CsvFormat {
 	if (!account.csv_format) throw new Error(m.account_csv_format_required());
 	if (account.csv_format !== detected) throw new Error(m.import_wrong_format());
 	return account.csv_format;
-}
-
-function hasStatementCheckpoint(content: string): boolean {
-	try {
-		return (
-			detectCsvFormat(content) === 'ccp' &&
-			!!getStatementCheckpoint(parseCsvStatement(content, 'ccp'))
-		);
-	} catch {
-		return false;
-	}
 }
 
 function identityForImport(account: Account, statement: ParsedCsvStatement, accounts: Account[]) {

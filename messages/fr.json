@@ -236,6 +236,8 @@
 	"checkpoint_ignored": "Ignoré",
 	"checkpoint_mismatch": "Écart",
 	"checkpoint_anchor": "Solde de référence",
+	"checkpoint_use_as_reference": "Utiliser comme référence",
+	"checkpoint_reference_invalid": "Choisissez un solde de contrôle actif pour ce compte.",
 	"checkpoint_empty": "Aucun point de contrôle. Le solde démarre à zéro.",
 	"checkpoint_add": "Ajouter un point",
 	"checkpoint_initial_balance": "Solde initial (facultatif)",

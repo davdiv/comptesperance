@@ -12,6 +12,7 @@ import {
 	updateAccount,
 	addManualCheckpoint,
 	deleteManualCheckpoint,
+	setReferenceCheckpoint,
 	setStatementCheckpointIgnored
 } from '#lib/server/repository.ts';
 
@@ -48,6 +49,16 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 };
 
 export const actions: Actions = {
+	set_reference_checkpoint: async ({ request, locals, params }) => {
+		requireWrite(locals.user);
+		const form = await request.formData();
+		try {
+			await setReferenceCheckpoint(params.account_id, String(form.get('checkpoint_id') ?? ''));
+		} catch {
+			return fail(400, { error: m.checkpoint_reference_invalid() });
+		}
+		return { ok: true };
+	},
 	set_checkpoint_ignored: async ({ request, locals, params }) => {
 		requireWrite(locals.user);
 		const form = await request.formData();

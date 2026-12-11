@@ -298,7 +298,7 @@ test('writer edit mode, account, transaction, allocation, large evidence and CSV
 		.getAttribute('value');
 	const ccpAccountUrl = `/accounts/${ccpAccountId}`;
 	await importStatement(page, null, 'ccp', {
-		edit: (csv) => csv.replace('02/10/2026', '03/10/2026')
+		edit: (csv) => csv.replace('02/10/2026', '03/10/2026').replace('2 748,53', '2 800,00')
 	});
 	expect(await dataGit('rev-parse', 'HEAD')).not.toBe(beforeUpload);
 	expect(await refusedAccountWrite(page)).toBe(403);
@@ -307,16 +307,16 @@ test('writer edit mode, account, transaction, allocation, large evidence and CSV
 	const referenceRow = checkpoints.getByRole('row').filter({ hasText: 'Balance anchor' });
 	await expect(referenceRow).toContainText('2 Oct 2026');
 	await checkpoints.getByText('Other checkpoints (1)').click();
-	const ignored = checkpoints.getByRole('row').filter({ hasText: 'Ignored' });
-	await expect(ignored).toBeVisible();
-	await expect(ignored).toContainText('3 Oct 2026');
-	const ignoredFile = await ignored.locator('[title$=".csv"]').getAttribute('title');
-	const restore = await page.request.post(`${ccpAccountUrl}?/set_checkpoint_ignored`, {
+	const newer = checkpoints.getByRole('row').filter({ hasText: '3 Oct 2026' });
+	await expect(newer).toBeVisible();
+	await expect(newer).toContainText('Mismatch');
+	const newerFile = await newer.locator('[title$=".csv"]').getAttribute('title');
+	const selection = await page.request.post(`${ccpAccountUrl}?/set_reference_checkpoint`, {
 		headers: { origin: new URL(page.url()).origin },
-		form: { checkpoint_id: `statement:${ignoredFile}`, ignored: 'false' }
+		form: { checkpoint_id: `statement:${newerFile}` }
 	});
-	expect(restore.status()).toBe(403);
-	await expect(checkpoints.getByRole('button', { name: 'Restore' })).toHaveCount(0);
+	expect(selection.status()).toBe(403);
+	await expect(checkpoints.getByRole('button', { name: 'Use as reference' })).toHaveCount(0);
 	await signOut(page);
 
 	await signIn(page, 'alice', ccpAccountUrl);
@@ -324,8 +324,8 @@ test('writer edit mode, account, transaction, allocation, large evidence and CSV
 	await expect(referenceRow).toContainText('2 Oct 2026');
 	await checkpoints.getByText('Other checkpoints (1)').click();
 	await checkpoints.scrollIntoViewIfNeeded();
-	await page.screenshot({ path: testInfo.outputPath('csv-checkpoint-preserved.png') });
-	await ignored.getByRole('button', { name: 'Restore' }).click();
+	await page.screenshot({ path: testInfo.outputPath('csv-checkpoint-reference.png') });
+	await newer.getByRole('button', { name: 'Use as reference' }).click();
 	await expect(referenceRow).toContainText('3 Oct 2026');
 	await signOut(page);
 });

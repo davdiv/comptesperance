@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import type { ParsedCsvStatement } from '#lib/server/csv/index.ts';
 
+export const STATEMENT_CHECKPOINT_PREFIX = 'statement:';
+
 export function statementCheckpointKey(content: string): string {
 	return createHash('sha256').update(content).digest('hex');
 }

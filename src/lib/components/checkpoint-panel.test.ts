@@ -27,6 +27,7 @@ it('shows add, manual delete and statement ignore forms for writers', () => {
 	expect(html.match(/action="\?\/delete_checkpoint"/g)).toHaveLength(1);
 	expect(html).toContain('value="manual"');
 	expect(html).toContain('?/set_checkpoint_ignored');
+	expect(html.match(/action="\?\/set_reference_checkpoint"/g)).toHaveLength(2);
 	expect(html).toContain('value="statement:file.csv"');
 	expect(html).toContain('value="true"');
 });
@@ -39,6 +40,7 @@ it('greys ignored statements, hides their reconciliation status and offers resto
 		expect(html).toContain('Ignored');
 		expect(html).not.toContain('Mismatch');
 		expect(html).not.toContain('Balance anchor');
+		expect(html).not.toContain('Use as reference');
 		if (canWrite) {
 			expect(html).toContain('Restore');
 			expect(html).toContain('value="false"');
