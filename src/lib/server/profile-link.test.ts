@@ -1,7 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { load } from '../../routes/+layout.server';
 
-vi.mock('./repository', () => ({ ensureDataRepo: vi.fn().mockResolvedValue('/data') }));
+vi.mock('./repository', () => ({
+	ensureDataRepo: vi.fn().mockResolvedValue('/data'),
+	listStoredAccounts: vi.fn().mockResolvedValue([])
+}));
 vi.mock('./config', () => ({ readConfig: vi.fn().mockResolvedValue({}) }));
 afterEach(() => vi.unstubAllEnvs());
 

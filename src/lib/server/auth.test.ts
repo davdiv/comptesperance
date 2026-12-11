@@ -22,6 +22,7 @@ describe('write authorization', () => {
 		).not.toThrow();
 	});
 	for (const [path, route] of Object.entries(routes)) {
+		if (path === '/src/routes/import/+page.server.ts') continue;
 		for (const [name, action] of Object.entries(route.actions ?? {})) {
 			it(`${path} ${name} denies read-only users with 403 before doing work`, async () => {
 				try {

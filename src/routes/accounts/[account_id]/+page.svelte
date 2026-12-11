@@ -25,7 +25,7 @@
 		>
 	{/snippet}
 	{#snippet actions()}
-		{#if data.user.canWrite && account.source === 'csv'}
+		{#if account.source === 'csv' && data.canUploadStatements}
 			<a href="/import" class="btn-secondary">{m.nav_import()}</a>
 		{/if}
 	{/snippet}
@@ -166,6 +166,37 @@
 					>{account.notes ?? ''}</textarea
 				></label
 			>
+			{#if data.csvSettings}
+				<fieldset
+					class="grid gap-4 border-t border-stone-200 pt-3 sm:col-span-2 sm:grid-cols-2 lg:col-span-4"
+				>
+					<legend class="pr-2 text-sm font-medium text-stone-700">{m.account_csv_settings()}</legend
+					>
+					<label class="field">
+						<span class="field-label">{m.account_ccp_number()}</span>
+						<input
+							name="ccp_account_number"
+							value={data.csvSettings.ccp_account_number ?? ''}
+							class="control"
+						/>
+						<span class="text-xs text-stone-600">{m.account_ccp_number_help()}</span>
+					</label>
+					<label class="field">
+						<span class="field-label">{m.account_sumup_emails()}</span>
+						<textarea name="sumup_emails" rows="2" class="control"
+							>{data.csvSettings.sumup_emails?.join('\n') ?? ''}</textarea
+						>
+						<span class="text-xs text-stone-600">{m.account_sumup_emails_help()}</span>
+					</label>
+					<label class="field sm:col-span-2">
+						<span class="field-label">{m.account_upload_groups()}</span>
+						<textarea name="upload_groups" rows="2" class="control"
+							>{data.csvSettings.upload_groups?.join('\n') ?? ''}</textarea
+						>
+						<span class="text-xs text-stone-600">{m.account_upload_groups_help()}</span>
+					</label>
+				</fieldset>
+			{/if}
 			<div class="sm:col-span-2 lg:col-span-4"><button class="btn">{m.common_save()}</button></div>
 		</form>
 	</details>

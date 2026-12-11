@@ -2,6 +2,7 @@ import { error, type RequestEvent } from '@sveltejs/kit';
 import { getEnv } from './env';
 import { identityForUser } from './commit-author';
 import { m } from '#lib/paraglide/messages.js';
+import type { Account } from '#lib/types.ts';
 
 export const EDIT_MODE_COOKIE = 'comptes_edit_mode';
 
@@ -64,4 +65,12 @@ export function requireWrite(user: SessionUser | null): asserts user is SessionU
 	if (!user) error(401, 'Unauthorized');
 	if (!user.canEdit) error(403, 'Forbidden');
 	if (!user.editMode || !user.canWrite) error(403, m.auth_enable_edit_mode());
+}
+
+export function canUploadCsv(user: SessionUser, account: Account): boolean {
+	return (
+		account.source === 'csv' &&
+		(user.canWrite ||
+			(account.upload_groups?.some((group) => user.groups.includes(group)) ?? false))
+	);
 }

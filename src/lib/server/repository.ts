@@ -5,6 +5,7 @@ import type {
 	Account,
 	AccountFile,
 	AccountSource,
+	CsvAccountSettings,
 	ManualTransaction,
 	ManualCheckpoint,
 	Project,
@@ -13,6 +14,10 @@ import type {
 	TransactionAnnotation
 } from '#lib/types.ts';
 import { pendingReplacementDistance } from '#lib/server/pending-transactions.ts';
+import {
+	normalizeCsvAccountSettings,
+	validateCsvAccountIdentity
+} from '#lib/server/csv-accounts.ts';
 import { ensureConfig, readConfig } from './config';
 import { detectCsvFormat, parseCsvStatement } from './csv';
 import { getEnv } from './env';
@@ -124,17 +129,20 @@ async function readStoredAccount(root: string, id: string): Promise<StoredAccoun
 	return file;
 }
 
-async function writeStoredAccount(root: string, file: StoredAccountFile): Promise<void> {
-	const { dir, ...stored } = file;
+async function writeAccountJson(file: StoredAccountFile): Promise<void> {
 	const payload: AccountFile = {
-		account: stored.account,
-		transactions: stored.transactions ?? [],
-		checkpoints: stored.checkpoints ?? [],
-		ignored_statement_checkpoints: stored.ignored_statement_checkpoints ?? []
+		account: file.account,
+		transactions: file.transactions ?? [],
+		checkpoints: file.checkpoints ?? [],
+		ignored_statement_checkpoints: file.ignored_statement_checkpoints ?? []
 	};
-	await writeJsonFile(path.join(dir, 'account.json'), payload);
-	if (stored.account.source === 'csv')
-		await writeJsonFile(path.join(dir, 'annotations.json'), stored.annotations ?? {});
+	await writeJsonFile(path.join(file.dir, 'account.json'), payload);
+}
+
+async function writeStoredAccount(root: string, file: StoredAccountFile): Promise<void> {
+	await writeAccountJson(file);
+	if (file.account.source === 'csv')
+		await writeJsonFile(path.join(file.dir, 'annotations.json'), file.annotations ?? {});
 }
 
 function* storedTransactionMetadata(file: StoredAccountFile) {
@@ -231,20 +239,36 @@ export async function createAccount(
 
 export async function updateAccount(
 	id: string,
-	patch: Partial<Pick<Account, 'name' | 'notes'>>,
+	patch: Partial<Pick<Account, 'name' | 'notes'>> & CsvAccountSettings,
 	root?: string
 ): Promise<Account> {
 	const repo = await repoRoot(root);
 	const file = await readStoredAccount(repo, id);
 	if (!file) throw new Error('Account not found');
-	file.account = {
+	const account: Account = {
 		...file.account,
-		...patch,
-		updated_at: now()
+		name: patch.name ?? file.account.name,
+		notes: 'notes' in patch ? patch.notes : file.account.notes
 	};
-	await writeStoredAccount(repo, file);
+	if (account.source === 'csv') {
+		Object.assign(account, normalizeCsvAccountSettings({ ...account, ...patch }));
+		const accounts = await listStoredAccounts(repo);
+		validateCsvAccountIdentity(
+			account,
+			accounts.map((file) => file.account)
+		);
+	}
+	await saveAccountSettings(file, account);
 	await commitData(repo, `data: update account ${id}`);
 	return file.account;
+}
+
+export async function saveAccountSettings(
+	file: StoredAccountFile,
+	settings: Pick<Account, 'name' | 'notes'> | CsvAccountSettings
+): Promise<void> {
+	file.account = { ...file.account, ...settings, updated_at: now() };
+	await writeAccountJson(file);
 }
 
 function cleanManualTransaction(transaction: ManualTransaction): ManualTransaction {

@@ -2,10 +2,11 @@ import { expect, test, type Page } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { readFile } from 'node:fs/promises';
 
 const execFileAsync = promisify(execFile);
 
-async function expectWriterCommit() {
+async function dataGit(...args: string[]) {
 	const { stdout } = await execFileAsync('docker', [
 		'compose',
 		'exec',
@@ -14,11 +15,13 @@ async function expectWriterCommit() {
 		'git',
 		'-C',
 		'/data',
-		'log',
-		'-1',
-		'--format=%an <%ae>|%cn <%ce>'
+		...args
 	]);
-	expect(stdout.trim()).toBe(
+	return stdout.trim();
+}
+
+async function expectWriterCommit() {
+	expect(await dataGit('log', '-1', '--format=%an <%ae>|%cn <%ce>')).toBe(
 		'Alice Read-write <alice@example.local>|comptes app <comptes@app.local>'
 	);
 }
@@ -62,17 +65,38 @@ async function createAccount(page: Page, name: string, source: 'manual' | 'csv')
 	return new URL(page.url()).pathname;
 }
 
-async function importStatement(page: Page, account: string, format: 'ccp' | 'sumup') {
+async function importStatement(
+	page: Page,
+	account: string | null,
+	format: 'ccp' | 'sumup',
+	options: { duplicate?: boolean; filename?: string; edit?: (contents: string) => string } = {}
+) {
 	await page.goto('/import');
-	await page.locator('[name="account_id"]').selectOption({ label: account });
-	await page.locator('[name="format"]').selectOption(format);
-	await page
-		.locator('input[type="file"]')
-		.setInputFiles(
-			fileURLToPath(new URL(`../src/lib/server/csv/testdata/${format}-sample.csv`, import.meta.url))
-		);
+	const selector = page.locator('[name="account_id"]');
+	if (account) {
+		await selector.selectOption({ label: account });
+		await page.locator('[name="format"]').selectOption(format);
+	} else {
+		await expect(selector).toHaveValue('');
+	}
+	const sample = fileURLToPath(
+		new URL(`../src/lib/server/csv/testdata/${format}-sample.csv`, import.meta.url)
+	);
+	const input = page.locator('input[type="file"]');
+	if (options.filename || options.edit) {
+		const original = await readFile(sample, 'utf8');
+		await input.setInputFiles({
+			name: options.filename ?? `${format}-sample.csv`,
+			mimeType: 'text/csv',
+			buffer: Buffer.from(options.edit?.(original) ?? original)
+		});
+	} else await input.setInputFiles(sample);
 	await page.getByRole('button', { name: 'Import', exact: true }).click();
-	await expect(page.getByRole('status').filter({ hasText: 'Import completed.' })).toBeVisible();
+	await expect(
+		page.getByRole('status').filter({
+			hasText: options.duplicate ? 'This statement was already imported.' : 'Import completed.'
+		})
+	).toBeVisible();
 }
 
 test('signed-out redirect, read-only authorization and sign-out', async ({ page, baseURL }) => {
@@ -195,6 +219,7 @@ test('writer edit mode, account, transaction, allocation, large evidence and CSV
 		const csvAccountUrl = await createAccount(page, accountName, 'csv');
 		await importStatement(page, accountName, format);
 		await expectWriterCommit();
+		const head = await dataGit('rev-parse', 'HEAD');
 		await page.goto(csvAccountUrl);
 		const rows = page.locator('tbody tr:has(a[href^="/transactions/"])');
 		await expect(rows).toHaveCount(count);
@@ -202,7 +227,8 @@ test('writer edit mode, account, transaction, allocation, large evidence and CSV
 		const originalLinks = await rows
 			.locator('a[href^="/transactions/"]')
 			.evaluateAll((links) => links.map((link) => link.getAttribute('href')));
-		await importStatement(page, accountName, format);
+		await importStatement(page, null, format, { duplicate: true, filename: 'renamed.csv' });
+		expect(await dataGit('rev-parse', 'HEAD')).toBe(head);
 		await page.goto(csvAccountUrl);
 		await expect(rows).toHaveCount(count);
 		expect(await rows.allTextContents()).toEqual(originalRows);
@@ -211,6 +237,17 @@ test('writer edit mode, account, transaction, allocation, large evidence and CSV
 				.locator('a[href^="/transactions/"]')
 				.evaluateAll((links) => links.map((link) => link.getAttribute('href')))
 		).toEqual(originalLinks);
+		if (format === 'ccp') {
+			await page.getByText('Edit account', { exact: true }).click();
+			const edit = page.locator('form[action="?/update"]');
+			await expect(edit.locator('[name="ccp_account_number"]')).toHaveValue('****1234');
+			await edit.locator('[name="upload_groups"]').fill('comptes-readonly');
+			const response = page.waitForResponse(
+				(res) => res.request().method() === 'POST' && new URL(res.url()).pathname === csvAccountUrl
+			);
+			await edit.getByRole('button', { name: 'Save', exact: true }).click();
+			expect((await response).ok()).toBe(true);
+		}
 	}
 
 	await page.goto(accountUrl);
@@ -219,6 +256,18 @@ test('writer edit mode, account, transaction, allocation, large evidence and CSV
 		page.getByRole('button', { name: 'Switch to edit mode', exact: true })
 	).toBeVisible();
 	await expect(page.locator('form[action="?/add_transaction"]')).toHaveCount(0);
+	expect(await refusedAccountWrite(page)).toBe(403);
+	await signOut(page);
+	await signIn(page, 'bob', '/import');
+	await expect(page.locator('[name="account_id"] option')).toHaveText(['Auto', 'E2E ccp']);
+	await expect(page.getByRole('button', { name: 'Switch to edit mode', exact: true })).toHaveCount(
+		0
+	);
+	const beforeUpload = await dataGit('rev-parse', 'HEAD');
+	await importStatement(page, null, 'ccp', {
+		edit: (csv) => csv.replace('02/10/2026', '03/10/2026')
+	});
+	expect(await dataGit('rev-parse', 'HEAD')).not.toBe(beforeUpload);
 	expect(await refusedAccountWrite(page)).toBe(403);
 	await signOut(page);
 });
@@ -239,7 +288,9 @@ test('adds, warns about and manually replaces a pending bank transaction', async
 	await expect(pending.locator('..')).toContainText('Pending');
 	await pending.click();
 	await expect(page.getByText('No eligible bank transaction', { exact: false })).toBeVisible();
-	await importStatement(page, accountName, 'ccp');
+	await importStatement(page, accountName, 'ccp', {
+		edit: (csv) => csv.replace('****1234', '****5678')
+	});
 	await page.goto('/warnings');
 	const warning = page.locator('article').filter({ hasText: 'Temporary deposit' });
 	await warning.getByRole('link', { name: 'Pending transaction to reconcile' }).click();

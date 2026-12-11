@@ -33,8 +33,12 @@ type Field = keyof typeof HEADER_NAMES;
 const FIELDS = Object.keys(HEADER_NAMES) as Field[];
 const RAW_FIELDS: Field[] = FIELDS;
 
+interface SumupReport extends ParsedStatement {
+	emails: string[];
+}
+
 /** Parses sales, their fees and settlements without changing raw fingerprints. */
-export function parseSumupReport(input: string): ParsedStatement {
+export function parseSumupReport(input: string): SumupReport {
 	const errors: string[] = [];
 	const raw = parse(input, {
 		delimiter: ',',
@@ -45,7 +49,7 @@ export function parseSumupReport(input: string): ParsedStatement {
 	}) as string[][];
 
 	if (raw.length === 0) {
-		return { transactions: [], errors: ['File is empty.'] };
+		return { transactions: [], errors: ['File is empty.'], emails: [] };
 	}
 
 	const header = raw[0].map((name) => text(name).replaceAll(' ', ' '));
@@ -57,15 +61,22 @@ export function parseSumupReport(input: string): ParsedStatement {
 		else indices[field] = index;
 	}
 	if (missing.length > 0) {
-		return { transactions: [], errors: [`Missing expected column(s): ${missing.join(', ')}.`] };
+		return {
+			transactions: [],
+			errors: [`Missing expected column(s): ${missing.join(', ')}.`],
+			emails: []
+		};
 	}
 
 	const cell = (record: string[], field: Field): string => text(record[indices[field]]);
 	const transactions: ParsedTransaction[] = [];
+	const emails = new Set<string>();
 
 	for (const [offset, record] of raw.slice(1).entries()) {
 		const rawFields = RAW_FIELDS.map((field) => cell(record, field));
 		const value = (field: Field): string => rawFields[RAW_FIELDS.indexOf(field)];
+		const email = value('email');
+		if (email) emails.add(email.toLowerCase());
 		const line = offset + 2;
 		const recordType = normalizeRecordType(value('transaction_type'));
 		const date =
@@ -113,7 +124,7 @@ export function parseSumupReport(input: string): ParsedStatement {
 	}
 
 	enrichSumupSales(transactions);
-	return { transactions, errors };
+	return { transactions, errors, emails: [...emails] };
 }
 
 export function enrichSumupSales(transactions: ParsedTransaction[]): void {

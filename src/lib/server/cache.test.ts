@@ -71,7 +71,7 @@ it('counts pending transactions, suggests bank matches and warns only through th
 	expect(await getTransaction(cash.id, ordinary.id)).toMatchObject({ is_pending: false });
 	expect(await listPendingReplacementCandidates(entry)).toEqual([]);
 	const sample = await readFile(new URL('./csv/testdata/ccp-sample.csv', import.meta.url), 'utf8');
-	await importCsvFile(bank.id, 'sample.csv', sample, 'ccp', root);
+	await importCsvFile(bank.id, sample, { format: 'ccp', root });
 	vi.mocked(statusFingerprint).mockResolvedValue('imported');
 	const candidates = await listPendingReplacementCandidates(entry);
 	expect(candidates).toMatchObject([{ date: pending.date, amount_cents: 5790, distance: 0 }]);
@@ -104,7 +104,7 @@ it.each([
 			new URL('./csv/testdata/sumup-sample.csv', import.meta.url),
 			'utf8'
 		);
-		await importCsvFile(account.id, 'sample.csv', content, 'sumup', root);
+		await importCsvFile(account.id, content, { format: 'sumup', root });
 		const cancelled = parseCsvStatement(content, 'sumup').transactions.find(
 			(transaction) => transaction.status === 'Annulé'
 		)!;
@@ -308,7 +308,7 @@ it('derives every CCP header checkpoint, deduplicates transactions, and does not
 it('persists ignore decisions across re-imports and account edits, and restores statements with one commit each', async () => {
 	const account = await createAccount({ name: 'Ignored CCP', source: 'csv' }, root);
 	const content = await readFile(new URL('./csv/testdata/ccp-sample.csv', import.meta.url), 'utf8');
-	await importCsvFile(account.id, 'sample.csv', content, 'ccp', root);
+	await importCsvFile(account.id, content, { format: 'ccp', root });
 	await addManualCheckpoint(account.id, { date: '2026-10-02', balance_cents: 274800 }, root);
 	const before = await getAccountWithTotals(account.id);
 	expect(before?.mismatch_count).toBe(1);
@@ -323,8 +323,14 @@ it('persists ignore decisions across re-imports and account edits, and restores 
 		anchor: { source: 'manual' }
 	});
 	await updateAccount(account.id, { notes: 'Keep ignore decision' }, root);
-	await importCsvFile(account.id, 'sample.csv', content, 'ccp', root);
-	await importCsvFile(account.id, 'renamed.csv', content, 'ccp', root);
+	commits = vi.mocked(commitAll).mock.calls.length;
+	await expect(importCsvFile(account.id, content, { format: 'ccp', root })).resolves.toMatchObject({
+		duplicate: true
+	});
+	await expect(importCsvFile(account.id, content, { format: 'ccp', root })).resolves.toMatchObject({
+		duplicate: true
+	});
+	expect(commitAll).toHaveBeenCalledTimes(commits);
 	vi.mocked(statusFingerprint).mockResolvedValue('re-imported');
 	const reimported = await getAccountWithTotals(account.id);
 	expect(reimported).toMatchObject({
@@ -332,7 +338,7 @@ it('persists ignore decisions across re-imports and account edits, and restores 
 		mismatch_count: 0,
 		transaction_count: 4
 	});
-	expect(reimported!.checkpoints.filter((c) => c.source === 'statement')).toHaveLength(3);
+	expect(reimported!.checkpoints.filter((c) => c.source === 'statement')).toHaveLength(1);
 	expect(
 		reimported!.checkpoints
 			.filter((c) => c.source === 'statement')
@@ -359,7 +365,7 @@ it('persists ignore decisions across re-imports and account edits, and restores 
 it('rejects invalid statement checkpoint mutations without committing', async () => {
 	const account = await createAccount({ name: 'CCP validation', source: 'csv' }, root);
 	const sumup = await readFile(new URL('./csv/testdata/sumup-sample.csv', import.meta.url), 'utf8');
-	await importCsvFile(account.id, 'sumup.csv', sumup, 'sumup', root);
+	await importCsvFile(account.id, sumup, { format: 'sumup', root });
 	const commits = vi.mocked(commitAll).mock.calls.length;
 	for (const id of [
 		'',

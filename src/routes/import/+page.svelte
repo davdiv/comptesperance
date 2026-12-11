@@ -12,21 +12,27 @@
 	{#if form?.error}<Alert tone="error">{form.error}</Alert>{/if}
 	{#if form?.ok}
 		<Alert tone="success">
-			{m.import_success()}
-			{form.result.format}: {form.result.transactions}
-			{m.stat_transactions().toLowerCase()}.
+			{#if form.result.duplicate}
+				{m.import_already_imported()}
+			{:else}
+				{m.import_success()}
+				{form.result.format}: {form.result.transactions}
+				{m.stat_transactions().toLowerCase()}.
+			{/if}
 		</Alert>
 	{/if}
 	<Alert>{m.import_duplicate_note()}</Alert>
-	{#if data.user.canWrite}
+	{#if data.accounts.length}
 		<form method="POST" enctype="multipart/form-data" class="card space-y-4 p-4">
 			<label class="field"
 				><span class="field-label">{m.import_account()}</span>
-				<select name="account_id" required class="control">
-					{#each data.accounts as account (account.account_id)}<option value={account.account_id}
+				<select name="account_id" class="control">
+					<option value="" selected>{m.import_auto_account()}</option>
+					{#each data.accounts as account (account.id)}<option value={account.id}
 							>{account.name}</option
 						>{/each}
 				</select>
+				<span class="text-xs text-stone-600">{m.import_auto_account_help()}</span>
 			</label>
 			<label class="field"
 				><span class="field-label">{m.import_file()}</span>

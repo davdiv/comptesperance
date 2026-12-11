@@ -1,0 +1,176 @@
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { m } from '#lib/paraglide/messages.js';
+import { getSessionUser } from '#lib/server/auth.ts';
+import { commitAll } from '#lib/server/git.ts';
+import { importCsvFile } from '#lib/server/importer.ts';
+import { createAccount, readStoredAccountById, updateAccount } from '#lib/server/repository.ts';
+import { actions, load } from '../../routes/import/+page.server';
+
+vi.mock('#lib/server/git.ts', () => ({
+	commitAll: vi.fn().mockResolvedValue(true),
+	ensureGitRepo: vi.fn()
+}));
+
+const ccp = await readFile(new URL('./csv/testdata/ccp-sample.csv', import.meta.url), 'utf8');
+const sumup = await readFile(new URL('./csv/testdata/sumup-sample.csv', import.meta.url), 'utf8');
+
+let root: string;
+beforeEach(async () => {
+	root = await mkdtemp(path.join(tmpdir(), 'comptesperance-import-'));
+	vi.stubEnv('DATA_REPO_PATH', root);
+	vi.stubEnv('AUTH_DISABLED', 'false');
+	vi.stubEnv('AUTH_READONLY_GROUP', 'comptes-readonly');
+	vi.stubEnv('AUTH_READWRITE_GROUP', 'comptes-readwrite');
+	vi.clearAllMocks();
+});
+
+afterEach(async () => {
+	vi.unstubAllEnvs();
+	await rm(root, { recursive: true, force: true });
+});
+
+function statements(id: string) {
+	return path.join(root, 'accounts', id, 'statements');
+}
+
+it('stores unmodified contents under sortable date and hash names and writes concurrent duplicates once', async () => {
+	const { id } = await createAccount({ name: 'CCP', source: 'csv' }, root);
+	const later = ccp.replace('02/10/2026', '04/10/2026');
+	const before = vi.mocked(commitAll).mock.calls.length;
+	const [imported, repeated] = await Promise.all([
+		importCsvFile(id, later, { root }),
+		importCsvFile(id, later.replaceAll('\n', '\r\n'), { root })
+	]);
+	expect(imported.path).toMatch(/^accounts\/ccp\/statements\/2026-10-04-[a-f0-9]{16}\.csv$/);
+	expect(await readFile(path.join(root, imported.path), 'utf8')).toBe(later);
+	expect(repeated).toMatchObject({ duplicate: true, path: imported.path, transactions: 0 });
+	expect(commitAll).toHaveBeenCalledTimes(before + 1);
+
+	const earlier = await importCsvFile(id, ccp, { root });
+	expect(earlier.path).toMatch(/2026-10-02-[a-f0-9]{16}\.csv$/);
+	expect((await readdir(statements(id))).sort()).toEqual(
+		[earlier.path, imported.path].map((file) => path.basename(file))
+	);
+});
+
+it('recognizes contents already stored under other filenames only in the target account', async () => {
+	const { id } = await createAccount({ name: 'With statements', source: 'csv' }, root);
+	const other = await createAccount({ name: 'Other', source: 'csv' }, root);
+	const content = sumup.replaceAll('t.duval@example.com', '');
+	await writeFile(path.join(statements(id), 'old-bank-name.CSV'), content);
+	const before = vi.mocked(commitAll).mock.calls.length;
+	expect(await importCsvFile(id, content, { root })).toMatchObject({
+		duplicate: true,
+		path: `accounts/${id}/statements/old-bank-name.CSV`
+	});
+	expect(commitAll).toHaveBeenCalledTimes(before);
+	expect(await readdir(statements(id))).toEqual(['old-bank-name.CSV']);
+	const imported = await importCsvFile(other.id, content, { root });
+	expect(imported.duplicate).toBe(false);
+	expect(imported.path).toMatch(/2026-09-28-[a-f0-9]{16}\.csv$/);
+});
+
+it('learns CCP numbers on explicit import, selects matching accounts in Auto and refuses identity conflicts', async () => {
+	const bank = await createAccount({ name: 'CCP', source: 'csv' }, root);
+	const other = await createAccount({ name: 'Other', source: 'csv' }, root);
+	await expect(importCsvFile(null, ccp, { root })).rejects.toThrow(m.import_pick_account());
+	await importCsvFile(bank.id, ccp, { root });
+	expect((await readStoredAccountById(bank.id, root))?.account.ccp_account_number).toBe('****1234');
+	const next = ccp.replace('02/10/2026', '04/10/2026');
+	await expect(importCsvFile(null, next, { root })).resolves.toMatchObject({
+		duplicate: false,
+		path: expect.stringContaining(`accounts/${bank.id}/`)
+	});
+	await expect(
+		importCsvFile(bank.id, ccp.replace('****1234', '****6789'), { root })
+	).rejects.toThrow(m.import_ccp_mismatch());
+	await expect(importCsvFile(other.id, ccp, { root })).rejects.toThrow(m.import_ccp_conflict());
+	expect(await readdir(statements(other.id))).toEqual([]);
+	await expect(updateAccount(other.id, { ccp_account_number: '****1234' }, root)).rejects.toThrow(
+		m.import_ccp_conflict()
+	);
+});
+
+it('learns and extends SumUp identities, and only routes Auto when all addresses belong to one account', async () => {
+	const first = await createAccount({ name: 'SumUp first', source: 'csv' }, root);
+	const second = await createAccount({ name: 'SumUp second', source: 'csv' }, root);
+	const renamed = sumup.replaceAll('t.duval@example.com', 'team@example.com');
+	const mixed = sumup.replace('t.duval@example.com', 'team@example.com');
+	const extra = sumup.replace('t.duval@example.com', 'new@example.com');
+
+	await importCsvFile(first.id, sumup, { root });
+	await importCsvFile(second.id, renamed, { root });
+	await expect(importCsvFile(null, renamed, { root })).resolves.toMatchObject({
+		duplicate: true,
+		path: expect.stringContaining(`accounts/${second.id}/`)
+	});
+	await expect(importCsvFile(null, mixed, { root })).rejects.toThrow(m.import_sumup_conflict());
+	await expect(importCsvFile(first.id, mixed, { root })).rejects.toThrow(m.import_sumup_conflict());
+	await expect(importCsvFile(null, extra, { root })).rejects.toThrow(m.import_pick_account());
+	await expect(
+		importCsvFile(null, renamed.replaceAll('team@example.com', ''), { root })
+	).rejects.toThrow(m.import_pick_account());
+
+	await importCsvFile(first.id, extra, { root });
+	expect((await readStoredAccountById(first.id, root))?.account.sumup_emails).toEqual([
+		't.duval@example.com',
+		'new@example.com'
+	]);
+	await expect(importCsvFile(null, extra, { root })).resolves.toMatchObject({ duplicate: true });
+	await expect(
+		updateAccount(second.id, { sumup_emails: [' NEW@example.com '] }, root)
+	).rejects.toThrow(m.import_sumup_conflict());
+});
+
+it('rejects an otherwise valid statement with neither a statement date nor transactions', async () => {
+	const { id } = await createAccount({ name: 'SumUp', source: 'csv' }, root);
+	const [header] = sumup.split('\n');
+	await expect(importCsvFile(id, header, { root })).rejects.toThrow(m.import_missing_date());
+	expect(await readdir(statements(id))).toEqual([]);
+});
+
+it('lists eligible accounts and enforces scoped upload access for explicit and Auto POSTs', async () => {
+	const allowed = await createAccount({ name: 'Allowed', source: 'csv' }, root);
+	const blocked = await createAccount({ name: 'Blocked', source: 'csv' }, root);
+	await updateAccount(allowed.id, { upload_groups: ['uploaders'] }, root);
+	await updateAccount(blocked.id, { ccp_account_number: '****1234' }, root);
+
+	const user = session('comptes-readonly, uploaders');
+	const accounts = await load({ locals: { user } } as Parameters<typeof load>[0]);
+	expect(accounts?.accounts).toEqual([{ id: allowed.id, name: 'Allowed' }]);
+	const before = vi.mocked(commitAll).mock.calls.length;
+	expect((await post(blocked.id, ccp, user))?.status).toBe(403);
+	expect((await post('', ccp, user))?.status).toBe(403);
+	expect((await post(allowed.id, sumup, session('comptes-readonly')))?.status).toBe(403);
+	expect((await post(blocked.id, ccp, session('comptes-readwrite')))?.status).toBe(403);
+	expect(commitAll).toHaveBeenCalledTimes(before);
+	expect(await readdir(statements(blocked.id))).toEqual([]);
+	expect(await post(allowed.id, sumup, user)).toMatchObject({ ok: true });
+	expect(await post(blocked.id, ccp, session('comptes-readwrite', '1'))).toMatchObject({
+		ok: true
+	});
+});
+
+function session(groups: string, cookie?: string) {
+	const user = getSessionUser({
+		request: new Request('http://localhost/import', {
+			headers: { 'remote-user': 'someone', 'remote-groups': groups }
+		}),
+		cookies: { get: () => cookie }
+	} as unknown as Parameters<typeof getSessionUser>[0]);
+	if (!user) throw new Error('Expected an admitted test user');
+	return user;
+}
+
+async function post(id: string, content: string, user: ReturnType<typeof session>) {
+	const form = new FormData();
+	form.set('account_id', id);
+	form.set('file', new File([content], 'uploaded.csv'));
+	return actions.default({
+		request: new Request('http://localhost/import', { method: 'POST', body: form }),
+		locals: { user }
+	} as Parameters<typeof actions.default>[0]);
+}
