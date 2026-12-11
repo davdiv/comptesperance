@@ -22,7 +22,11 @@ import { ensureConfig, readConfig } from './config';
 import { detectCsvFormat, parseCsvStatement } from './csv';
 import { getEnv } from './env';
 import { commitAll, ensureGitRepo } from './git';
-import { getStatementCheckpoint, statementCheckpointKey } from './statement-checkpoints';
+import {
+	getStatementCheckpoint,
+	STATEMENT_CHECKPOINT_PREFIX,
+	statementCheckpointKey
+} from './statement-checkpoints';
 import {
 	listDirectoryNames,
 	listFilesRecursive,
@@ -130,6 +134,7 @@ async function readStoredAccount(root: string, id: string): Promise<StoredAccoun
 		dir,
 		transactions: parsed.transactions ?? [],
 		checkpoints: parsed.checkpoints ?? [],
+		reference_checkpoint: parsed.reference_checkpoint,
 		ignored_statement_checkpoints: parsed.ignored_statement_checkpoints ?? []
 	};
 	if (account.source === 'csv') {
@@ -146,6 +151,7 @@ async function writeAccountJson(file: StoredAccountFile): Promise<void> {
 		account: file.account,
 		transactions: file.transactions ?? [],
 		checkpoints: file.checkpoints ?? [],
+		reference_checkpoint: file.reference_checkpoint,
 		ignored_statement_checkpoints: file.ignored_statement_checkpoints ?? []
 	};
 	await writeJsonFile(path.join(file.dir, 'account.json'), payload);
@@ -161,6 +167,7 @@ async function writeStoredAccount(root: string, file: StoredAccountFile): Promis
 			...file,
 			account: current?.account ?? file.account,
 			checkpoints: current?.checkpoints ?? file.checkpoints,
+			reference_checkpoint: current ? current.reference_checkpoint : file.reference_checkpoint,
 			ignored_statement_checkpoints:
 				current?.ignored_statement_checkpoints ?? file.ignored_statement_checkpoints
 		});
@@ -1013,6 +1020,37 @@ function validateCheckpoint(input: Omit<ManualCheckpoint, 'id'>): void {
 		throw new Error('checkpoint_invalid');
 }
 
+export async function setReferenceCheckpoint(
+	accountId: string,
+	id: string,
+	root?: string
+): Promise<void> {
+	const repo = await repoRoot(root);
+	await updateAccountFile(repo, accountId, async (file) => {
+		if (!file.checkpoints?.some((checkpoint) => checkpoint.id === id)) {
+			const directory = path.join(file.dir, 'statements');
+			if (file.account.source !== 'csv' || !id.startsWith(STATEMENT_CHECKPOINT_PREFIX))
+				throw new Error('Checkpoint not found');
+			const name = id.slice(STATEMENT_CHECKPOINT_PREFIX.length);
+			const statements = await listFilesRecursive(directory, (name) =>
+				name.toLowerCase().endsWith('.csv')
+			);
+			if (!statements.includes(name)) throw new Error('Checkpoint not found');
+			const content = await readTextFile(safeJoin(directory, name));
+			if (
+				detectCsvFormat(content) !== 'ccp' ||
+				!getStatementCheckpoint(parseCsvStatement(content, 'ccp')) ||
+				file.ignored_statement_checkpoints?.includes(statementCheckpointKey(content))
+			)
+				throw new Error('Checkpoint not found');
+		}
+		if (file.reference_checkpoint === id) return false;
+		file.reference_checkpoint = id;
+		return true;
+	});
+	await commitData(repo, `data: set reference checkpoint on ${accountId}`);
+}
+
 export async function setStatementCheckpointIgnored(
 	accountId: string,
 	id: string,
@@ -1021,10 +1059,10 @@ export async function setStatementCheckpointIgnored(
 ): Promise<void> {
 	const repo = await repoRoot(root);
 	await updateAccountFile(repo, accountId, async (file) => {
-		if (file.account.source !== 'csv' || !id.startsWith('statement:'))
+		if (file.account.source !== 'csv' || !id.startsWith(STATEMENT_CHECKPOINT_PREFIX))
 			throw new Error('Checkpoint not found');
 		const content = await readTextFile(
-			safeJoin(file.dir, 'statements', id.slice('statement:'.length))
+			safeJoin(file.dir, 'statements', id.slice(STATEMENT_CHECKPOINT_PREFIX.length))
 		);
 		if (
 			detectCsvFormat(content) !== 'ccp' ||

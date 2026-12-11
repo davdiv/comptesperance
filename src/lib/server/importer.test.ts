@@ -261,6 +261,22 @@ it('lists eligible accounts and enforces scoped upload access for explicit and A
 	});
 });
 
+it('pins the first checkpoint from an upload-group import without saving identifiers or ignore flags', async () => {
+	const { id } = await createAccount(
+		{ name: 'CCP', source: 'csv', csv_format: 'ccp', upload_groups: ['uploaders'] },
+		root
+	);
+	const user = session('comptes-readonly, uploaders');
+	const first = await importCsvFile(id, ccp, { root, user });
+	await importCsvFile(id, ccp.replace('02/10/2026', '03/10/2026'), { root, user });
+	const stored = await readStoredAccountById(id, root);
+	expect(stored).toMatchObject({
+		reference_checkpoint: `statement:${path.basename(first.path)}`,
+		ignored_statement_checkpoints: []
+	});
+	expect(stored?.account.ccp_account_number).toBeUndefined();
+});
+
 it('denies unauthorized uploads before inspecting unsupported CSV content', async () => {
 	const allowed = await createAccount(
 		{ name: 'Allowed', source: 'csv', csv_format: 'sumup' },

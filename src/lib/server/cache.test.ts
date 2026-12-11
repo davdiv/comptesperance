@@ -15,6 +15,7 @@ import {
 	deleteProject,
 	deleteManualTransaction,
 	setStatementCheckpointIgnored,
+	setReferenceCheckpoint,
 	updateAccount
 } from './repository';
 import {
@@ -26,6 +27,7 @@ import {
 } from './queries';
 import { parseCsvStatement } from './csv';
 import { mutateConfig } from './config';
+import { listWarnings } from './warnings';
 import { annotationFromTransaction, editedClassification } from './annotations';
 import {
 	listOverduePendingTransactions,
@@ -381,29 +383,42 @@ it.each(['manual', 'statement'] as const)(
 			'utf8'
 		);
 		if (source === 'manual') {
-			await addManualCheckpoint(account.id, { date: '2026-10-02', balance_cents: 100 }, root);
+			const manual = await addManualCheckpoint(
+				account.id,
+				{ date: '2026-10-02', balance_cents: 100 },
+				root
+			);
+			await setReferenceCheckpoint(account.id, manual.id, root);
 		} else {
 			await importCsvFile(account.id, content.replace('02/10/2026', '01/10/2026'), { root });
 		}
 		const before = await getAccountWithTotals(account.id);
 		expect(before?.anchor).toMatchObject({ source });
-		const imported = await importCsvFile(account.id, content.replaceAll('\n', '\r\n'), { root });
+		expect(before?.reference_checkpoint).toBe(before?.anchor?.id);
+		const imported = await importCsvFile(
+			account.id,
+			content.replace('2 748,53', '2 800,00').replaceAll('\n', '\r\n'),
+			{ root }
+		);
 		const newId = `statement:${path.basename(imported.path)}`;
 		vi.mocked(statusFingerprint).mockResolvedValue('new-statement');
 		const after = await getAccountWithTotals(account.id);
 		expect(after?.anchor).toEqual(before?.anchor);
 		expect(after?.transaction_count).toBe(4);
 		expect(after?.checkpoints).toContainEqual(
-			expect.objectContaining({ id: newId, ignored: true })
+			expect.objectContaining({ id: newId, ignored: false })
+		);
+		expect(await listWarnings()).toContainEqual(
+			expect.objectContaining({ id: `checkpoint:${account.id}:${newId}` })
 		);
 
-		await setStatementCheckpointIgnored(account.id, newId, false, root);
-		vi.mocked(statusFingerprint).mockResolvedValue('restored-new-statement');
+		await setReferenceCheckpoint(account.id, newId, root);
+		vi.mocked(statusFingerprint).mockResolvedValue('selected-new-statement');
 		expect((await getAccountWithTotals(account.id))?.anchor?.id).toBe(newId);
 	}
 );
 
-it('adopts a new statement if all existing statements are ignored', async () => {
+it('falls back without replacing an ignored reference', async () => {
 	const account = await createAccount({ name: 'CCP', source: 'csv', csv_format: 'ccp' }, root);
 	const content = await readFile(new URL('./csv/testdata/ccp-sample.csv', import.meta.url), 'utf8');
 	const first = await importCsvFile(account.id, content, { root });
@@ -413,14 +428,18 @@ it('adopts a new statement if all existing statements are ignored', async () => 
 		true,
 		root
 	);
+	await expect(
+		setReferenceCheckpoint(account.id, `statement:${path.basename(first.path)}`, root)
+	).rejects.toThrow('Checkpoint not found');
 	expect((await getAccountWithTotals(account.id))?.anchor).toBeNull();
 	const next = await importCsvFile(account.id, content.replace('02/10/2026', '03/10/2026'), {
 		root
 	});
 	vi.mocked(statusFingerprint).mockResolvedValue('new-reference');
-	expect((await getAccountWithTotals(account.id))?.anchor?.id).toBe(
-		`statement:${path.basename(next.path)}`
-	);
+	expect(await getAccountWithTotals(account.id)).toMatchObject({
+		reference_checkpoint: `statement:${path.basename(first.path)}`,
+		anchor: { id: `statement:${path.basename(next.path)}` }
+	});
 });
 
 it('rejects invalid statement checkpoint mutations without committing', async () => {

@@ -20,7 +20,8 @@ export interface BalanceTransaction {
 
 export function calculateBalance(
 	checkpoints: BalanceCheckpoint[],
-	transactions: BalanceTransaction[]
+	transactions: BalanceTransaction[],
+	referenceCheckpoint?: string
 ): BalanceResult {
 	const ordered = [...checkpoints].sort(
 		(a, b) =>
@@ -28,7 +29,9 @@ export function calculateBalance(
 			Number(b.source === 'statement') - Number(a.source === 'statement') ||
 			a.id.localeCompare(b.id)
 	);
-	const anchor = ordered.find((checkpoint) => !checkpoint.ignored) ?? null;
+	const active = ordered.filter((checkpoint) => !checkpoint.ignored);
+	const anchor =
+		active.find((checkpoint) => checkpoint.id === referenceCheckpoint) ?? active[0] ?? null;
 	const included = transactions.filter((transaction) => !transaction.excluded);
 	const currentBalanceDate = included.reduce<string | null>((latest, transaction) => {
 		const date = transaction.date.slice(0, 10);

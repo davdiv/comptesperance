@@ -14,7 +14,11 @@ import { enrichSumupSales } from './csv/sumup';
 import { readConfig } from './config';
 import { getEnv } from './env';
 import { statusFingerprint } from './git';
-import { getStatementCheckpoint, statementCheckpointKey } from './statement-checkpoints';
+import {
+	getStatementCheckpoint,
+	STATEMENT_CHECKPOINT_PREFIX,
+	statementCheckpointKey
+} from './statement-checkpoints';
 import {
 	ensureDataRepo,
 	listDocuments,
@@ -81,6 +85,7 @@ async function rebuildDatabase(root: string, dbPath: string, fingerprint: string
 			name TEXT NOT NULL,
 			notes TEXT,
 			source TEXT NOT NULL,
+			reference_checkpoint TEXT,
 			created_at TEXT NOT NULL,
 			updated_at TEXT NOT NULL
 		);
@@ -179,8 +184,8 @@ async function rebuildDatabase(root: string, dbPath: string, fingerprint: string
 	insertMeta.run('built_at', new Date().toISOString());
 
 	const insertAccount = db.prepare(`
-		INSERT INTO accounts (id, name, notes, source, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?)
+		INSERT INTO accounts (id, name, notes, source, reference_checkpoint, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
 	`);
 	const insertTransaction = db.prepare(`
 		INSERT INTO transactions (
@@ -205,6 +210,7 @@ async function rebuildDatabase(root: string, dbPath: string, fingerprint: string
 			account.name,
 			account.notes ?? null,
 			account.source,
+			accountFile.reference_checkpoint ?? null,
 			account.created_at,
 			account.updated_at
 		);
@@ -243,7 +249,7 @@ async function rebuildDatabase(root: string, dbPath: string, fingerprint: string
 				if (checkpoint) {
 					insertCheckpoint.run(
 						account.id,
-						'statement:' + relativeFile,
+						STATEMENT_CHECKPOINT_PREFIX + relativeFile,
 						checkpoint.date,
 						checkpoint.balance_cents,
 						'statement',

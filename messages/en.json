@@ -236,6 +236,8 @@
 	"checkpoint_ignored": "Ignored",
 	"checkpoint_mismatch": "Mismatch",
 	"checkpoint_anchor": "Balance anchor",
+	"checkpoint_use_as_reference": "Use as reference",
+	"checkpoint_reference_invalid": "Choose an active checkpoint for this account.",
 	"checkpoint_empty": "No checkpoints. The balance starts at zero.",
 	"checkpoint_add": "Add checkpoint",
 	"checkpoint_initial_balance": "Initial balance (optional)",

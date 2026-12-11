@@ -65,6 +65,7 @@ export interface BalanceCheckpoint extends ManualCheckpoint {
 export interface AccountFile {
 	account: Account;
 	checkpoints?: ManualCheckpoint[];
+	reference_checkpoint?: string;
 	ignored_statement_checkpoints?: string[];
 	transactions?: ManualTransaction[];
 	annotations?: Record<string, TransactionAnnotation>;

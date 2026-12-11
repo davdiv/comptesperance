@@ -8,9 +8,14 @@
 	const {
 		checkpoints,
 		canWrite,
-		selectedId
-	}: { checkpoints: ReconciledCheckpoint[]; canWrite: boolean; selectedId?: string | null } =
-		$props();
+		selectedId,
+		referenceId
+	}: {
+		checkpoints: ReconciledCheckpoint[];
+		canWrite: boolean;
+		selectedId?: string | null;
+		referenceId?: string;
+	} = $props();
 	const primary = $derived(
 		checkpoints.find((checkpoint) => checkpoint.is_anchor) ?? checkpoints[0]
 	);
@@ -69,28 +74,39 @@
 								</div>{/if}
 						</td>
 						{#if canWrite}<td
-								>{#if checkpoint.source === 'manual'}<form
-										method="POST"
-										action="?/delete_checkpoint"
-										onsubmit={(event) => {
-											if (!confirm(m.common_confirm_delete())) event.preventDefault();
-										}}
-									>
-										<input type="hidden" name="checkpoint_id" value={checkpoint.id} />
-										<button class="btn-icon text-red-700" aria-label={m.common_delete()}
-											><Icon name="trash" /></button
+								><div class="flex flex-wrap items-center gap-2">
+									{#if !checkpoint.ignored && checkpoint.id !== referenceId}
+										<form method="POST" action="?/set_reference_checkpoint">
+											<input type="hidden" name="checkpoint_id" value={checkpoint.id} />
+											<button class="btn-secondary btn-sm">{m.checkpoint_use_as_reference()}</button
+											>
+										</form>
+									{/if}
+									{#if checkpoint.source === 'manual'}<form
+											method="POST"
+											action="?/delete_checkpoint"
+											onsubmit={(event) => {
+												if (!confirm(m.common_confirm_delete())) event.preventDefault();
+											}}
 										>
-									</form>{:else}<form method="POST" action="?/set_checkpoint_ignored">
-										<input type="hidden" name="checkpoint_id" value={checkpoint.id} />
-										<input
-											type="hidden"
-											name="ignored"
-											value={checkpoint.ignored ? 'false' : 'true'}
-										/>
-										<button class="btn-secondary btn-sm"
-											>{checkpoint.ignored ? m.checkpoint_restore() : m.checkpoint_ignore()}</button
-										>
-									</form>{/if}</td
+											<input type="hidden" name="checkpoint_id" value={checkpoint.id} />
+											<button class="btn-icon text-red-700" aria-label={m.common_delete()}
+												><Icon name="trash" /></button
+											>
+										</form>{:else}<form method="POST" action="?/set_checkpoint_ignored">
+											<input type="hidden" name="checkpoint_id" value={checkpoint.id} />
+											<input
+												type="hidden"
+												name="ignored"
+												value={checkpoint.ignored ? 'false' : 'true'}
+											/>
+											<button class="btn-secondary btn-sm"
+												>{checkpoint.ignored
+													? m.checkpoint_restore()
+													: m.checkpoint_ignore()}</button
+											>
+										</form>{/if}
+								</div></td
 							>{/if}
 					</tr>
 				{/each}</tbody

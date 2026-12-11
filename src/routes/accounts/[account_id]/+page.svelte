@@ -80,6 +80,7 @@
 	checkpoints={account.checkpoints}
 	canWrite={data.user.canWrite}
 	selectedId={data.checkpointId}
+	referenceId={account.reference_checkpoint}
 />
 
 {#if data.user.canWrite}
