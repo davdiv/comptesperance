@@ -13,7 +13,8 @@ const checkpoints = calculateBalance(
 		},
 		{ id: 'manual', date: '2026-10-01', balance_cents: 900, source: 'manual' }
 	],
-	[]
+	[],
+	'statement:file.csv'
 ).checkpoints;
 it('shows checkpoints and differences but no forms for readers', () => {
 	const html = render(CheckpointPanel, { props: { checkpoints, canWrite: false } }).body;
@@ -73,7 +74,7 @@ it('shows the reference above history even when a newer statement is ignored', (
 	expect(html).toMatch(/<details[^>]*\sopen(?:=|\s|>)/);
 });
 
-it('keeps only the latest checkpoint outside collapsed history and opens a warning target', () => {
+it('keeps only the explicit reference outside collapsed history and opens a warning target', () => {
 	const html = render(CheckpointPanel, { props: { checkpoints, canWrite: true } }).body;
 	const history = html.indexOf('<details');
 	expect(html.slice(0, history)).toContain('file.csv');

@@ -31,8 +31,8 @@ it('excludes ignored statements from anchors and warnings, including when every 
 		mismatch_count: 0
 	});
 	expect(calculateBalance([{ ...ignored, ignored: false }, active], transactions)).toMatchObject({
-		current_balance_cents: 50000,
-		current_balance_date: '2026-10-05',
+		current_balance_cents: 1100,
+		current_balance_date: '2026-10-03',
 		mismatch_count: 1
 	});
 });
@@ -44,16 +44,22 @@ const checkpoint = (
 	source: BalanceCheckpoint['source'] = 'manual'
 ): BalanceCheckpoint => ({ id, date, balance_cents: balance, source });
 
-it('uses an explicit older reference and falls back for a missing reference', () => {
+it('uses an explicit reference and falls back to the oldest active checkpoint', () => {
 	const older = checkpoint('older', '2026-10-01', 100);
 	const newer = checkpoint('newer', '2026-10-02', 500);
+	const ignored = { ...checkpoint('ignored', '2026-09-30', 300, 'statement'), ignored: true };
 	const transactions = [{ date: '2026-10-02', amount_cents: 200 }];
 	expect(calculateBalance([older, newer], transactions, older.id)).toMatchObject({
 		anchor: older,
 		current_balance_cents: 300,
 		mismatch_count: 1
 	});
-	expect(calculateBalance([older, newer], transactions, 'missing').anchor).toEqual(newer);
+	expect(calculateBalance([older, newer], transactions, newer.id).anchor).toEqual(newer);
+	for (const reference of [undefined, 'missing', ignored.id]) {
+		expect(calculateBalance([ignored, older, newer], transactions, reference).anchor).toEqual(
+			older
+		);
+	}
 });
 
 it('starts at zero without a checkpoint and ignores excluded transactions', () => {
@@ -75,10 +81,10 @@ it('starts at zero without a checkpoint and ignores excluded transactions', () =
 		).current_balance_cents
 	).toBe(700);
 });
-it('selects the latest checkpoint, then adds only transactions on later days', () => {
-	const latest = checkpoint('latest', '2026-10-02', 1000);
+it('selects the oldest checkpoint, then adds only transactions on later days', () => {
+	const oldest = checkpoint('oldest', '2026-10-02', 1000);
 	const result = calculateBalance(
-		[checkpoint('earlier-statement', '2026-10-01', 500, 'statement'), latest],
+		[checkpoint('later-statement', '2026-10-03', 900, 'statement'), oldest],
 		[
 			{ date: '2026-09-30', amount_cents: 7000 },
 			{ date: '2026-10-02', amount_cents: 300 },
@@ -87,7 +93,7 @@ it('selects the latest checkpoint, then adds only transactions on later days', (
 			{ date: '2026-10-04', amount_cents: 9000, excluded: true }
 		]
 	);
-	expect(result.anchor).toEqual(latest);
+	expect(result.anchor).toEqual(oldest);
 	expect(result.current_balance_cents).toBe(900);
 	expect(result.current_balance_date).toBe('2026-10-03');
 	expect(result.mismatch_count).toBe(0);
@@ -121,7 +127,8 @@ it('reconciles earlier checkpoints against the anchor, including same-day dateti
 			{ date: '2026-10-03T23:59:59Z', amount_cents: -100 },
 			{ date: '2026-10-03', amount_cents: 9000, excluded: true },
 			{ date: '2026-10-04', amount_cents: 600 }
-		]
+		],
+		'anchor'
 	);
 	expect(result.current_balance_cents).toBe(1900);
 	expect(result.checkpoints.find((c) => c.id === 'ok')).toMatchObject({

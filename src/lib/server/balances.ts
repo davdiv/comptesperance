@@ -29,9 +29,15 @@ export function calculateBalance(
 			Number(b.source === 'statement') - Number(a.source === 'statement') ||
 			a.id.localeCompare(b.id)
 	);
-	const active = ordered.filter((checkpoint) => !checkpoint.ignored);
-	const anchor =
-		active.find((checkpoint) => checkpoint.id === referenceCheckpoint) ?? active[0] ?? null;
+	let anchor: BalanceCheckpoint | null = null;
+	for (const checkpoint of ordered) {
+		if (checkpoint.ignored) continue;
+		if (checkpoint.id === referenceCheckpoint) {
+			anchor = checkpoint;
+			break;
+		}
+		if (!anchor || checkpoint.date < anchor.date) anchor = checkpoint;
+	}
 	const included = transactions.filter((transaction) => !transaction.excluded);
 	const currentBalanceDate = included.reduce<string | null>((latest, transaction) => {
 		const date = transaction.date.slice(0, 10);

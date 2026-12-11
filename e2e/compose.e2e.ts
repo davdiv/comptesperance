@@ -503,7 +503,8 @@ test('checkpoint history is collapsed and warning links reveal the affected chec
 	}
 	const history = panel.locator('details:has(table)');
 	await expect(history).not.toHaveAttribute('open', '');
-	await expect(panel.locator('tbody tr:visible')).toContainText('2 Nov 2026');
+	await expect(panel.locator('tbody tr:visible')).toContainText('1 Nov 2026');
+	await expect(history.getByText('Other checkpoints (1)')).toBeVisible();
 	await page.getByRole('link', { name: 'Warnings', exact: true }).click();
 	await expect(page.getByRole('heading', { name: 'Warnings', exact: true })).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Warnings', exact: true })).toHaveAttribute(
@@ -512,7 +513,7 @@ test('checkpoint history is collapsed and warning links reveal the affected chec
 	);
 	const warning = page.locator('article').filter({ hasText: 'E2E checkpoint warnings' });
 	await expect(warning).toHaveCount(1);
-	await expect(warning).toContainText('1 Nov 2026');
+	await expect(warning).toContainText('2 Nov 2026');
 	await expect(warning).toContainText('10.00');
 	await page.screenshot({
 		path: testInfo.outputPath('warnings-desktop.png'),
