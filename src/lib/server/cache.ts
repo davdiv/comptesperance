@@ -14,7 +14,7 @@ import { enrichSumupSales } from './csv/sumup';
 import { readConfig } from './config';
 import { getEnv } from './env';
 import { statusFingerprint } from './git';
-import { statementCheckpointKey } from './statement-checkpoints';
+import { getStatementCheckpoint, statementCheckpointKey } from './statement-checkpoints';
 import {
 	ensureDataRepo,
 	listDocuments,
@@ -239,16 +239,13 @@ async function rebuildDatabase(root: string, dbPath: string, fingerprint: string
 					continue;
 				}
 				const parsed = parseCsvStatement(content, format);
-				if (
-					format === 'ccp' &&
-					parsed.account?.statement_date &&
-					parsed.account.closing_balance_cents !== null
-				) {
+				const checkpoint = getStatementCheckpoint(parsed);
+				if (checkpoint) {
 					insertCheckpoint.run(
 						account.id,
 						'statement:' + relativeFile,
-						parsed.account.statement_date,
-						parsed.account.closing_balance_cents,
+						checkpoint.date,
+						checkpoint.balance_cents,
 						'statement',
 						null,
 						relativeFile,

@@ -51,6 +51,26 @@ it('shows an empty state without checkpoints', () => {
 	expect(html).not.toContain('<form');
 });
 
+it('shows the reference above history even when a newer statement is ignored', () => {
+	const [statement, manual] = checkpoints;
+	const html = render(CheckpointPanel, {
+		props: {
+			checkpoints: [
+				{ ...statement, ignored: true, is_anchor: false },
+				{ ...manual, is_anchor: true }
+			],
+			canWrite: true,
+			selectedId: statement.id
+		}
+	}).body;
+	const history = html.indexOf('<details');
+	expect(html.slice(0, history)).toContain('Balance anchor');
+	expect(html.slice(0, history)).not.toContain('file.csv');
+	expect(html.slice(history)).toContain('Other checkpoints (1)');
+	expect(html.slice(history)).toContain('Restore');
+	expect(html).toMatch(/<details[^>]*\sopen(?:=|\s|>)/);
+});
+
 it('keeps only the latest checkpoint outside collapsed history and opens a warning target', () => {
 	const html = render(CheckpointPanel, { props: { checkpoints, canWrite: true } }).body;
 	const history = html.indexOf('<details');

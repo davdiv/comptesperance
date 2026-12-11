@@ -154,7 +154,7 @@ test('signed-out redirect, read-only authorization and sign-out', async ({ page,
 
 test('writer edit mode, account, transaction, allocation, large evidence and CSV deduplication', async ({
 	page
-}) => {
+}, testInfo) => {
 	await signIn(page, 'alice');
 	await expect(
 		page.getByRole('button', { name: 'Switch to edit mode', exact: true })
@@ -292,11 +292,41 @@ test('writer edit mode, account, transaction, allocation, large evidence and CSV
 		0
 	);
 	const beforeUpload = await dataGit('rev-parse', 'HEAD');
+	const ccpAccountId = await page
+		.locator('[name="account_id"] option')
+		.nth(1)
+		.getAttribute('value');
+	const ccpAccountUrl = `/accounts/${ccpAccountId}`;
 	await importStatement(page, null, 'ccp', {
 		edit: (csv) => csv.replace('02/10/2026', '03/10/2026')
 	});
 	expect(await dataGit('rev-parse', 'HEAD')).not.toBe(beforeUpload);
 	expect(await refusedAccountWrite(page)).toBe(403);
+	await page.goto(ccpAccountUrl);
+	const checkpoints = page.locator('#checkpoints');
+	const referenceRow = checkpoints.getByRole('row').filter({ hasText: 'Balance anchor' });
+	await expect(referenceRow).toContainText('2 Oct 2026');
+	await checkpoints.getByText('Other checkpoints (1)').click();
+	const ignored = checkpoints.getByRole('row').filter({ hasText: 'Ignored' });
+	await expect(ignored).toBeVisible();
+	await expect(ignored).toContainText('3 Oct 2026');
+	const ignoredFile = await ignored.locator('[title$=".csv"]').getAttribute('title');
+	const restore = await page.request.post(`${ccpAccountUrl}?/set_checkpoint_ignored`, {
+		headers: { origin: new URL(page.url()).origin },
+		form: { checkpoint_id: `statement:${ignoredFile}`, ignored: 'false' }
+	});
+	expect(restore.status()).toBe(403);
+	await expect(checkpoints.getByRole('button', { name: 'Restore' })).toHaveCount(0);
+	await signOut(page);
+
+	await signIn(page, 'alice', ccpAccountUrl);
+	await page.getByRole('button', { name: 'Switch to edit mode', exact: true }).click();
+	await expect(referenceRow).toContainText('2 Oct 2026');
+	await checkpoints.getByText('Other checkpoints (1)').click();
+	await checkpoints.scrollIntoViewIfNeeded();
+	await page.screenshot({ path: testInfo.outputPath('csv-checkpoint-preserved.png') });
+	await ignored.getByRole('button', { name: 'Restore' }).click();
+	await expect(referenceRow).toContainText('3 Oct 2026');
 	await signOut(page);
 });
 

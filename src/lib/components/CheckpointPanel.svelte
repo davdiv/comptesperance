@@ -11,6 +11,10 @@
 		selectedId
 	}: { checkpoints: ReconciledCheckpoint[]; canWrite: boolean; selectedId?: string | null } =
 		$props();
+	const primary = $derived(
+		checkpoints.find((checkpoint) => checkpoint.is_anchor) ?? checkpoints[0]
+	);
+	const history = $derived(checkpoints.filter((checkpoint) => checkpoint !== primary));
 </script>
 
 {#snippet checkpointTable(rows: ReconciledCheckpoint[])}
@@ -97,18 +101,20 @@
 
 <section id="checkpoints" class="card mb-6">
 	<div class="card-header"><h2 class="card-title">{m.checkpoints_title()}</h2></div>
-	{#if checkpoints.length}
-		{@render checkpointTable(checkpoints.slice(0, 1))}
-		{#if checkpoints.length > 1}
+	{#if primary}
+		{@render checkpointTable([primary])}
+		{#if history.length}
 			<details
 				class="border-t border-stone-100"
-				open={checkpoints.slice(1).some((item) => item.id === selectedId)}
+				open={history.some((item) => item.id === selectedId)}
 			>
 				<summary
 					class="cursor-pointer px-5 py-3 text-sm font-medium text-stone-600 hover:bg-stone-50"
-					>{m.checkpoint_history({ count: checkpoints.length - 1 })}</summary
+					>{primary === checkpoints[0]
+						? m.checkpoint_history({ count: history.length })
+						: m.checkpoint_other_history({ count: history.length })}</summary
 				>
-				{@render checkpointTable(checkpoints.slice(1))}
+				{@render checkpointTable(history)}
 			</details>
 		{/if}
 	{:else}<EmptyState message={m.checkpoint_empty()} />{/if}
