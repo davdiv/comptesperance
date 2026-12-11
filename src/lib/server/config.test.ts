@@ -128,7 +128,7 @@ it.each([
 		);
 		await writeFile(
 			path.join(dir, 'account.json'),
-			JSON.stringify({ account: { id: 'imported', source: 'csv' } })
+			JSON.stringify({ account: { id: 'imported', source: 'csv', csv_format: format } })
 		);
 		await writeFile(path.join(dir, 'statements/sample.csv'), content);
 		await expect(mutateConfig('paymentModes', { id: mode, remove: true }, root)).rejects.toThrow(
@@ -169,7 +169,7 @@ it('blocks deleting a derived fee category unless the fee has an explicit overri
 	);
 	await writeFile(
 		path.join(dir, 'account.json'),
-		JSON.stringify({ account: { id: 'sumup', source: 'csv' } })
+		JSON.stringify({ account: { id: 'sumup', source: 'csv', csv_format: 'sumup' } })
 	);
 	await writeFile(path.join(dir, 'statements/sample.csv'), content);
 	await expect(

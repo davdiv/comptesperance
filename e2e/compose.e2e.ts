@@ -54,12 +54,13 @@ async function refusedAccountWrite(page: Page) {
 	});
 }
 
-async function createAccount(page: Page, name: string, source: 'manual' | 'csv') {
+async function createAccount(page: Page, name: string, source: 'manual' | 'ccp' | 'sumup') {
 	await page.goto('/accounts');
 	await page.locator('details:has(input[name="name"]) > summary').click();
 	const form = page.locator('form:has(input[name="name"])');
 	await form.locator('[name="name"]').fill(name);
-	await form.locator('[name="source"]').selectOption(source);
+	await form.locator('[name="source"]').selectOption(source === 'manual' ? 'manual' : 'csv');
+	if (source !== 'manual') await form.locator('[name="csv_format"]').selectOption(source);
 	await form.getByRole('button', { name: 'Create', exact: true }).click();
 	await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
 	return new URL(page.url()).pathname;
@@ -69,13 +70,17 @@ async function importStatement(
 	page: Page,
 	account: string | null,
 	format: 'ccp' | 'sumup',
-	options: { duplicate?: boolean; filename?: string; edit?: (contents: string) => string } = {}
+	options: {
+		duplicate?: boolean;
+		filename?: string;
+		edit?: (contents: string) => string;
+		confirm?: 'save' | 'import' | 'cancel';
+	} = {}
 ) {
 	await page.goto('/import');
 	const selector = page.locator('[name="account_id"]');
 	if (account) {
-		await selector.selectOption({ label: account });
-		await page.locator('[name="format"]').selectOption(format);
+		await selector.selectOption({ label: `${account} (${format === 'ccp' ? 'CCP' : 'SumUp'})` });
 	} else {
 		await expect(selector).toHaveValue('');
 	}
@@ -92,6 +97,20 @@ async function importStatement(
 		});
 	} else await input.setInputFiles(sample);
 	await page.getByRole('button', { name: 'Import', exact: true }).click();
+	if (options.confirm) {
+		await expect(page.getByRole('heading', { name: 'Confirm CSV import' })).toBeVisible();
+		if (options.confirm === 'cancel') {
+			await page.getByRole('link', { name: 'Cancel', exact: true }).click();
+			await expect(page.getByRole('button', { name: 'Import', exact: true })).toBeVisible();
+			return;
+		}
+		await page
+			.getByRole('button', {
+				name: options.confirm === 'save' ? 'Import and save to account settings' : 'Import only',
+				exact: true
+			})
+			.click();
+	}
 	await expect(
 		page.getByRole('status').filter({
 			hasText: options.duplicate ? 'This statement was already imported.' : 'Import completed.'
@@ -216,8 +235,13 @@ test('writer edit mode, account, transaction, allocation, large evidence and CSV
 		['sumup', 4]
 	] as const) {
 		const accountName = `E2E ${format}`;
-		const csvAccountUrl = await createAccount(page, accountName, 'csv');
-		await importStatement(page, accountName, format);
+		const csvAccountUrl = await createAccount(page, accountName, format);
+		if (format === 'ccp') {
+			const before = await dataGit('rev-parse', 'HEAD');
+			await importStatement(page, accountName, format, { confirm: 'cancel' });
+			expect(await dataGit('rev-parse', 'HEAD')).toBe(before);
+		}
+		await importStatement(page, accountName, format, { confirm: 'save' });
 		await expectWriterCommit();
 		const head = await dataGit('rev-parse', 'HEAD');
 		await page.goto(csvAccountUrl);
@@ -237,9 +261,13 @@ test('writer edit mode, account, transaction, allocation, large evidence and CSV
 				.locator('a[href^="/transactions/"]')
 				.evaluateAll((links) => links.map((link) => link.getAttribute('href')))
 		).toEqual(originalLinks);
+		await page.getByText('Edit account', { exact: true }).click();
+		const edit = page.locator('form[action="?/update"]');
+		await expect(edit.locator('[name="csv_format"]')).toHaveValue(format);
+		await expect(
+			edit.locator(format === 'ccp' ? '[name="sumup_emails"]' : '[name="ccp_account_number"]')
+		).toHaveCount(0);
 		if (format === 'ccp') {
-			await page.getByText('Edit account', { exact: true }).click();
-			const edit = page.locator('form[action="?/update"]');
 			await expect(edit.locator('[name="ccp_account_number"]')).toHaveValue('****1234');
 			await edit.locator('[name="upload_groups"]').fill('comptes-readonly');
 			const response = page.waitForResponse(
@@ -259,7 +287,7 @@ test('writer edit mode, account, transaction, allocation, large evidence and CSV
 	expect(await refusedAccountWrite(page)).toBe(403);
 	await signOut(page);
 	await signIn(page, 'bob', '/import');
-	await expect(page.locator('[name="account_id"] option')).toHaveText(['Auto', 'E2E ccp']);
+	await expect(page.locator('[name="account_id"] option')).toHaveText(['Auto', 'E2E ccp (CCP)']);
 	await expect(page.getByRole('button', { name: 'Switch to edit mode', exact: true })).toHaveCount(
 		0
 	);
@@ -276,7 +304,7 @@ test('adds, warns about and manually replaces a pending bank transaction', async
 	await signIn(page, 'alice');
 	await page.getByRole('button', { name: 'Switch to edit mode', exact: true }).click();
 	const accountName = 'E2E pending checking';
-	const accountUrl = await createAccount(page, accountName, 'csv');
+	const accountUrl = await createAccount(page, accountName, 'ccp');
 	await page.getByText('New pending transaction', { exact: true }).click();
 	const form = page.locator('form[action="?/add_transaction"]');
 	await form.locator('[name="date"]').fill('2026-09-28');
@@ -289,6 +317,7 @@ test('adds, warns about and manually replaces a pending bank transaction', async
 	await pending.click();
 	await expect(page.getByText('No eligible bank transaction', { exact: false })).toBeVisible();
 	await importStatement(page, accountName, 'ccp', {
+		confirm: 'import',
 		edit: (csv) => csv.replace('****1234', '****5678')
 	});
 	await page.goto('/warnings');

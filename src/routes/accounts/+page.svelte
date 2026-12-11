@@ -3,13 +3,19 @@
 	import { formatMoney } from '#lib/format.ts';
 	import { accountSourceLabel } from '#lib/labels.ts';
 	import Alert from '#lib/components/Alert.svelte';
+	import CsvAccountFields from '#lib/components/CsvAccountFields.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import FormPanel from '#lib/components/FormPanel.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import type { PageProps } from './$types';
+	import type { AccountSource } from '#lib/types.ts';
 
 	const { data, form }: PageProps = $props();
+	let selectedSource = $state<AccountSource>(initialSource());
+	function initialSource() {
+		return data.sources[0];
+	}
 	const total = $derived(data.accounts.reduce((sum, a) => sum + a.current_balance_cents, 0));
 </script>
 
@@ -26,7 +32,7 @@
 			</label>
 			<label class="field">
 				<span class="field-label">{m.account_source()}</span>
-				<select name="source" class="control">
+				<select name="source" bind:value={selectedSource} class="control">
 					{#each data.sources as source (source)}<option value={source}
 							>{accountSourceLabel(source)}</option
 						>{/each}
@@ -50,6 +56,7 @@
 					class="control"
 				/></label
 			>
+			{#if selectedSource === 'csv'}<CsvAccountFields />{/if}
 			<div class="lg:col-span-6"><button class="btn">{m.common_create()}</button></div>
 		</form>
 	</FormPanel>

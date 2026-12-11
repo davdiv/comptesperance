@@ -1,11 +1,18 @@
 import path from 'node:path';
+import { createHmac, randomBytes } from 'node:crypto';
 import { error } from '@sveltejs/kit';
 import { m } from '#lib/paraglide/messages.js';
 import type { Account } from '#lib/types.ts';
-import { detectCsvFormat, parseCsvStatement, type CsvFormat } from '#lib/server/csv/index.ts';
+import {
+	detectCsvFormat,
+	parseCsvStatement,
+	type CsvFormat,
+	type ParsedCsvStatement
+} from '#lib/server/csv/index.ts';
+import { canUploadCsv, requireWrite, type SessionUser } from '#lib/server/auth.ts';
 import {
 	autoCsvAccount,
-	learnCsvAccountIdentity,
+	suggestCsvAccountIdentity,
 	validateCsvAccountIdentity
 } from '#lib/server/csv-accounts.ts';
 import { commitAll, git } from '#lib/server/git.ts';
@@ -22,12 +29,28 @@ export interface ImportResult {
 }
 
 interface ImportOptions {
-	format?: CsvFormat;
 	root?: string;
-	canUpload?: (account: Account) => boolean;
+	user?: SessionUser;
+	confirm?: 'save' | 'import';
+	confirmationKey?: string;
+}
+
+export class ImportConfirmationRequired extends Error {
+	constructor(
+		readonly preview: {
+			key: string;
+			accountId: string;
+			accountName: string;
+			format: CsvFormat;
+			identifiers: string[];
+		}
+	) {
+		super('Import confirmation required');
+	}
 }
 
 const imports = new Map<string, Promise<ImportResult>>();
+const confirmationSecret = randomBytes(32);
 
 export async function importCsvFile(
 	accountId: string | null,
@@ -53,18 +76,23 @@ async function importStatement(
 	content: string,
 	options: ImportOptions
 ): Promise<ImportResult> {
+	if (options.confirm === 'save') requireWrite(options.user ?? null);
 	const accounts = (await listStoredAccounts(repo)).filter(
 		({ account }) => account.source === 'csv'
 	);
-	const canUpload = options.canUpload ?? (() => true);
+	const user = options.user;
+	const canUpload = (account: Account) => !user || canUploadCsv(user, account);
 	if (!accounts.some(({ account }) => canUpload(account))) error(403, m.import_forbidden());
 	const selected = accountId ? accounts.find(({ account }) => account.id === accountId) : null;
 	if (accountId && !selected) throw new Error(m.import_invalid_account());
 	if (selected && !canUpload(selected.account)) error(403, m.import_forbidden());
 
-	const format = options.format ?? detectCsvFormat(content);
+	const format = detectCsvFormat(content);
 	if (!format) throw new Error(m.import_unsupported());
-	const parsed = parseCsvStatement(content, format);
+	const parsed = parseCsvStatement(
+		content,
+		selected ? accountFormat(selected.account, format) : format
+	);
 	if (parsed.transactions.length === 0 && parsed.errors.length > 0) {
 		throw new Error(parsed.errors.join(' '));
 	}
@@ -73,9 +101,9 @@ async function importStatement(
 	const { account } = accountFile;
 	if (!selected && !canUpload(account)) error(403, m.import_forbidden());
 
-	const identity = learnCsvAccountIdentity(account, parsed);
-	validateCsvAccountIdentity(
-		{ ...account, ...identity },
+	identityForImport(
+		account,
+		parsed,
 		accounts.map((file) => file.account)
 	);
 
@@ -117,19 +145,59 @@ async function importStatement(
 
 	const name = `${date}-${hash.slice(0, 16)}.csv`;
 	const target = path.join(statementsDir, name);
-	try {
-		await writeTextFile(target, content, 'wx');
-	} catch (err) {
-		if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
-		if (hash === importContentHash(await readTextFile(target))) return duplicateResult(name);
-		throw new Error(m.import_filename_conflict(), { cause: err });
-	}
-	if (identity)
-		await saveAccountSettings(repo, account.id, (current) =>
-			learnCsvAccountIdentity(current, parsed)
+	let duplicate = false;
+	await saveAccountSettings(repo, account.id, async (current) => {
+		if (!canUpload(current)) error(403, m.import_forbidden());
+		accountFormat(current, format);
+		const latest = await listStoredAccounts(repo);
+		const identity = identityForImport(
+			current,
+			parsed,
+			latest.map((file) => file.account)
 		);
+		if (identity && user?.canWrite) {
+			const key = createHmac('sha256', confirmationSecret)
+				.update(JSON.stringify([user.name, current.id, current.name, hash, identity]))
+				.digest('hex');
+			if (!options.confirm || options.confirmationKey !== key) {
+				const identifiers = identity.ccp_account_number
+					? [identity.ccp_account_number]
+					: (identity.sumup_emails?.filter((email) => !current.sumup_emails?.includes(email)) ??
+						[]);
+				throw new ImportConfirmationRequired({
+					key,
+					accountId: current.id,
+					accountName: current.name,
+					format,
+					identifiers
+				});
+			}
+		}
+		try {
+			await writeTextFile(target, content, 'wx');
+		} catch (err) {
+			if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+			if (hash !== importContentHash(await readTextFile(target)))
+				throw new Error(m.import_filename_conflict(), { cause: err });
+			duplicate = true;
+		}
+		return !duplicate && options.confirm === 'save' ? identity : undefined;
+	});
+	if (duplicate) return duplicateResult(name);
 	await commitAll(repo, commitMessage);
 	return result(name, false);
+}
+
+function accountFormat(account: Account, detected: CsvFormat): CsvFormat {
+	if (!account.csv_format) throw new Error(m.account_csv_format_required());
+	if (account.csv_format !== detected) throw new Error(m.import_wrong_format());
+	return account.csv_format;
+}
+
+function identityForImport(account: Account, statement: ParsedCsvStatement, accounts: Account[]) {
+	const identity = suggestCsvAccountIdentity(account, statement);
+	validateCsvAccountIdentity({ ...account, ...identity }, accounts);
+	return identity;
 }
 
 function importContentHash(content: string): string {

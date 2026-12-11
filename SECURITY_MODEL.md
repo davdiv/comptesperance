@@ -34,7 +34,7 @@ Trust boundaries:
 - Read endpoints (page loads incl. `/warnings`, `GET /documents/download?path=documents/...`, `GET /projects/[id]/export.pdf`): any user in `comptes-readonly` or `comptes-readwrite`.
 - CI: `publish-image.yml` runs only on manual dispatch by someone with write access to the GitHub repository; the `tag` input is validated (regex + `git check-ref-format`, `latest` reserved) and passed via `env`, never interpolated into the script.
 - Form actions other than CSV import (create/edit accounts, transactions, allocations, projects, third parties, settings, transfers, document upload/delete): `comptes-readwrite` **and** edit-mode cookie (`requireWrite`).
-- CSV import: read-write users in edit mode, or users with normal read access who belong to an Authelia group listed in the target CSV account's `upload_groups`. Group-based upload access does not require edit mode or grant other write permissions.
+- CSV import: read-write users in edit mode, or users with normal read access who belong to an Authelia group listed in the target CSV account's `upload_groups`. Group-based upload access does not require edit mode or grant other write permissions. Only read-write users in edit mode can confirm saving identifiers from a statement to account settings.
 - `POST /edit-mode`: read-write users; sets HttpOnly SameSite=Strict cookie; `return_to` restricted to same origin.
 - File inputs: evidence uploads (pdf/png/jpg/webp by extension, `MAX_EVIDENCE_BYTES` 25 MiB each, `BODY_SIZE_LIMIT` 100M) and bank CSV statements (CCP, SumUp parsers).
 
