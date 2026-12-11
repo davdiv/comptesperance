@@ -8,7 +8,7 @@ import {
 	learnCsvAccountIdentity,
 	validateCsvAccountIdentity
 } from '#lib/server/csv-accounts.ts';
-import { commitAll } from '#lib/server/git.ts';
+import { commitAll, git } from '#lib/server/git.ts';
 import { ensureDataRepo, listStoredAccounts, saveAccountSettings } from '#lib/server/repository.ts';
 import { statementCheckpointKey } from '#lib/server/statement-checkpoints.ts';
 import { listFilesRecursive, readTextFile, writeTextFile } from '#lib/server/store.ts';
@@ -95,11 +95,24 @@ async function importStatement(
 		errors: duplicate ? [] : parsed.errors,
 		duplicate
 	});
+	const commitMessage = `data: import ${format} csv into ${account.id}`;
+	const duplicateResult = async (file: string) => {
+		const duplicate = result(file, true);
+		const status = await git(repo, [
+			'--literal-pathspecs',
+			'status',
+			'--porcelain',
+			'--',
+			duplicate.path
+		]);
+		if (status.stdout) await commitAll(repo, commitMessage);
+		return duplicate;
+	};
 	for (const file of await listFilesRecursive(statementsDir, (name) =>
 		name.toLowerCase().endsWith('.csv')
 	)) {
 		if (hash === importContentHash(await readTextFile(path.join(statementsDir, file))))
-			return result(file, true);
+			return duplicateResult(file);
 	}
 
 	const name = `${date}-${hash.slice(0, 16)}.csv`;
@@ -108,14 +121,14 @@ async function importStatement(
 		await writeTextFile(target, content, 'wx');
 	} catch (err) {
 		if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
-		if (hash === importContentHash(await readTextFile(target))) return result(name, true);
+		if (hash === importContentHash(await readTextFile(target))) return duplicateResult(name);
 		throw new Error(m.import_filename_conflict(), { cause: err });
 	}
 	if (identity)
 		await saveAccountSettings(repo, account.id, (current) =>
 			learnCsvAccountIdentity(current, parsed)
 		);
-	await commitAll(repo, `data: import ${format} csv into ${account.id}`);
+	await commitAll(repo, commitMessage);
 	return result(name, false);
 }
 

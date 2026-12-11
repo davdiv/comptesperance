@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { getSessionUser } from '#lib/server/auth.ts';
-import { commitAll } from '#lib/server/git.ts';
+import { commitAll, git } from '#lib/server/git.ts';
 import { importCsvFile } from '#lib/server/importer.ts';
 import {
 	addManualCheckpoint,
@@ -17,6 +17,7 @@ import { actions, load } from '../../routes/import/+page.server';
 
 vi.mock('#lib/server/git.ts', () => ({
 	commitAll: vi.fn().mockResolvedValue(true),
+	git: vi.fn().mockResolvedValue({ stdout: '', stderr: '' }),
 	ensureGitRepo: vi.fn()
 }));
 vi.mock(import('#lib/server/store.ts'), async (importOriginal) => {
@@ -81,6 +82,31 @@ it('recognizes contents already stored under other filenames only in the target 
 	const imported = await importCsvFile(other.id, content, { root });
 	expect(imported.duplicate).toBe(false);
 	expect(imported.path).toMatch(/2026-09-28-[a-f0-9]{16}\.csv$/);
+});
+
+it('commits a staged statement when the same import is retried after a Git failure', async () => {
+	const actualGit =
+		await vi.importActual<typeof import('#lib/server/git.ts')>('#lib/server/git.ts');
+	const { id } = await createAccount({ name: 'CCP', source: 'csv' }, root);
+	await actualGit.ensureGitRepo(root);
+	await actualGit.commitAll(root, 'test: initialize data');
+	const before = await actualGit.currentHead(root);
+
+	vi.mocked(commitAll).mockImplementationOnce(async (repo) => {
+		await actualGit.git(repo, ['add', '-A']);
+		throw new Error('Commit failed');
+	});
+	await expect(importCsvFile(id, ccp, { root })).rejects.toThrow('Commit failed');
+	expect(await actualGit.currentHead(root)).toBe(before);
+
+	vi.mocked(git).mockImplementationOnce(actualGit.git);
+	vi.mocked(commitAll).mockImplementationOnce(actualGit.commitAll);
+	const retried = await importCsvFile(id, ccp, { root });
+	expect(retried.duplicate).toBe(true);
+	expect(await actualGit.currentHead(root)).not.toBe(before);
+	expect((await actualGit.git(root, ['show', `HEAD:${retried.path}`])).stdout).toBe(ccp.trimEnd());
+	expect((await actualGit.git(root, ['status', '--porcelain'])).stdout).toBe('');
+	expect(await readdir(statements(id))).toEqual([path.basename(retried.path)]);
 });
 
 it('preserves a manual checkpoint written while scanning statements before learning the account number', async () => {

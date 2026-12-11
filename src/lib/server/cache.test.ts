@@ -35,6 +35,7 @@ import { replacePendingTransaction } from '#lib/server/repository.ts';
 
 vi.mock('./git', () => ({
 	commitAll: vi.fn().mockResolvedValue(true),
+	git: vi.fn().mockResolvedValue({ stdout: '', stderr: '' }),
 	ensureGitRepo: vi.fn(),
 	statusFingerprint: vi.fn()
 }));
