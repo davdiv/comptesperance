@@ -17,8 +17,9 @@
 			/>{/if}
 	</td>
 	<td class="num"><Amount cents={item.amount_cents} signed={false} /></td>
-	{#if summary.filtered}<td class="num muted"><Amount cents={item.total_cents} signed={false} /></td
-		>{/if}
+	{#if summary.filtered}<td class="num muted">
+			<Amount cents={item.total_cents} signed={false} />
+		</td>{/if}
 	<td class="num">
 		{#if item.budget_cents === null}<span class="muted">—</span>{:else}<Amount
 				cents={item.amount_cents - item.budget_cents}
@@ -48,11 +49,11 @@
 					></div>
 				</div>
 				<span class="w-20 text-right text-xs whitespace-nowrap tabular-nums">
-					<span class={over ? 'font-medium text-red-700' : 'text-stone-700'}
-						>{formatPercent(filtered)}</span
-					>{#if summary.filtered && total !== filtered}<span class="muted"
-							>{` / ${formatPercent(total)}`}</span
-						>{/if}
+					<span class={over ? 'font-medium text-red-700' : 'text-stone-700'}>
+						{formatPercent(filtered)}
+					</span>{#if summary.filtered && total !== filtered}<span class="muted">
+							{` / ${formatPercent(total)}`}
+						</span>{/if}
 				</span>
 			</div>
 		{/if}
@@ -64,14 +65,12 @@
 		<h2 id="project-budget-title" class="card-title">{m.project_budget_title()}</h2>
 		{#if summary.filtered}
 			<div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-stone-500">
-				<span class="flex items-center gap-1.5"
-					><span class="size-2.5 rounded-sm bg-brand-600"
-					></span>{m.project_budget_filtered_legend()}</span
-				>
-				<span class="flex items-center gap-1.5"
-					><span class="size-2.5 rounded-sm bg-brand-200"
-					></span>{m.project_budget_rest_legend()}</span
-				>
+				<span class="flex items-center gap-1.5">
+					<span class="size-2.5 rounded-sm bg-brand-600"></span>{m.project_budget_filtered_legend()}
+				</span>
+				<span class="flex items-center gap-1.5">
+					<span class="size-2.5 rounded-sm bg-brand-200"></span>{m.project_budget_rest_legend()}
+				</span>
 			</div>
 		{/if}
 	</div>

@@ -45,51 +45,57 @@
 	limit={filters.limit}
 	resetHref={resetFilterHref(current)}
 >
-	<label class="field"
-		><span class="field-label">{m.common_search()}</span><input
+	<label class="field">
+		<span class="field-label">{m.common_search()}</span><input
 			name="search"
 			value={filters.search ?? ''}
 			class="control"
-		/></label
-	>
-	{#if !hidden.has('account_id')}<label class="field"
-			><span class="field-label">{m.import_account()}</span><select
+		/>
+	</label>
+	{#if !hidden.has('account_id')}<label class="field">
+			<span class="field-label">{m.import_account()}</span><select
 				name="account_id"
 				class="control"
 				value={filters.account_id ?? ''}
-				><option value="">{m.common_all()}</option
-				>{#each options.accounts as account (account.account_id)}<option value={account.account_id}
-						>{account.name}</option
-					>{/each}</select
-			></label
-		>{/if}
-	{#if !hidden.has('third_party_id')}<label class="field"
-			><span class="field-label">{m.common_third_party()}</span><select
+			>
+				<option value="">
+					{m.common_all()}
+				</option>{#each options.accounts as account (account.account_id)}<option
+						value={account.account_id}
+					>
+						{account.name}
+					</option>{/each}
+			</select>
+		</label>{/if}
+	{#if !hidden.has('third_party_id')}<label class="field">
+			<span class="field-label">{m.common_third_party()}</span><select
 				name="third_party_id"
 				class="control"
 				value={filters.third_party_id ?? ''}
-				><option value="">{m.common_all()}</option
-				>{#each options.thirdParties as party (party.id)}<option value={party.id}
-						>{party.name}</option
-					>{/each}</select
-			></label
-		>{/if}
-	<label class="field"
-		><span class="field-label">{m.date_from()}</span><input
+			>
+				<option value="">
+					{m.common_all()}
+				</option>{#each options.thirdParties as party (party.id)}<option value={party.id}>
+						{party.name}
+					</option>{/each}
+			</select>
+		</label>{/if}
+	<label class="field">
+		<span class="field-label">{m.date_from()}</span><input
 			class="control"
 			type="date"
 			name="date_from"
 			value={filters.date_from ?? ''}
-		/></label
-	>
-	<label class="field"
-		><span class="field-label">{m.date_to()}</span><input
+		/>
+	</label>
+	<label class="field">
+		<span class="field-label">{m.date_to()}</span><input
 			class="control"
 			type="date"
 			name="date_to"
 			value={filters.date_to ?? ''}
-		/></label
-	>
+		/>
+	</label>
 	<ReferenceFields
 		categories={config.categories}
 		paymentModes={config.paymentModes}
@@ -97,64 +103,75 @@
 		paymentModeId={filters.payment_mode_id}
 		filter
 	/>
-	{#if !hidden.has('project_id')}<label class="field"
-			><span class="field-label">{m.nav_projects()}</span><select
+	{#if !hidden.has('project_id')}<label class="field">
+			<span class="field-label">{m.nav_projects()}</span><select
 				class="control"
 				name="project_id"
 				value={filters.project_id ?? ''}
-				><option value="">{m.common_all()}</option
-				>{#each options.projects as project (project.id)}<option value={project.id}
-						>{project.name}</option
-					>{/each}</select
-			></label
-		>{/if}
-	{#if !hidden.has('allocation_status')}<label class="field"
-			><span class="field-label">{m.allocation_status()}</span><select
+			>
+				<option value="">
+					{m.common_all()}
+				</option>{#each options.projects as project (project.id)}<option value={project.id}>
+						{project.name}
+					</option>{/each}
+			</select>
+		</label>{/if}
+	{#if !hidden.has('allocation_status')}<label class="field">
+			<span class="field-label">{m.allocation_status()}</span><select
 				class="control"
 				name="allocation_status"
 				value={filters.allocation_status ?? ''}
-				><option value="">{m.common_all()}</option><option value="allocated"
-					>{m.allocation_allocated()}</option
-				><option value="unallocated">{m.allocation_unallocated()}</option><option value="partial"
-					>{m.allocation_partial()}</option
-				></select
-			></label
-		>{/if}
-	{#if !hidden.has('excluded')}<label class="field"
-			><span class="field-label">{m.transaction_excluded()}</span><select
+			>
+				<option value="">{m.common_all()}</option><option value="allocated">
+					{m.allocation_allocated()}
+				</option><option value="unallocated">{m.allocation_unallocated()}</option><option
+					value="partial"
+				>
+					{m.allocation_partial()}
+				</option>
+			</select>
+		</label>{/if}
+	{#if !hidden.has('excluded')}<label class="field">
+			<span class="field-label">{m.transaction_excluded()}</span><select
 				class="control"
 				name="excluded"
 				value={filters.excluded ?? ''}
-				><option value="">{m.common_all()}</option><option value="0"
-					>{m.filters_not_excluded()}</option
-				><option value="1">{m.filters_only_excluded()}</option></select
-			></label
-		>{/if}
-	<label class="field"
-		><span class="field-label">{m.filters_record_type()}</span><input
+			>
+				<option value="">{m.common_all()}</option><option value="0">
+					{m.filters_not_excluded()}
+				</option><option value="1">{m.filters_only_excluded()}</option>
+			</select>
+		</label>{/if}
+	<label class="field">
+		<span class="field-label">{m.filters_record_type()}</span><input
 			class="control"
 			name="record_type"
 			value={filters.record_type ?? ''}
-		/></label
-	>
-	<label class="field"
-		><span class="field-label">{m.common_transfers()}</span><select
+		/>
+	</label>
+	<label class="field">
+		<span class="field-label">{m.common_transfers()}</span><select
 			class="control"
 			name="include_transfers"
 			value={filters.include_transfers ? '1' : '0'}
-			><option value="0">{m.common_hide_transfers()}</option><option value="1"
-				>{m.common_include_transfers()}</option
-			></select
-		></label
-	>
+		>
+			<option value="0">{m.common_hide_transfers()}</option><option value="1">
+				{m.common_include_transfers()}
+			</option>
+		</select>
+	</label>
 	{#snippet actions()}
 		{#if filters.project_id && !hidden.has('project_id')}<a
 				class="link text-sm"
-				href="/projects/{filters.project_id}">{m.filters_open_project()}</a
-			>{/if}
+				href="/projects/{filters.project_id}"
+			>
+				{m.filters_open_project()}
+			</a>{/if}
 		{#if filters.third_party_id && !hidden.has('third_party_id')}<a
 				class="link text-sm"
-				href="/third-parties/{filters.third_party_id}">{m.filters_open_party()}</a
-			>{/if}
+				href="/third-parties/{filters.third_party_id}"
+			>
+				{m.filters_open_party()}
+			</a>{/if}
 	{/snippet}
 </FilterPanel>

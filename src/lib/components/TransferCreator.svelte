@@ -47,18 +47,18 @@
 		<div class="divide-y divide-stone-100">
 			{#each pool.rows as item (item.account_id + '/' + item.id)}
 				{@const key = JSON.stringify([item.account_id, item.id])}
-				<label class="flex cursor-pointer items-center gap-3 py-2.5 text-sm"
-					><input
+				<label class="flex cursor-pointer items-center gap-3 py-2.5 text-sm">
+					<input
 						class="checkbox"
 						type="checkbox"
 						checked={!!selected[key]}
 						onchange={(event) => toggle(key, event.currentTarget.checked ? item : undefined)}
-					/><span class="min-w-0 flex-1 [overflow-wrap:anywhere]"
-						><span class="block text-xs text-stone-500"
-							>{accountNames[item.account_id]} · {formatDate(item.date)}</span
-						>{item.label}</span
-					><Amount cents={item.amount_cents} class="shrink-0" /></label
-				>
+					/><span class="min-w-0 flex-1 [overflow-wrap:anywhere]">
+						<span class="block text-xs text-stone-500">
+							{accountNames[item.account_id]} · {formatDate(item.date)}
+						</span>{item.label}
+					</span><Amount cents={item.amount_cents} class="shrink-0" />
+				</label>
 			{:else}<p class="py-4 text-sm text-stone-500">{m.empty_state()}</p>{/each}
 		</div>
 		<Pagination
@@ -76,22 +76,27 @@
 		>
 			<div class="flex flex-wrap items-center justify-between gap-2 text-sm">
 				<span class="font-medium">{m.transfers_selected({ count: members.length })}</span><span
-					class="text-stone-500">{m.transfer_net()}: <Amount cents={balance} /></span
+					class="text-stone-500"
 				>
+					{m.transfer_net()}: <Amount cents={balance} />
+				</span>
 			</div>
 			{#if members.length}<ul class="divide-y divide-stone-100">
 					{#each members as [key, item] (key)}<li class="flex items-center gap-3 py-2 text-sm">
 							<input type="hidden" name="members" value={key} /><span
 								class="min-w-0 flex-1 [overflow-wrap:anywhere]"
-								><span class="block text-xs text-stone-500">{accountNames[item.account_id]}</span
-								>{item.label}</span
-							><Amount cents={item.amount_cents} /><button
+							>
+								<span class="block text-xs text-stone-500">
+									{accountNames[item.account_id]}
+								</span>{item.label}
+							</span><Amount cents={item.amount_cents} /><button
 								type="button"
 								class="btn-ghost btn-sm"
 								onclick={() => toggle(key)}
 								aria-label={m.transfer_deselect({ label: item.label })}
-								>{m.transfer_remove_member()}</button
 							>
+								{m.transfer_remove_member()}
+							</button>
 						</li>{/each}
 				</ul>{/if}
 			<button class="btn" disabled={!valid}>{m.transfers_create()}</button>

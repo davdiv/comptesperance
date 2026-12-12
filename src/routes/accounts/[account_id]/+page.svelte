@@ -21,9 +21,9 @@
 
 <PageHeader title={account.name} back={{ href: '/accounts', label: m.accounts_title() }}>
 	{#snippet meta()}
-		<span class="badge {account.source === 'csv' ? 'badge-blue' : 'badge-neutral'}"
-			>{accountSourceLabel(account.source)}</span
-		>
+		<span class="badge {account.source === 'csv' ? 'badge-blue' : 'badge-neutral'}">
+			{accountSourceLabel(account.source)}
+		</span>
 	{/snippet}
 	{#snippet actions()}
 		{#if account.source === 'csv' && data.canUploadStatements}
@@ -163,11 +163,11 @@
 				<span class="field-label">{m.account_name()}</span>
 				<input name="name" value={account.name} class="control" />
 			</label>
-			<label class="field sm:col-span-2"
-				><span class="field-label">{m.common_notes()}</span><textarea name="notes" class="control"
+			<label class="field sm:col-span-2">
+				<span class="field-label">{m.common_notes()}</span><textarea name="notes" class="control"
 					>{account.notes ?? ''}</textarea
-				></label
-			>
+				>
+			</label>
 			{#if data.csvSettings}
 				<CsvAccountFields settings={data.csvSettings} />
 			{/if}

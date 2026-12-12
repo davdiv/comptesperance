@@ -34,14 +34,14 @@
 	<h2 class="card-title mb-4">{m.settings_app_name()}</h2>
 	{#if data.user.canWrite}
 		<form method="POST" action="?/app" class="flex flex-wrap items-end gap-3">
-			<label class="field flex-1"
-				><span class="field-label">{m.settings_app_name()}</span><input
+			<label class="field flex-1">
+				<span class="field-label">{m.settings_app_name()}</span><input
 					class="control"
 					name="name"
 					required
 					value={data.config.app.name}
-				/></label
-			>
+				/>
+			</label>
 			<button class="btn">{m.common_save()}</button>
 		</form>
 	{:else}<p>{data.config.app.name}</p>{/if}
@@ -52,21 +52,21 @@
 		{#if group.entries.length}
 			<div class="overflow-x-auto">
 				<table class="table">
-					<thead
-						><tr
-							><th>{m.settings_name()}</th>{#if group.collection === 'categories'}<th
-									>{m.category_kind()}</th
-								>{/if}<th>{m.config_archived()}</th>{#if data.user.canWrite}<th
-									>{m.common_actions()}</th
-								>{/if}</tr
-						></thead
-					>
+					<thead>
+						<tr>
+							<th>{m.settings_name()}</th>{#if group.collection === 'categories'}<th>
+									{m.category_kind()}
+								</th>{/if}<th>{m.config_archived()}</th>{#if data.user.canWrite}<th>
+									{m.common_actions()}
+								</th>{/if}
+						</tr>
+					</thead>
 					<tbody>
 						{#each group.entries as item (item.id)}
 							{@const formId = 'config-' + group.key + '-' + item.id}
 							<tr>
-								<td
-									>{#if data.user.canWrite}
+								<td>
+									{#if data.user.canWrite}
 										<form id={formId} method="POST" action="?/save">
 											<input type="hidden" name="id" value={item.id} /><input
 												type="hidden"
@@ -81,37 +81,37 @@
 												aria-label={m.settings_name()}
 											/>
 										</form>
-									{:else}{item.name}{/if}</td
-								>
-								{#if group.collection === 'categories'}<td
-										>{#if data.user.canWrite}
+									{:else}{item.name}{/if}
+								</td>
+								{#if group.collection === 'categories'}<td>
+										{#if data.user.canWrite}
 											<select
 												form={formId}
 												name="kind"
 												class="control"
 												aria-label={m.category_kind()}
 											>
-												<option value="income" selected={group.key === 'income'}
-													>{m.category_income()}</option
-												>
-												<option value="expense" selected={group.key === 'expense'}
-													>{m.category_expense()}</option
-												>
+												<option value="income" selected={group.key === 'income'}>
+													{m.category_income()}
+												</option>
+												<option value="expense" selected={group.key === 'expense'}>
+													{m.category_expense()}
+												</option>
 											</select>
-										{:else}{group.label}{/if}</td
-									>{/if}
-								<td
-									>{#if data.user.canWrite}<input
+										{:else}{group.label}{/if}
+									</td>{/if}
+								<td>
+									{#if data.user.canWrite}<input
 											form={formId}
 											type="checkbox"
 											name="archived"
 											checked={!!item.archived}
 											class="checkbox"
 											aria-label={m.config_archived()}
-										/>{:else}{item.archived ? m.config_archived() : '—'}{/if}</td
-								>
-								{#if data.user.canWrite}<td
-										><div class="flex gap-2">
+										/>{:else}{item.archived ? m.config_archived() : '—'}{/if}
+								</td>
+								{#if data.user.canWrite}<td>
+										<div class="flex gap-2">
 											<button form={formId} class="btn-secondary">{m.common_save()}</button><button
 												form={formId}
 												name="intent"
@@ -119,10 +119,12 @@
 												class="btn-danger"
 												onclick={(event) => {
 													if (!confirm(m.common_confirm_delete())) event.preventDefault();
-												}}>{m.common_delete()}</button
+												}}
 											>
-										</div></td
-									>{/if}
+												{m.common_delete()}
+											</button>
+										</div>
+									</td>{/if}
 							</tr>
 						{/each}
 					</tbody>
@@ -141,13 +143,13 @@
 						name="kind"
 						value={group.key}
 					/>{/if}
-				<label class="field flex-1"
-					><span class="field-label">{m.settings_name()}</span><input
+				<label class="field flex-1">
+					<span class="field-label">{m.settings_name()}</span><input
 						name="name"
 						required
 						class="control"
-					/></label
-				>
+					/>
+				</label>
 				<button class="btn">{m.common_create()}</button>
 			</form>
 		{/if}

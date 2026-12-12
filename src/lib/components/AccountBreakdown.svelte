@@ -25,23 +25,23 @@
 		{#each accounts as item (item.account_id)}
 			<li class="flex flex-wrap items-center justify-between gap-4 py-3">
 				<div class="min-w-0">
-					<a class="link font-medium" href="/accounts/{item.account_id}"
-						>{item.account_name ?? item.account_id}</a
-					>
+					<a class="link font-medium" href="/accounts/{item.account_id}">
+						{item.account_name ?? item.account_id}
+					</a>
 					<div class="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-stone-500">
-						<span
-							>{m.account_incoming()}: <Amount
+						<span>
+							{m.account_incoming()}: <Amount
 								cents={item.incoming_cents}
 								signed={false}
 								class="text-emerald-700"
-							/></span
-						>
-						<span
-							>{m.account_outgoing()}: <Amount cents={item.outgoing_cents} signed={false} /></span
-						>
-						{#if item.transfer_cents}<span
-								>{m.common_transfers()}: <Amount cents={item.transfer_cents} signed={false} /></span
-							>{/if}
+							/>
+						</span>
+						<span>
+							{m.account_outgoing()}: <Amount cents={item.outgoing_cents} signed={false} />
+						</span>
+						{#if item.transfer_cents}<span>
+								{m.common_transfers()}: <Amount cents={item.transfer_cents} signed={false} />
+							</span>{/if}
 					</div>
 				</div>
 				<Amount

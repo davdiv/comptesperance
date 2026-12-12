@@ -37,13 +37,13 @@
 	<section class="table-wrap">
 		<div class="flex items-center justify-between gap-3 border-b border-stone-200 p-4">
 			<h2 class="card-title">{m.stat_transactions()}</h2>
-			<span class="text-right text-xs text-stone-500"
-				>{data.transaction_count}
-				{#if data.hidden_transfer_count > 0}<span class="mt-1 block"
-						>{m.transactions_hidden_transfers({
+			<span class="text-right text-xs text-stone-500">
+				{data.transaction_count}
+				{#if data.hidden_transfer_count > 0}<span class="mt-1 block">
+						{m.transactions_hidden_transfers({
 							count: data.hidden_transfer_count
-						})}</span
-					>{/if}
+						})}
+					</span>{/if}
 			</span>
 		</div>
 		<TransactionTable

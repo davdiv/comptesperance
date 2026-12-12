@@ -52,20 +52,21 @@
 				class="w-full text-xs {data.user.editMode
 					? 'btn bg-amber-600 hover:bg-amber-700'
 					: 'btn-secondary'}"
-				>{data.user.editMode ? m.auth_read_mode() : m.auth_edit_mode_start()}</button
 			>
+				{data.user.editMode ? m.auth_read_mode() : m.auth_edit_mode_start()}
+			</button>
 		</form>
 	{/if}
 {/snippet}
 
-<svelte:head
-	><title
+<svelte:head>
+	<title
 		>{sections
 			.flat()
 			.find((link) => isActive(link.href))
 			?.label() ?? ''} · {data.config.app.name}</title
-	></svelte:head
->
+	>
+</svelte:head>
 
 <div class="min-h-screen lg:bg-[linear-gradient(to_right,white_15rem,transparent_15rem)] lg:pl-60">
 	<aside
@@ -76,11 +77,12 @@
 		<a href="/" class="flex h-16 items-center gap-2.5 px-5">
 			<span
 				class="grid size-8 place-items-center rounded-lg bg-brand-700 text-sm font-bold text-white"
-				>{data.config.app.name.charAt(0).toUpperCase()}</span
 			>
-			<span class="text-[15px] leading-tight font-semibold text-stone-900"
-				>{data.config.app.name}</span
-			>
+				{data.config.app.name.charAt(0).toUpperCase()}
+			</span>
+			<span class="text-[15px] leading-tight font-semibold text-stone-900">
+				{data.config.app.name}
+			</span>
 		</a>
 		<nav class="flex-1 space-y-5 overflow-y-auto px-3 py-2">
 			{#each sections as section, i (i)}
@@ -110,8 +112,9 @@
 			<div class="flex items-center gap-3">
 				<span
 					class="grid size-8 place-items-center rounded-full bg-stone-200 text-xs font-semibold text-stone-700 uppercase"
-					>{data.user.name.slice(0, 2)}</span
 				>
+					{data.user.name.slice(0, 2)}
+				</span>
 				<div class="min-w-0 text-sm">
 					<div class="truncate font-medium text-stone-900">{data.user.name}</div>
 					<div class="flex items-center gap-1 text-xs text-stone-500">
@@ -128,17 +131,19 @@
 							? 'bg-white text-stone-900 shadow-sm'
 							: 'text-stone-500 hover:text-stone-800'}"
 						aria-pressed={locale === code}
-						onclick={() => setLocale(code)}>{label}</button
+						onclick={() => setLocale(code)}
 					>
+						{label}
+					</button>
 				{/each}
 			</div>
 			{@render editToggle()}
-			{#if data.profileUrl}<a class="link block text-center text-xs" href={data.profileUrl}
-					>{m.auth_profile()}</a
-				>{/if}
-			{#if data.logoutUrl}<a class="link block text-center text-xs" href={data.logoutUrl}
-					>{m.auth_sign_out()}</a
-				>{/if}
+			{#if data.profileUrl}<a class="link block text-center text-xs" href={data.profileUrl}>
+					{m.auth_profile()}
+				</a>{/if}
+			{#if data.logoutUrl}<a class="link block text-center text-xs" href={data.logoutUrl}>
+					{m.auth_sign_out()}
+				</a>{/if}
 		</div>
 	</aside>
 
@@ -159,8 +164,10 @@
 				type="button"
 				class="btn-ghost px-2"
 				aria-label="Menu"
-				onclick={() => (menuOpen = true)}><Icon name="menu" class="size-5" /></button
+				onclick={() => (menuOpen = true)}
 			>
+				<Icon name="menu" class="size-5" />
+			</button>
 			<span class="font-semibold text-stone-900">{data.config.app.name}</span>
 			{#if data.user.canEdit}<div class="w-full">{@render editToggle()}</div>{/if}
 		</div>

@@ -22,7 +22,9 @@
 	<TransferMembers members={suggestion.members} {accountNames} />
 	{#if canWrite}<form method="POST" {action} class="mt-3">
 			<input type="hidden" name="suggestion_key" value={suggestion.key} /><button
-				class="btn-secondary">{m.transaction_link_transfer()}</button
+				class="btn-secondary"
 			>
+				{m.transaction_link_transfer()}
+			</button>
 		</form>{/if}
 </div>

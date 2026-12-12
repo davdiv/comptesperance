@@ -53,10 +53,12 @@
 		{#snippet meta()}
 			<span class="badge badge-blue">{accountSourceLabel(account.source)}</span>
 			{#if transaction.is_pending}<PendingTransactionBadge />{/if}
-			{#if transaction.transfer_id}<span class="badge badge-violet">{m.common_transfers()}</span
-				>{/if}
-			{#if transaction.excluded}<span class="badge badge-amber">{m.transaction_excluded()}</span
-				>{/if}
+			{#if transaction.transfer_id}<span class="badge badge-violet">
+					{m.common_transfers()}
+				</span>{/if}
+			{#if transaction.excluded}<span class="badge badge-amber">
+					{m.transaction_excluded()}
+				</span>{/if}
 		{/snippet}
 	</PageHeader>
 	{#if form?.error}<Alert tone="error">{form.error}</Alert>{/if}
@@ -150,38 +152,38 @@
 					<h2 class="card-title">{m.common_edit()}</h2>
 					{#if isManual}
 						<div class="grid gap-3 sm:grid-cols-2">
-							<label class="field"
-								><span class="field-label">{m.transaction_date()}</span><input
+							<label class="field">
+								<span class="field-label">{m.transaction_date()}</span><input
 									name="date"
 									type="date"
 									value={transaction.date}
 									required
 									class="control"
-								/></label
-							>
-							<label class="field"
-								><span class="field-label">{m.common_amount()}</span><input
+								/>
+							</label>
+							<label class="field">
+								<span class="field-label">{m.common_amount()}</span><input
 									name="amount"
 									value={(transaction.amount_cents / 100).toFixed(2)}
 									required
 									class="control"
-								/></label
-							>
-							<label class="field"
-								><span class="field-label">{m.common_label()}</span><input
+								/>
+							</label>
+							<label class="field">
+								<span class="field-label">{m.common_label()}</span><input
 									name="label"
 									value={transaction.label}
 									class="control"
-								/></label
-							>
+								/>
+							</label>
 						</div>
-						<label class="field"
-							><span class="field-label">{m.common_description()}</span><input
+						<label class="field">
+							<span class="field-label">{m.common_description()}</span><input
 								name="description"
 								value={transaction.description ?? ''}
 								class="control w-full"
-							/></label
-						>
+							/>
+						</label>
 					{/if}
 					<div class="grid gap-3 sm:grid-cols-2">
 						<ReferenceFields
@@ -190,36 +192,38 @@
 							categoryId={transaction.category_id}
 							paymentModeId={transaction.payment_mode_id}
 						/>
-						<label class="field"
-							><span class="field-label">{m.common_third_party()}</span><select
+						<label class="field">
+							<span class="field-label">{m.common_third_party()}</span><select
 								name="third_party_id"
 								class="control"
 							>
 								<option value="">—</option>
 								{#each data.thirdParties as party (party.id)}<option
 										value={party.id}
-										selected={transaction.third_party_id === party.id}>{party.name}</option
-									>{/each}
-							</select></label
-						>
+										selected={transaction.third_party_id === party.id}
+									>
+										{party.name}
+									</option>{/each}
+							</select>
+						</label>
 					</div>
-					<label class="field"
-						><span class="field-label">{m.common_notes()}</span><textarea
+					<label class="field">
+						<span class="field-label">{m.common_notes()}</span><textarea
 							name="notes"
 							placeholder={m.common_notes()}
 							class="control w-full"
 							rows="3">{transaction.notes}</textarea
-						></label
-					>
-					<label class="flex items-center gap-2 text-sm"
-						><input
+						>
+					</label>
+					<label class="flex items-center gap-2 text-sm">
+						<input
 							name="excluded"
 							type="checkbox"
 							class="checkbox"
 							checked={transaction.excluded}
 						/>
-						{m.transaction_excluded()}</label
-					>
+						{m.transaction_excluded()}
+					</label>
 					<button class="btn">{m.common_save()}</button>
 				</form>
 			{/if}
@@ -231,32 +235,32 @@
 						action="?/add_project_allocation"
 						class="mt-3 grid gap-4 sm:grid-cols-2"
 					>
-						<label class="field"
-							><span class="field-label">{m.projects_title()}</span><select
+						<label class="field">
+							<span class="field-label">{m.projects_title()}</span><select
 								name="project_id"
 								required
 								class="control"
 							>
 								<option value="">—</option>
-								{#each availableProjects as project (project.id)}<option value={project.id}
-										>{project.name}</option
-									>{/each}
-							</select></label
-						>
-						<label class="field"
-							><span class="field-label">{m.common_amount()}</span><input
+								{#each availableProjects as project (project.id)}<option value={project.id}>
+										{project.name}
+									</option>{/each}
+							</select>
+						</label>
+						<label class="field">
+							<span class="field-label">{m.common_amount()}</span><input
 								name="amount"
 								value={(remaining / 100).toFixed(2)}
 								required
 								class="control"
-							/></label
-						>
-						<label class="field"
-							><span class="field-label">{m.common_notes()}</span><input
+							/>
+						</label>
+						<label class="field">
+							<span class="field-label">{m.common_notes()}</span><input
 								name="note"
 								class="control"
-							/></label
-						>
+							/>
+						</label>
 						<button class="btn sm:col-span-2 sm:w-fit">{m.project_add_allocation()}</button>
 					</form>
 				{:else if data.user.canWrite}<p class="mt-3 text-sm text-stone-500">
@@ -275,8 +279,9 @@
 											projectId={item.project.id}
 											amount={item.allocation.amount_cents}
 											note={item.allocation.note}
-										/>{:else}<span>{formatMoney(item.allocation.amount_cents)}</span
-										>{#if item.allocation.note}<p>{item.allocation.note}</p>{/if}{/if}
+										/>{:else}<span>
+											{formatMoney(item.allocation.amount_cents)}
+										</span>{#if item.allocation.note}<p>{item.allocation.note}</p>{/if}{/if}
 								{:else}
 									<span class="badge badge-amber">{m.allocation_deleted_project()}</span>
 									<span class="text-stone-500">({item.allocation.project_id})</span>
@@ -285,9 +290,9 @@
 									{#if data.user.canWrite}
 										<form method="POST" action="?/edit_allocation">
 											<input type="hidden" name="project_id" value={item.allocation.project_id} />
-											<button class="btn-secondary" name="operation" value="remove"
-												>{m.common_delete()}</button
-											>
+											<button class="btn-secondary" name="operation" value="remove">
+												{m.common_delete()}
+											</button>
 										</form>
 									{/if}
 								{/if}
@@ -308,14 +313,18 @@
 								<Icon name="paperclip" /><a
 									class="link min-w-0 flex-1 truncate"
 									href="/documents/download?path={encodeURIComponent(item)}"
-									title={item}>{documentDisplayName(item)}</a
+									title={item}
 								>
+									{documentDisplayName(item)}
+								</a>
 								{#if data.user.canWrite}<form method="POST" action="?/delete_evidence">
 										<input type="hidden" name="path" value={item} /><button
 											class="btn-icon text-red-700"
 											aria-label={m.evidence_unlink()}
-											title={m.evidence_unlink()}><Icon name="link" /></button
+											title={m.evidence_unlink()}
 										>
+											<Icon name="link" />
+										</button>
 									</form>{/if}
 							</li>
 						{/each}
@@ -347,16 +356,18 @@
 							action="?/link_evidence"
 							class="mt-5 space-y-3 border-t border-stone-100 pt-4"
 						>
-							<label class="field"
-								><span class="field-label">{m.evidence_existing()}</span>
-								<select name="path" required class="control"
-									><option value="">—</option>
+							<label class="field">
+								<span class="field-label">{m.evidence_existing()}</span>
+								<select name="path" required class="control">
+									<option value="">—</option>
 									{#each data.documents as document (document.path)}<option
 											value={document.path}
-											title={document.path}>{documentDisplayName(document.path)}</option
-										>{/each}
-								</select></label
-							>
+											title={document.path}
+										>
+											{documentDisplayName(document.path)}
+										</option>{/each}
+								</select>
+							</label>
 							<button class="btn-secondary"><Icon name="link" />{m.evidence_link()}</button>
 						</form>
 					{:else}<p class="mt-4 text-xs text-stone-500">{m.evidence_no_available()}</p>{/if}
@@ -397,20 +408,24 @@
 						/>
 					</div>{/if}
 				{#if data.user.canWrite}<form method="POST" action="?/link_transfer" class="mt-4 space-y-4">
-						<label class="field"
-							><span class="field-label">{m.transaction_candidates()}</span><select
+						<label class="field">
+							<span class="field-label">{m.transaction_candidates()}</span><select
 								name="counterpart"
 								required
 								class="control"
-								><option value="">—</option
-								>{#each data.candidates as candidate (candidate.value)}<option
-										value={candidate.value}>{candidate.label}</option
-									>{/each}</select
-							></label
-						>
-						<button class="btn-secondary"
-							>{data.group ? m.transfer_add_member() : m.transaction_link_transfer()}</button
-						>
+							>
+								<option value="">
+									—
+								</option>{#each data.candidates as candidate (candidate.value)}<option
+										value={candidate.value}
+									>
+										{candidate.label}
+									</option>{/each}
+							</select>
+						</label>
+						<button class="btn-secondary">
+							{data.group ? m.transfer_add_member() : m.transaction_link_transfer()}
+						</button>
 					</form>
 				{:else}<EmptyState message={m.empty_state()} />{/if}
 			</section>
@@ -435,8 +450,9 @@
 						{#each [data.sumupLinks.fee, data.sumupLinks.payout] as item}{#if item}<a
 									class="row-link block"
 									href="/transactions/{item.account_id}/{item.id}"
-									>{item.label} · {formatDate(item.date)}</a
-								>{/if}{/each}
+								>
+									{item.label} · {formatDate(item.date)}
+								</a>{/if}{/each}
 					</div>
 				</section>{/if}
 			{#if transaction.source === 'csv' && transaction.raw.some((value) => value.trim().length > 0)}<div

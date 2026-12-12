@@ -10,6 +10,6 @@
 	const text = $derived(signed && cents > 0 ? `+${formatMoney(cents)}` : formatMoney(cents));
 </script>
 
-<span class="money {signed && cents > 0 ? 'positive' : signed ? 'negative' : ''} {className}"
-	>{text}</span
->
+<span class="money {signed && cents > 0 ? 'positive' : signed ? 'negative' : ''} {className}">
+	{text}
+</span>

@@ -18,11 +18,11 @@
 </script>
 
 <div class="space-y-3 rounded-lg border border-stone-200 bg-stone-50 p-3 text-sm">
-	<a class="link block" href="/transactions/{match.transaction.account_id}/{match.transaction.id}"
-		>{accountNames[match.transaction.account_id] ?? match.transaction.account_id} · {formatDate(
+	<a class="link block" href="/transactions/{match.transaction.account_id}/{match.transaction.id}">
+		{accountNames[match.transaction.account_id] ?? match.transaction.account_id} · {formatDate(
 			match.transaction.date
-		)} · {match.transaction.label} · {formatMoney(match.transaction.amount_cents)}</a
-	>
+		)} · {match.transaction.label} · {formatMoney(match.transaction.amount_cents)}
+	</a>
 	{#if match.reference}<p class="text-xs text-stone-500">
 			{m.transfer_reference({ reference: match.reference })}
 		</p>{/if}

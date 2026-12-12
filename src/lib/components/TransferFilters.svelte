@@ -49,50 +49,55 @@
 	offsetKey={prefix + 'offset'}
 	{resetHref}
 >
-	<label class="field"
-		><span class="field-label">{m.common_search()}</span><input
+	<label class="field">
+		<span class="field-label">{m.common_search()}</span><input
 			class="control"
 			name={prefix + 'search'}
 			value={filters.search ?? ''}
-		/></label
-	>
-	<label class="field"
-		><span class="field-label">{m.import_account()}</span><select
+		/>
+	</label>
+	<label class="field">
+		<span class="field-label">{m.import_account()}</span><select
 			class="control"
 			name={prefix + 'account_id'}
 			value={filters.account_id ?? ''}
-			><option value="">{m.common_all()}</option
-			>{#each accounts as account (account.account_id)}<option value={account.account_id}
-					>{account.name}</option
-				>{/each}</select
-		></label
-	>
-	<label class="field"
-		><span class="field-label">{m.date_from()}</span><input
+		>
+			<option value="">
+				{m.common_all()}
+			</option>{#each accounts as account (account.account_id)}<option value={account.account_id}>
+					{account.name}
+				</option>{/each}
+		</select>
+	</label>
+	<label class="field">
+		<span class="field-label">{m.date_from()}</span><input
 			class="control"
 			type="date"
 			name={prefix + 'date_from'}
 			value={filters.date_from ?? ''}
-		/></label
-	>
-	<label class="field"
-		><span class="field-label">{m.date_to()}</span><input
+		/>
+	</label>
+	<label class="field">
+		<span class="field-label">{m.date_to()}</span><input
 			class="control"
 			type="date"
 			name={prefix + 'date_to'}
 			value={filters.date_to ?? ''}
-		/></label
-	>
-	{#if status}<label class="field"
-			><span class="field-label">{m.transfer_status()}</span><select
+		/>
+	</label>
+	{#if status}<label class="field">
+			<span class="field-label">{m.transfer_status()}</span><select
 				class="control"
 				name={prefix + 'balance'}
 				value={filters.balance}
-				><option value="">{m.common_all()}</option><option value="balanced"
-					>{m.transfer_balanced()}</option
-				><option value="unbalanced">{m.transfer_unbalanced()}</option><option
-					value="allocations_unbalanced">{m.transfer_allocations_unbalanced()}</option
-				></select
-			></label
-		>{/if}
+			>
+				<option value="">{m.common_all()}</option><option value="balanced">
+					{m.transfer_balanced()}
+				</option><option value="unbalanced">{m.transfer_unbalanced()}</option><option
+					value="allocations_unbalanced"
+				>
+					{m.transfer_allocations_unbalanced()}
+				</option>
+			</select>
+		</label>{/if}
 </FilterPanel>

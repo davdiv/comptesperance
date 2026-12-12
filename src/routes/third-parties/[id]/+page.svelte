@@ -24,9 +24,9 @@
 		subtitle={m.third_parties_subtitle()}
 		back={{ href: '/third-parties', label: m.third_parties_title() }}
 	>
-		{#snippet meta()}{#each data.party.aliases as alias, i (i)}<span class="badge badge-neutral"
-					>{alias}</span
-				>{/each}{/snippet}
+		{#snippet meta()}{#each data.party.aliases as alias, i (i)}<span class="badge badge-neutral">
+					{alias}
+				</span>{/each}{/snippet}
 	</PageHeader>
 	{#if form?.error}<Alert tone="error">{form.error}</Alert>{/if}
 
@@ -72,21 +72,21 @@
 	/>
 	{#if data.user.canWrite}<FormPanel label={m.third_party_edit()} open={!!form?.error}>
 			<form method="POST" action="?/update" class="grid gap-4 sm:grid-cols-2">
-				<label class="field"
-					><span class="field-label">{m.third_party_name()}</span><input
+				<label class="field">
+					<span class="field-label">{m.third_party_name()}</span><input
 						name="name"
 						value={data.party.name}
 						required
 						class="control md:col-span-2"
-					/></label
-				>
-				<label class="field"
-					><span class="field-label">{m.third_party_aliases()}</span><input
+					/>
+				</label>
+				<label class="field">
+					<span class="field-label">{m.third_party_aliases()}</span><input
 						name="aliases"
 						value={data.party.aliases.join(', ')}
 						class="control md:col-span-2"
-					/></label
-				>
+					/>
+				</label>
 				<button class="btn sm:col-span-2 sm:w-fit">{m.common_save()}</button>
 			</form>
 			<form

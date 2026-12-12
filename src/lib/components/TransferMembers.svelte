@@ -22,16 +22,19 @@
 			<a
 				class="row-link min-w-0 flex-1 basis-36 [overflow-wrap:anywhere]"
 				href="/transactions/{member.account_id}/{member.id}"
-				><span class="block text-xs font-normal text-stone-500"
-					>{accountNames[member.account_id] ?? member.account_id} · {formatDate(member.date)}</span
-				>{member.label}</a
 			>
+				<span class="block text-xs font-normal text-stone-500">
+					{accountNames[member.account_id] ?? member.account_id} · {formatDate(member.date)}
+				</span>{member.label}
+			</a>
 			{#if member.is_pending}<PendingTransactionBadge />{/if}
 			<Amount cents={member.amount_cents} class="shrink-0" />
 			{#if canRemove}<form method="POST" action="?/unlink_transfer">
 					<input type="hidden" name="member" value={member.account_id + ':' + member.id} /><button
-						class="btn-ghost btn-sm">{m.transfer_remove_member()}</button
+						class="btn-ghost btn-sm"
 					>
+						{m.transfer_remove_member()}
+					</button>
 				</form>{/if}
 		</li>
 	{/each}

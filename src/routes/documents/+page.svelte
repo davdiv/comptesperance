@@ -25,15 +25,15 @@
 			enctype="multipart/form-data"
 			class="card flex flex-wrap items-center gap-3 p-4"
 		>
-			<label class="field"
-				><span class="field-label">{m.document_label()}</span><input
+			<label class="field">
+				<span class="field-label">{m.document_label()}</span><input
 					type="file"
 					name="file"
 					multiple
 					required
 					class="file-input"
-				/></label
-			>
+				/>
+			</label>
 			<button class="btn">{m.document_upload()}</button>
 		</form>
 	{/if}
@@ -50,31 +50,33 @@
 			<tbody class="divide-y divide-stone-100">
 				{#each data.documents as document (document.path)}
 					<tr class="hover:bg-stone-50">
-						<td
-							><a
+						<td>
+							<a
 								class="link inline-flex items-center gap-2 break-all"
 								href="/documents/download?path={encodeURIComponent(document.path)}"
 								target="_blank"
 								rel="noopener"
-								title={document.path}><Icon name="file" />{documentDisplayName(document.path)}</a
-							></td
-						>
+								title={document.path}
+							>
+								<Icon name="file" />{documentDisplayName(document.path)}
+							</a>
+						</td>
 						<td>{formatSize(document.size)}</td>
 						<td><span class="badge badge-neutral">{document.path.split('.').pop()}</span></td>
-						<td
-							><ul class="space-y-1">
-								{#each document.transactions as transaction (transaction.account_id + transaction.id)}<li
-									>
+						<td>
+							<ul class="space-y-1">
+								{#each document.transactions as transaction (transaction.account_id + transaction.id)}<li>
 										<a
 											class="link text-sm"
 											href="/transactions/{transaction.account_id}/{transaction.id}"
-											>{transaction.label}
-											<span class="text-xs text-stone-500">· {transaction.account_name}</span></a
 										>
+											{transaction.label}
+											<span class="text-xs text-stone-500">· {transaction.account_name}</span>
+										</a>
 									</li>{:else}<li class="text-stone-400">—</li>{/each}
-							</ul></td
-						><td class="num"
-							>{#if data.user.canWrite}<form
+							</ul>
+						</td><td class="num">
+							{#if data.user.canWrite}<form
 									method="POST"
 									action="?/delete"
 									onsubmit={(event) => {
@@ -90,10 +92,12 @@
 								>
 									<input type="hidden" name="path" value={document.path} /><button
 										class="btn-icon text-red-700"
-										aria-label={m.common_delete()}><Icon name="trash" /></button
+										aria-label={m.common_delete()}
 									>
-								</form>{/if}</td
-						>
+										<Icon name="trash" />
+									</button>
+								</form>{/if}
+						</td>
 					</tr>
 				{:else}
 					<tr><td colspan="5"><EmptyState message={m.document_no_documents()} /></td></tr>

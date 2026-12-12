@@ -37,8 +37,10 @@
 					data.filterUrl,
 					'http://localhost'
 				).search}"
-				download><Icon name="documents" />{m.pdf_export()}</a
+				download
 			>
+				<Icon name="documents" />{m.pdf_export()}
+			</a>
 		{/snippet}
 	</PageHeader>
 	{#if form?.error}<Alert tone="error">{form.error}</Alert>{/if}
@@ -81,21 +83,21 @@
 	{#if data.user.canWrite}<FormPanel label={m.project_edit()} open={!!form?.error}>
 			<form method="POST" action="?/update" class="space-y-4">
 				<h2 class="font-semibold">{m.project_edit()}</h2>
-				<label class="field"
-					><span class="field-label">{m.project_name()}</span><input
+				<label class="field">
+					<span class="field-label">{m.project_name()}</span><input
 						name="name"
 						value={data.project.name}
 						required
 						class="control w-full"
-					/></label
-				>
-				<label class="field"
-					><span class="field-label">{m.common_description()}</span><textarea
+					/>
+				</label>
+				<label class="field">
+					<span class="field-label">{m.common_description()}</span><textarea
 						name="description"
 						class="control w-full"
 						rows="3">{data.project.description ?? ''}</textarea
-					></label
-				>
+					>
+				</label>
 				<fieldset class="space-y-3">
 					<legend class="text-sm font-semibold">{m.project_budget_title()}</legend>
 					<p class="text-xs text-stone-500">{m.project_budget_edit_hint()}</p>
@@ -106,20 +108,20 @@
 									{group.kind === 'income' ? m.category_income() : m.category_expense()}
 								</h3>
 								{#each group.categories as category (category.id)}
-									<label class="flex items-center justify-between gap-3 text-sm"
-										><span class="min-w-0 truncate"
-											>{category.name}{#if category.archived}<span class="muted">
-													({m.config_archived()})</span
-												>{/if}</span
-										><input
+									<label class="flex items-center justify-between gap-3 text-sm">
+										<span class="min-w-0 truncate">
+											{category.name}{#if category.archived}<span class="muted">
+													({m.config_archived()})
+												</span>{/if}
+										</span><input
 											name="budget:{category.id}"
 											value={data.project.budgets[category.id]
 												? (data.project.budgets[category.id] / 100).toFixed(2)
 												: ''}
 											inputmode="decimal"
 											class="control w-36 text-right tabular-nums"
-										/></label
-									>
+										/>
+									</label>
 								{/each}
 							</div>
 						{/each}

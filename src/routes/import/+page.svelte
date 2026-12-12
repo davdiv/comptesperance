@@ -37,20 +37,21 @@
 				}}
 		>
 			<div class="space-y-4" hidden={retainedFile && !!confirmation}>
-				<label class="field"
-					><span class="field-label">{m.import_account()}</span>
+				<label class="field">
+					<span class="field-label">{m.import_account()}</span>
 					<select name="account_id" class="control">
 						<option value="" selected={!confirmation}>{m.import_auto_account()}</option>
 						{#each data.accounts as account (account.id)}<option
 								value={account.id}
 								selected={confirmation?.accountId === account.id}
-								>{account.name} ({account.format === 'ccp' ? 'CCP' : 'SumUp'})</option
-							>{/each}
+							>
+								{account.name} ({account.format === 'ccp' ? 'CCP' : 'SumUp'})
+							</option>{/each}
 					</select>
 					<span class="text-xs text-stone-600">{m.import_auto_account_help()}</span>
 				</label>
-				<label class="field"
-					><span class="field-label">{m.import_file()}</span>
+				<label class="field">
+					<span class="field-label">{m.import_file()}</span>
 					<input type="file" name="file" accept=".csv,text/csv" required class="file-input" />
 				</label>
 			</div>
@@ -73,9 +74,9 @@
 					</dl>
 					<div class="flex flex-wrap items-center gap-2">
 						<button name="confirm" value="save" class="btn">{m.import_confirm_save()}</button>
-						<button name="confirm" value="import" class="btn-secondary"
-							>{m.import_confirm_only()}</button
-						>
+						<button name="confirm" value="import" class="btn-secondary">
+							{m.import_confirm_only()}
+						</button>
 						<a href="/import" data-sveltekit-reload class="btn-secondary">{m.common_cancel()}</a>
 					</div>
 				</section>
