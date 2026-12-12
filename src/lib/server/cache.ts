@@ -16,6 +16,7 @@ import { getEnv } from './env';
 import { statusFingerprint } from './git';
 import {
 	listCsvStatements,
+	statementCheckpointKey,
 	toStatementBalanceCheckpoint
 } from '#lib/server/statement-checkpoints.ts';
 import {
@@ -234,6 +235,7 @@ async function rebuildDatabase(root: string, dbPath: string, fingerprint: string
 
 		const statementFiles = await listCsvStatements(accountFile.dir);
 		const byId = new Map<string, { transaction: ParsedTransaction; sourceFiles: Set<string> }>();
+		const statementCheckpointKeys = new Set<string>();
 		for (const relativeFile of statementFiles) {
 			const fullPath = safeJoin(accountFile.dir, 'statements', relativeFile);
 			try {
@@ -251,6 +253,7 @@ async function rebuildDatabase(root: string, dbPath: string, fingerprint: string
 					accountFile.ignored_statement_checkpoints
 				);
 				if (checkpoint) {
+					statementCheckpointKeys.add(statementCheckpointKey(content));
 					insertCheckpoint.run(
 						account.id,
 						checkpoint.id,
@@ -280,6 +283,25 @@ async function rebuildDatabase(root: string, dbPath: string, fingerprint: string
 					account.id,
 					relativeFile,
 					error instanceof Error ? error.message : String(error)
+				);
+			}
+		}
+
+		for (const id of Object.keys(accountFile.annotations ?? {})) {
+			if (!byId.has(id)) {
+				insertIssue.run(
+					account.id,
+					'annotations.json',
+					`Annotation references unknown transaction ${id}.`
+				);
+			}
+		}
+		for (const key of accountFile.ignored_statement_checkpoints ?? []) {
+			if (!statementCheckpointKeys.has(key)) {
+				insertIssue.run(
+					account.id,
+					'account.json',
+					`Ignored statement checkpoint ${key} does not match any statement.`
 				);
 			}
 		}
