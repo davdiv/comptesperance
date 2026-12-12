@@ -458,7 +458,30 @@ it.each(['manual', 'statement'] as const)(
 	}
 );
 
-it('falls back without replacing an ignored reference', async () => {
+it('pins the pre-import anchor when the saved manual reference no longer exists', async () => {
+	const account = await createAccount({ name: 'CCP', source: 'csv', csv_format: 'ccp' }, root);
+	const fallback = await addManualCheckpoint(
+		account.id,
+		{ date: '2026-10-03', balance_cents: 100 },
+		root
+	);
+	const accountPath = path.join(root, 'accounts', account.id, 'account.json');
+	const stored = JSON.parse(await readFile(accountPath, 'utf8'));
+	await writeFile(accountPath, JSON.stringify({ ...stored, reference_checkpoint: 'deleted-id' }));
+	const before = await getAccountWithTotals(account.id);
+	expect(before?.anchor?.id).toBe(fallback.id);
+
+	const content = await readFile(new URL('./csv/testdata/ccp-sample.csv', import.meta.url), 'utf8');
+	await importCsvFile(account.id, content, { root });
+	vi.mocked(statusFingerprint).mockResolvedValue('older-statement-imported');
+	expect(await getAccountWithTotals(account.id)).toMatchObject({
+		reference_checkpoint: fallback.id,
+		anchor: { id: fallback.id },
+		current_balance_cents: before?.current_balance_cents
+	});
+});
+
+it('pins the new statement when the saved reference is ignored and no active checkpoint exists', async () => {
 	const account = await createAccount({ name: 'CCP', source: 'csv', csv_format: 'ccp' }, root);
 	const content = await readFile(new URL('./csv/testdata/ccp-sample.csv', import.meta.url), 'utf8');
 	const first = await importCsvFile(account.id, content, { root });
@@ -477,7 +500,7 @@ it('falls back without replacing an ignored reference', async () => {
 	});
 	vi.mocked(statusFingerprint).mockResolvedValue('new-reference');
 	expect(await getAccountWithTotals(account.id)).toMatchObject({
-		reference_checkpoint: `statement:${path.basename(first.path)}`,
+		reference_checkpoint: `statement:${path.basename(next.path)}`,
 		anchor: { id: `statement:${path.basename(next.path)}` }
 	});
 });

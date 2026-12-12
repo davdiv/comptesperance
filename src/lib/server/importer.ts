@@ -183,7 +183,7 @@ async function importStatement(
 			}
 		}
 		const reference =
-			format === 'ccp' && !file.reference_checkpoint
+			format === 'ccp'
 				? await referenceForImport(file, statementsDir, parsed, name, content)
 				: undefined;
 		try {
@@ -241,8 +241,8 @@ async function referenceForImport(
 			continue;
 		}
 	}
-	const anchor = selectBalanceAnchor(checkpoints);
-	if (anchor) return anchor.id;
+	const anchor = selectBalanceAnchor(checkpoints, file.reference_checkpoint);
+	if (anchor) return anchor.id === file.reference_checkpoint ? undefined : anchor.id;
 	const checkpoint = toStatementBalanceCheckpoint(parsed, name, content, ignoredKeys);
 	return checkpoint?.ignored ? undefined : checkpoint?.id;
 }
