@@ -10,6 +10,7 @@ import {
 	createAccount,
 	addManualCheckpoint,
 	deleteManualCheckpoint,
+	setReferenceCheckpoint,
 	readStoredAccountById,
 	deleteProject,
 	readProject,
@@ -31,7 +32,7 @@ import {
 	deleteDocument,
 	listDocuments,
 	saveDocuments
-} from './repository';
+} from '#lib/server/repository.ts';
 
 vi.mock('./git', () => ({ commitAll: vi.fn().mockResolvedValue(true) }));
 let root: string;
@@ -457,6 +458,21 @@ it.each(['cash', 'bank'])(
 		expect(commitAll).toHaveBeenCalledTimes(2);
 	}
 );
+it('clears the saved reference only when its manual checkpoint is deleted', async () => {
+	const reference = await addManualCheckpoint(
+		'cash',
+		{ date: '2026-10-02', balance_cents: 0 },
+		root
+	);
+	const other = await addManualCheckpoint('cash', { date: '2026-10-03', balance_cents: 100 }, root);
+	await setReferenceCheckpoint('cash', reference.id, root);
+
+	await deleteManualCheckpoint('cash', other.id, root);
+	expect((await readStoredAccountById('cash', root))?.reference_checkpoint).toBe(reference.id);
+
+	await deleteManualCheckpoint('cash', reference.id, root);
+	expect((await readStoredAccountById('cash', root))?.reference_checkpoint).toBeUndefined();
+});
 it('rejects invalid checkpoint dates, amounts and missing ids without committing', async () => {
 	for (const [date, balance_cents] of [
 		['2026-02-30', 100],

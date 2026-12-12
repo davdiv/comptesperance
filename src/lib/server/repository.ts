@@ -1108,6 +1108,7 @@ export async function deleteManualCheckpoint(
 		if (!file.checkpoints?.some((checkpoint) => checkpoint.id === id))
 			throw new Error('Checkpoint not found');
 		file.checkpoints = file.checkpoints.filter((checkpoint) => checkpoint.id !== id);
+		if (file.reference_checkpoint === id) delete file.reference_checkpoint;
 		return true;
 	});
 	await commitData(repo, `data: delete checkpoint from ${accountId}`);
