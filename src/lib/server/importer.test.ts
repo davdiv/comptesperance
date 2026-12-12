@@ -9,6 +9,7 @@ import { ImportConfirmationRequired, importCsvFile } from '#lib/server/importer.
 import {
 	addManualCheckpoint,
 	createAccount,
+	ensureDataRepo,
 	readStoredAccountById,
 	updateAccount
 } from '#lib/server/repository.ts';
@@ -129,9 +130,8 @@ it('preserves a manual checkpoint written while scanning statements before savin
 	});
 });
 
-it('previews CCP settings without mutating, saves only on confirmation, and rejects identity conflicts', async () => {
+it('previews CCP settings without mutating, saves only on confirmation, and rejects a number mismatch', async () => {
 	const bank = await createAccount({ name: 'CCP', source: 'csv', csv_format: 'ccp' }, root);
-	const other = await createAccount({ name: 'Other', source: 'csv', csv_format: 'ccp' }, root);
 	const user = session('comptes-readwrite', '1');
 	await expect(importCsvFile(null, ccp, { root })).rejects.toThrow(m.import_pick_account());
 	const commits = vi.mocked(commitAll).mock.calls.length;
@@ -153,11 +153,58 @@ it('previews CCP settings without mutating, saves only on confirmation, and reje
 	await expect(
 		importCsvFile(bank.id, ccp.replace('****1234', '****6789'), { root })
 	).rejects.toThrow(m.import_ccp_mismatch());
-	await expect(importCsvFile(other.id, ccp, { root })).rejects.toThrow(m.import_ccp_conflict());
-	expect(await readdir(statements(other.id))).toEqual([]);
-	await expect(updateAccount(other.id, { ccp_account_number: '****1234' }, root)).rejects.toThrow(
-		m.import_ccp_conflict()
+});
+
+it('allows creating and updating CCP accounts with the same masked number', async () => {
+	const settings = {
+		source: 'csv',
+		csv_format: 'ccp',
+		ccp_account_number: '****1234'
+	} as const;
+	await createAccount({ name: 'CCP first', ...settings }, root);
+	const second = await createAccount({ name: 'CCP second', ...settings }, root);
+	const third = await createAccount(
+		{ name: 'CCP third', ...settings, ccp_account_number: '****5678' },
+		root
 	);
+	await updateAccount(third.id, { ccp_account_number: '****1234' }, root);
+	for (const account of [second, third]) {
+		expect((await readStoredAccountById(account.id, root))?.account.ccp_account_number).toBe(
+			'****1234'
+		);
+	}
+});
+
+it('allows saving a shared CCP number on confirmation and requires explicit selection for ambiguous imports', async () => {
+	await ensureDataRepo(root);
+	const first = await createAccount(
+		{ name: 'CCP first', source: 'csv', csv_format: 'ccp', ccp_account_number: '****1234' },
+		root
+	);
+	const second = await createAccount(
+		{ name: 'CCP second', source: 'csv', csv_format: 'ccp' },
+		root
+	);
+	const user = session('comptes-readwrite', '1');
+	const { key } = await preview(second.id, ccp, user);
+	await expect(
+		importCsvFile(second.id, ccp, { root, user, confirm: 'save', confirmationKey: key })
+	).resolves.toMatchObject({ duplicate: false });
+	expect((await readStoredAccountById(second.id, root))?.account.ccp_account_number).toBe(
+		'****1234'
+	);
+
+	const commits = vi.mocked(commitAll).mock.calls.length;
+	expect(await post('', ccp, user)).toMatchObject({
+		status: 400,
+		data: { error: m.import_ccp_ambiguous() }
+	});
+	expect(await readdir(statements(first.id))).toEqual([]);
+	expect(commitAll).toHaveBeenCalledTimes(commits);
+	expect(await post(first.id, ccp, user)).toMatchObject({
+		ok: true,
+		result: { duplicate: false, path: expect.stringContaining(`accounts/${first.id}/`) }
+	});
 });
 
 it('can import without updating SumUp settings and routes Auto only when all addresses belong to one account', async () => {

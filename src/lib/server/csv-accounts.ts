@@ -38,6 +38,7 @@ function uniqueValues(values?: string[]): string[] | undefined {
 }
 
 export function validateCsvAccountIdentity(account: Account, accounts: Account[]): void {
+	if (account.csv_format !== 'sumup') return;
 	const identity = normalizeCsvAccountSettings(account);
 	for (const other of accounts) {
 		if (
@@ -47,8 +48,6 @@ export function validateCsvAccountIdentity(account: Account, accounts: Account[]
 		)
 			continue;
 		const settings = normalizeCsvAccountSettings(other);
-		if (identity.ccp_account_number && identity.ccp_account_number === settings.ccp_account_number)
-			throw new Error(m.import_ccp_conflict());
 		if (identity.sumup_emails?.some((email) => settings.sumup_emails?.includes(email)))
 			throw new Error(m.import_sumup_conflict());
 	}
@@ -73,7 +72,7 @@ export function autoCsvAccount<T extends { account: Account }>(
 		});
 	if (matches.length > 1)
 		throw new Error(
-			statement.format === 'ccp' ? m.import_ccp_conflict() : m.import_sumup_conflict()
+			statement.format === 'ccp' ? m.import_ccp_ambiguous() : m.import_sumup_conflict()
 		);
 	const match = matches[0];
 	if (

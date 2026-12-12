@@ -165,7 +165,7 @@
 	"import_pick_account": "Impossible d’identifier un compte à partir de ce relevé. Sélectionnez un compte et réessayez.",
 	"import_ccp_missing_number": "Aucun numéro de compte n’a été trouvé dans l’en-tête du relevé CCP.",
 	"import_ccp_mismatch": "Le numéro de compte du relevé CCP ne correspond pas au compte sélectionné.",
-	"import_ccp_conflict": "Ce numéro de compte CCP est attribué à un autre compte ou correspond à plusieurs comptes.",
+	"import_ccp_ambiguous": "Ce numéro de compte CCP masqué correspond à plusieurs comptes. Sélectionnez un compte et réessayez.",
 	"import_sumup_conflict": "Une ou plusieurs adresses e-mail SumUp sont attribuées à un autre compte ou correspondent à plusieurs comptes.",
 	"import_missing_date": "Le CSV ne contient aucune date de relevé ou d’opération valide.",
 	"import_filename_conflict": "Un autre relevé porte déjà ce nom de fichier généré.",
