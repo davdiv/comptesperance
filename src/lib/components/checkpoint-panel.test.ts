@@ -33,26 +33,36 @@ it('shows add, manual delete and statement ignore forms for writers', () => {
 	expect(html).toContain('value="true"');
 });
 
-it('shows the computed balance for ignored statements and offers restore only to writers', () => {
-	const [statement, manual] = checkpoints;
-	const ignored = calculateBalance(
-		[{ ...statement, ignored: true }, manual],
-		[]
-	).checkpoints.filter((checkpoint) => checkpoint.ignored);
-	for (const canWrite of [false, true]) {
-		const html = render(CheckpointPanel, { props: { checkpoints: ignored, canWrite } }).body;
-		expect(html).toContain('bg-stone-50 text-stone-400');
-		expect(html).toContain('<td class="num">€9.00</td>');
-		expect(html).toContain('Ignored');
-		expect(html).not.toContain('Mismatch');
-		expect(html).not.toContain('Balance anchor');
-		expect(html).not.toContain('Use as reference');
-		if (canWrite) {
-			expect(html).toContain('Restore');
-			expect(html).toContain('value="false"');
-		} else expect(html).not.toContain('<form');
+it.each([
+	{ difference: 100, suffix: ' · +€1.00' },
+	{ difference: -100, suffix: ' · -€1.00' },
+	{ difference: 0, suffix: '' }
+])(
+	'shows the computed balance and difference ($difference) for ignored statements',
+	({ difference, suffix }) => {
+		const [statement, manual] = checkpoints;
+		const ignored = calculateBalance(
+			[{ ...statement, balance_cents: manual.balance_cents + difference, ignored: true }, manual],
+			[]
+		).checkpoints.filter((checkpoint) => checkpoint.ignored);
+		for (const canWrite of [false, true]) {
+			const html = render(CheckpointPanel, { props: { checkpoints: ignored, canWrite } }).body;
+			expect(html).toContain('bg-stone-50 text-stone-400');
+			expect(html).toContain('<td class="num">€9.00</td>');
+			expect(html).toContain('Ignored');
+			if (suffix) expect(html).toContain(suffix);
+			else expect(html).not.toContain('·');
+			expect(html).not.toContain('badge-amber');
+			expect(html).not.toContain('Mismatch');
+			expect(html).not.toContain('Balance anchor');
+			expect(html).not.toContain('Use as reference');
+			if (canWrite) {
+				expect(html).toContain('Restore');
+				expect(html).toContain('value="false"');
+			} else expect(html).not.toContain('<form');
+		}
 	}
-});
+);
 it('shows an empty state without checkpoints', () => {
 	const html = render(CheckpointPanel, { props: { checkpoints: [], canWrite: false } }).body;
 	expect(html).not.toContain('<table');
