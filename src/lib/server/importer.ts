@@ -223,8 +223,9 @@ async function referenceForImport(
 			continue;
 		}
 	}
-	const anchor = selectBalanceAnchor(checkpoints, file.reference_checkpoint);
-	if (anchor) return anchor.id === file.reference_checkpoint ? undefined : anchor.id;
+	if (checkpoints.some(({ id }) => id === file.reference_checkpoint)) return;
+	const anchor = selectBalanceAnchor(checkpoints);
+	if (anchor) return anchor.id;
 	const checkpoint = toStatementBalanceCheckpoint(parsed, name, content, ignoredKeys);
 	return checkpoint?.ignored ? undefined : checkpoint?.id;
 }

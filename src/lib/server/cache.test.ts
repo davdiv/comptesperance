@@ -468,27 +468,26 @@ it('pins the pre-import anchor when the saved manual reference no longer exists'
 	});
 });
 
-it('pins the new statement when the saved reference is ignored and no active checkpoint exists', async () => {
+it('preserves an ignored reference through import and uses it again when restored', async () => {
 	const account = await createAccount({ name: 'CCP', source: 'csv', csv_format: 'ccp' }, root);
 	const first = await importCsvFile(account.id, ccp, { root });
-	await setStatementCheckpointIgnored(
-		account.id,
-		`statement:${path.basename(first.path)}`,
-		true,
-		root
+	const reference = `statement:${path.basename(first.path)}`;
+	await setStatementCheckpointIgnored(account.id, reference, true, root);
+	await expect(setReferenceCheckpoint(account.id, reference, root)).rejects.toThrow(
+		'Checkpoint not found'
 	);
-	await expect(
-		setReferenceCheckpoint(account.id, `statement:${path.basename(first.path)}`, root)
-	).rejects.toThrow('Checkpoint not found');
 	expect((await getAccountWithTotals(account.id))?.anchor).toBeNull();
 	const next = await importCsvFile(account.id, ccp.replace('02/10/2026', '03/10/2026'), {
 		root
 	});
 	vi.mocked(statusFingerprint).mockResolvedValue('new-reference');
 	expect(await getAccountWithTotals(account.id)).toMatchObject({
-		reference_checkpoint: `statement:${path.basename(next.path)}`,
+		reference_checkpoint: reference,
 		anchor: { id: `statement:${path.basename(next.path)}` }
 	});
+	await setStatementCheckpointIgnored(account.id, reference, false, root);
+	vi.mocked(statusFingerprint).mockResolvedValue('restored-reference');
+	expect((await getAccountWithTotals(account.id))?.anchor?.id).toBe(reference);
 });
 
 it('rejects invalid statement checkpoint mutations without committing', async () => {
