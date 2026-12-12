@@ -18,24 +18,24 @@
 		<span class="mt-1 block text-sm text-stone-500">{m.unallocated_description()}</span>
 	</a>
 	{#if data.user.canWrite}
-		<FormPanel label={m.project_new()} open={!!form?.error}
-			><form method="POST" class="grid gap-4 sm:grid-cols-2">
-				<label class="field"
-					><span class="field-label">{m.project_name()}</span><input
+		<FormPanel label={m.project_new()} open={!!form?.error}>
+			<form method="POST" class="grid gap-4 sm:grid-cols-2">
+				<label class="field">
+					<span class="field-label">{m.project_name()}</span><input
 						name="name"
 						required
 						class="control"
-					/></label
-				>
-				<label class="field"
-					><span class="field-label">{m.common_description()}</span><input
+					/>
+				</label>
+				<label class="field">
+					<span class="field-label">{m.common_description()}</span><input
 						name="description"
 						class="control"
-					/></label
-				>
+					/>
+				</label>
 				<button class="btn sm:col-span-2 sm:w-fit">{m.project_new()}</button>
-			</form></FormPanel
-		>
+			</form>
+		</FormPanel>
 	{/if}
 	{#if form?.error}<Alert tone="error">{form.error}</Alert>{/if}
 	<div class="table-wrap">

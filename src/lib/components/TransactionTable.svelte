@@ -87,22 +87,23 @@
 {#if transactions.length}
 	<div class="max-w-full overflow-x-auto">
 		<table class="table w-full table-fixed sm:table-auto">
-			<thead
-				><tr>
+			<thead>
+				<tr>
 					<th class="hidden w-px sm:table-cell">{m.common_date()}</th><th>{m.common_label()}</th>
 					{#if accountNames}<th class="hidden sm:table-cell">{m.import_account()}</th>{/if}
 					<th class="hidden sm:table-cell">{m.common_category()}</th>
-					{#if !compact && !('third_party_id' in fixedFilters)}<th class="hidden sm:table-cell"
-							>{m.common_third_party()}</th
-						>{/if}
+					{#if !compact && !('third_party_id' in fixedFilters)}<th class="hidden sm:table-cell">
+							{m.common_third_party()}
+						</th>{/if}
 					{#if !compact}<th class="hidden sm:table-cell">{m.payment_mode()}</th>{/if}
-					<th class="num w-28 sm:w-auto"
-						>{projectId ? m.project_allocation_amount() : m.common_amount()}</th
-					>
-					{#if unallocated}<th class="num w-28 sm:w-auto">{m.unallocated_remainder()}</th
-						>{#if canWrite}<th>{m.common_actions()}</th>{/if}{/if}
-				</tr></thead
-			>
+					<th class="num w-28 sm:w-auto">
+						{projectId ? m.project_allocation_amount() : m.common_amount()}
+					</th>
+					{#if unallocated}<th class="num w-28 sm:w-auto">
+							{m.unallocated_remainder()}
+						</th>{#if canWrite}<th>{m.common_actions()}</th>{/if}{/if}
+				</tr>
+			</thead>
 			<tbody>
 				{#each transactions as tx (tx.account_id + '/' + tx.id)}
 					{@const allocations = tx.allocation_details ?? []}
@@ -115,9 +116,9 @@
 					{@const isPartial = remaining !== 0 && remaining !== tx.amount_cents}
 					{@const projectChips = allocations.filter((a) => a.project_id !== projectId)}
 					<tr class="group">
-						<td class="hidden whitespace-nowrap text-stone-500 tabular-nums sm:table-cell"
-							>{formatDate(tx.date)}</td
-						>
+						<td class="hidden whitespace-nowrap text-stone-500 tabular-nums sm:table-cell">
+							{formatDate(tx.date)}
+						</td>
 						<td class="min-w-0 [overflow-wrap:anywhere] sm:w-full sm:min-w-48">
 							<div class="mb-1 text-xs text-stone-500 sm:hidden">
 								{formatDate(tx.date)}{#if accountNames}
@@ -126,8 +127,9 @@
 							<a
 								href="/transactions/{tx.account_id}/{tx.id}"
 								class="row-link block truncate sm:overflow-visible sm:whitespace-normal"
-								>{tx.label || tx.description || '—'}</a
 							>
+								{tx.label || tx.description || '—'}
+							</a>
 							{#if tx.is_pending}<PendingTransactionBadge />{/if}
 							{#if tx.description?.trim() && tx.description.trim() !== (tx.label || tx.description).trim()}<p
 									class="mt-1 line-clamp-2 text-xs leading-relaxed text-stone-500 sm:line-clamp-none"
@@ -143,9 +145,9 @@
 											class="inline-flex max-w-full min-w-0 flex-wrap items-center gap-1 rounded-md bg-brand-50 px-1.5 py-0.5 text-xs text-brand-800"
 										>
 											<Icon name="projects" class="size-3 shrink-0" />
-											{#if a.project_name === null}<span
-													>{m.allocation_deleted_project()} ({a.project_id})</span
-												>{:else}<FilterLink
+											{#if a.project_name === null}<span>
+													{m.allocation_deleted_project()} ({a.project_id})
+												</span>{:else}<FilterLink
 													field="project_id"
 													value={a.project_id}
 													label={a.project_name ?? a.project_id}
@@ -154,9 +156,9 @@
 													entityHref="/projects/{a.project_id}"
 													class="hover:underline"
 												/>{/if}
-											{#if isPartial}<span class="shrink-0 tabular-nums"
-													>· {formatMoney(a.amount_cents)}</span
-												>{/if}
+											{#if isPartial}<span class="shrink-0 tabular-nums">
+													· {formatMoney(a.amount_cents)}
+												</span>{/if}
 										</span>
 									{/each}
 									{#if isPartial}<FilterLink
@@ -169,16 +171,18 @@
 										/>{/if}
 								</div>{/if}
 							<div class="mt-1 flex flex-wrap items-center gap-1.5">
-								{#if tx.transfer_id}<span class="badge badge-violet"
-										><Icon name="transactions" class="size-3" />{m.common_transfers()}</span
-									>{/if}
-								{#if tx.excluded}<span class="badge badge-amber">{m.transaction_excluded()}</span
-									>{/if}
+								{#if tx.transfer_id}<span class="badge badge-violet">
+										<Icon name="transactions" class="size-3" />{m.common_transfers()}
+									</span>{/if}
+								{#if tx.excluded}<span class="badge badge-amber">
+										{m.transaction_excluded()}
+									</span>{/if}
 								{#if tx.evidence?.length}<span
 										class="inline-flex items-center gap-0.5 text-xs text-stone-500"
 										title={m.common_evidence()}
-										><Icon name="paperclip" class="size-3" />{tx.evidence.length}</span
-									>{/if}
+									>
+										<Icon name="paperclip" class="size-3" />{tx.evidence.length}
+									</span>{/if}
 							</div>
 							<div class="mt-1 flex flex-wrap gap-2 text-xs sm:hidden">
 								{@render category(
@@ -188,17 +192,18 @@
 										)}{/if}{@render payment(tx)}{/if}
 							</div>
 						</td>
-						{#if accountNames}<td class="hidden whitespace-nowrap text-stone-600 sm:table-cell"
-								>{accountNames[tx.account_id] ?? tx.account_id}</td
-							>{/if}
+						{#if accountNames}<td class="hidden whitespace-nowrap text-stone-600 sm:table-cell">
+								{accountNames[tx.account_id] ?? tx.account_id}
+							</td>{/if}
 						<td class="hidden whitespace-nowrap sm:table-cell">{@render category(tx)}</td>
 						{#if !compact && !('third_party_id' in fixedFilters)}<td
 								class="hidden whitespace-nowrap text-stone-600 sm:table-cell"
-								>{@render party(tx)}</td
-							>{/if}
-						{#if !compact}<td class="hidden whitespace-nowrap sm:table-cell"
-								>{@render payment(tx)}</td
-							>{/if}
+							>
+								{@render party(tx)}
+							</td>{/if}
+						{#if !compact}<td class="hidden whitespace-nowrap sm:table-cell">
+								{@render payment(tx)}
+							</td>{/if}
 						<td class="num font-medium">
 							<Amount
 								cents={projectId ? (allocation?.amount_cents ?? 0) : tx.amount_cents}
@@ -206,14 +211,16 @@
 									{allocation.note}
 								</p>{/if}
 						</td>
-						{#if unallocated}<td class="num"><Amount cents={tx.unallocated_cents ?? 0} /></td
-							>{#if canWrite}<td
-									><a
+						{#if unallocated}<td class="num">
+								<Amount cents={tx.unallocated_cents ?? 0} />
+							</td>{#if canWrite}<td>
+									<a
 										class="btn-secondary btn-sm"
 										href="/transactions/{tx.account_id}/{tx.id}#allocations"
-										>{m.unallocated_allocate()}</a
-									></td
-								>{/if}{/if}
+									>
+										{m.unallocated_allocate()}
+									</a>
+								</td>{/if}{/if}
 					</tr>
 				{/each}
 			</tbody>

@@ -25,26 +25,29 @@
 {#snippet checkpointTable(rows: ReconciledCheckpoint[])}
 	<div class="relative overflow-x-auto">
 		<table class="table">
-			<thead
-				><tr
-					><th>{m.common_date()}</th><th>{m.checkpoint_source()}</th><th class="num"
-						>{m.checkpoint_balance()}</th
-					><th class="num">{m.checkpoint_computed()}</th><th>{m.checkpoint_status()}</th
-					>{#if canWrite}<th><span class="sr-only">{m.common_actions()}</span></th>{/if}</tr
-				></thead
-			>
-			<tbody
-				>{#each rows as checkpoint (checkpoint.id)}
+			<thead>
+				<tr>
+					<th>{m.common_date()}</th><th>{m.checkpoint_source()}</th><th class="num">
+						{m.checkpoint_balance()}
+					</th><th class="num">{m.checkpoint_computed()}</th><th>
+						{m.checkpoint_status()}
+					</th>{#if canWrite}<th><span class="sr-only">{m.common_actions()}</span></th>{/if}
+				</tr>
+			</thead>
+			<tbody>
+				{#each rows as checkpoint (checkpoint.id)}
 					{@const difference = checkpoint.difference_cents}
 					{@const manual = checkpoint.source === 'manual'}
 					<tr class={checkpoint.ignored ? 'bg-stone-50 text-stone-400' : ''}>
 						<td class="whitespace-nowrap tabular-nums">{formatDate(checkpoint.date)}</td>
-						<td
-							><span
+						<td>
+							<span
 								class="badge {checkpoint.source === 'statement' && !checkpoint.ignored
 									? 'badge-blue'
-									: 'badge-neutral'}">{checkpointSourceLabel(checkpoint.source)}</span
+									: 'badge-neutral'}"
 							>
+								{checkpointSourceLabel(checkpoint.source)}
+							</span>
 							{#if checkpoint.statement_file}<div
 									class="mt-1 max-w-48 truncate text-xs text-stone-500"
 									title={checkpoint.statement_file}
@@ -62,25 +65,27 @@
 								class="badge {checkpoint.ignored || difference === 0
 									? 'badge-neutral'
 									: 'badge-amber'}"
-								>{checkpoint.ignored
+							>
+								{checkpoint.ignored
 									? m.checkpoint_ignored()
 									: difference === 0
 										? m.checkpoint_ok()
 										: m.checkpoint_mismatch()}{difference === 0
 									? ''
-									: ` · ${difference > 0 ? '+' : ''}${formatMoney(difference)}`}</span
-							>
+									: ` · ${difference > 0 ? '+' : ''}${formatMoney(difference)}`}
+							</span>
 							{#if checkpoint.is_anchor}<div class="mt-1 text-xs text-stone-500">
 									{m.checkpoint_anchor()}
 								</div>{/if}
 						</td>
-						{#if canWrite}<td
-								><div class="flex flex-wrap items-center gap-2">
+						{#if canWrite}<td>
+								<div class="flex flex-wrap items-center gap-2">
 									{#if !checkpoint.ignored && checkpoint.id !== referenceId}
 										<form method="POST" action="?/set_reference_checkpoint">
 											<input type="hidden" name="checkpoint_id" value={checkpoint.id} />
-											<button class="btn-secondary btn-sm">{m.checkpoint_use_as_reference()}</button
-											>
+											<button class="btn-secondary btn-sm">
+												{m.checkpoint_use_as_reference()}
+											</button>
 										</form>
 									{/if}
 									<form
@@ -92,27 +97,25 @@
 									>
 										<input type="hidden" name="checkpoint_id" value={checkpoint.id} />
 										{#if manual}
-											<button class="btn-icon text-red-700" aria-label={m.common_delete()}
-												><Icon name="trash" /></button
-											>
+											<button class="btn-icon text-red-700" aria-label={m.common_delete()}>
+												<Icon name="trash" />
+											</button>
 										{:else}
 											<input
 												type="hidden"
 												name="ignored"
 												value={checkpoint.ignored ? 'false' : 'true'}
 											/>
-											<button class="btn-secondary btn-sm"
-												>{checkpoint.ignored
-													? m.checkpoint_restore()
-													: m.checkpoint_ignore()}</button
-											>
+											<button class="btn-secondary btn-sm">
+												{checkpoint.ignored ? m.checkpoint_restore() : m.checkpoint_ignore()}
+											</button>
 										{/if}
 									</form>
-								</div></td
-							>{/if}
+								</div>
+							</td>{/if}
 					</tr>
-				{/each}</tbody
-			>
+				{/each}
+			</tbody>
 		</table>
 	</div>
 {/snippet}
@@ -128,19 +131,22 @@
 			>
 				<summary
 					class="cursor-pointer px-5 py-3 text-sm font-medium text-stone-600 hover:bg-stone-50"
-					>{primary === checkpoints[0]
-						? m.checkpoint_history({ count: history.length })
-						: m.checkpoint_other_history({ count: history.length })}</summary
 				>
+					{primary === checkpoints[0]
+						? m.checkpoint_history({ count: history.length })
+						: m.checkpoint_other_history({ count: history.length })}
+				</summary>
 				{@render checkpointTable(history)}
 			</details>
 		{/if}
 	{:else}<EmptyState message={m.checkpoint_empty()} />{/if}
 	{#if canWrite}
 		<details class="border-t border-stone-100">
-			<summary class="cursor-pointer px-5 py-3 text-sm font-medium text-stone-600 hover:bg-stone-50"
-				>{m.checkpoint_add()}</summary
+			<summary
+				class="cursor-pointer px-5 py-3 text-sm font-medium text-stone-600 hover:bg-stone-50"
 			>
+				{m.checkpoint_add()}
+			</summary>
 			<form
 				method="POST"
 				action="?/add_checkpoint"

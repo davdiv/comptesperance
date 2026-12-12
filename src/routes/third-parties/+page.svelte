@@ -15,24 +15,24 @@
 	<PageHeader title={m.third_parties_title()} subtitle={m.third_parties_subtitle()} />
 	<p class="text-sm text-stone-500">{m.third_party_perspective()}</p>
 	{#if data.user.canWrite}
-		<FormPanel label={m.third_party_new()} open={!!form?.error}
-			><form method="POST" class="grid gap-4 sm:grid-cols-2">
-				<label class="field"
-					><span class="field-label">{m.third_party_name()}</span><input
+		<FormPanel label={m.third_party_new()} open={!!form?.error}>
+			<form method="POST" class="grid gap-4 sm:grid-cols-2">
+				<label class="field">
+					<span class="field-label">{m.third_party_name()}</span><input
 						name="name"
 						required
 						class="control"
-					/></label
-				>
-				<label class="field"
-					><span class="field-label">{m.third_party_aliases()}</span><input
+					/>
+				</label>
+				<label class="field">
+					<span class="field-label">{m.third_party_aliases()}</span><input
 						name="aliases"
 						class="control"
-					/></label
-				>
+					/>
+				</label>
 				<button class="btn sm:col-span-2 sm:w-fit">{m.third_party_new()}</button>
-			</form></FormPanel
-		>
+			</form>
+		</FormPanel>
 	{/if}
 	{#if form?.error}<Alert tone="error">{form.error}</Alert>{/if}
 	<div class="table-wrap">
@@ -49,12 +49,13 @@
 				{#each data.thirdParties as party (party.id)}
 					<tr class="hover:bg-stone-50">
 						<td><a class="link font-medium" href="/third-parties/{party.id}">{party.name}</a></td>
-						<td class="px-4 py-3 text-stone-600"
-							><div class="flex flex-wrap gap-1">
-								{#each party.aliases as alias, i (i)}<span class="badge badge-neutral">{alias}</span
-									>{:else}—{/each}
-							</div></td
-						>
+						<td class="px-4 py-3 text-stone-600">
+							<div class="flex flex-wrap gap-1">
+								{#each party.aliases as alias, i (i)}<span class="badge badge-neutral">
+										{alias}
+									</span>{:else}—{/each}
+							</div>
+						</td>
 						<td class="num">{party.transaction_count}</td>
 						<td class="num"><Amount cents={party.total_cents} signed={false} /></td>
 					</tr>

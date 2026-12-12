@@ -38,10 +38,11 @@
 						tab
 							? 'border-brand-600 text-brand-800'
 							: 'border-transparent text-stone-500 hover:text-stone-800'}"
-						>{label}<span class="rounded-full bg-stone-100 px-2 py-0.5 text-xs text-stone-600"
-							>{count}</span
-						></a
 					>
+						{label}<span class="rounded-full bg-stone-100 px-2 py-0.5 text-xs text-stone-600">
+							{count}
+						</span>
+					</a>
 				{/each}
 			</nav>
 			{#if data.tab === 'suggestions' && data.user.canWrite && data.suggestions.length}<form

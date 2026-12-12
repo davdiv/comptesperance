@@ -44,5 +44,7 @@
 	stroke-linecap="round"
 	stroke-linejoin="round"
 	class="shrink-0 {className}"
-	aria-hidden="true"><path d={paths[name]} /></svg
+	aria-hidden="true"
 >
+	<path d={paths[name]} />
+</svg>

@@ -29,8 +29,9 @@
 						<a
 							class="link text-sm"
 							href="/transactions/{suggestion.first.account_id}/{suggestion.first.id}"
-							>{accountNames[suggestion.first.account_id]} · {suggestion.first.label}</a
 						>
+							{accountNames[suggestion.first.account_id]} · {suggestion.first.label}
+						</a>
 						<TransferSuggestion
 							first={suggestion.first}
 							match={suggestion}

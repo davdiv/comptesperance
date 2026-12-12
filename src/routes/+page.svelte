@@ -30,9 +30,12 @@
 	/>
 	<StatCard label={m.stat_accounts()} value={data.accounts.length} />
 	<StatCard label={m.stat_projects()} value={data.projects.length} />
-	<a href="/transactions" class="rounded-xl focus-visible:outline-2 focus-visible:outline-brand-600"
-		><StatCard label={m.stat_transactions()} value={transactionCount} /></a
+	<a
+		href="/transactions"
+		class="rounded-xl focus-visible:outline-2 focus-visible:outline-brand-600"
 	>
+		<StatCard label={m.stat_transactions()} value={transactionCount} />
+	</a>
 </section>
 
 <div class="grid gap-6 lg:grid-cols-5">
@@ -58,10 +61,11 @@
 								<div class="truncate text-sm font-medium text-stone-900">{account.name}</div>
 								{#if account.mismatch_count}<span
 										class="mt-1 inline-flex items-center gap-1 text-xs text-amber-700"
-										><Icon name="alert" class="size-3" />{m.checkpoint_mismatches({
+									>
+										<Icon name="alert" class="size-3" />{m.checkpoint_mismatches({
 											count: account.mismatch_count
-										})}</span
-									>{/if}
+										})}
+									</span>{/if}
 								<div class="text-xs text-stone-500">
 									{account.transaction_count}
 									{m.stat_transactions().toLowerCase()}

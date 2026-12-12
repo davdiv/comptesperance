@@ -52,8 +52,10 @@
 					const target = new SvelteURL(resetHref, window.location.origin);
 					target.hash = window.location.hash;
 					event.currentTarget.href = target.pathname + target.search + target.hash;
-				}}>{m.common_reset()}</a
+				}}
 			>
+				{m.common_reset()}
+			</a>
 			{@render actions?.()}
 		</div>
 	</form>

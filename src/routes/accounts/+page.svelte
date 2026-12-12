@@ -33,29 +33,29 @@
 			<label class="field">
 				<span class="field-label">{m.account_source()}</span>
 				<select name="source" bind:value={selectedSource} class="control">
-					{#each data.sources as source (source)}<option value={source}
-							>{accountSourceLabel(source)}</option
-						>{/each}
+					{#each data.sources as source (source)}<option value={source}>
+							{accountSourceLabel(source)}
+						</option>{/each}
 				</select>
 			</label>
-			<label class="field lg:col-span-3"
-				><span class="field-label">{m.common_notes()}</span><textarea name="notes" class="control"
-				></textarea></label
-			>
-			<label class="field lg:col-span-3"
-				><span class="field-label">{m.checkpoint_initial_balance()}</span><input
+			<label class="field lg:col-span-3">
+				<span class="field-label">{m.common_notes()}</span><textarea name="notes" class="control"
+				></textarea>
+			</label>
+			<label class="field lg:col-span-3">
+				<span class="field-label">{m.checkpoint_initial_balance()}</span><input
 					name="initial_balance"
 					inputmode="decimal"
 					class="control"
-				/></label
-			>
-			<label class="field lg:col-span-3"
-				><span class="field-label">{m.checkpoint_initial_date()}</span><input
+				/>
+			</label>
+			<label class="field lg:col-span-3">
+				<span class="field-label">{m.checkpoint_initial_date()}</span><input
 					name="initial_balance_date"
 					type="date"
 					class="control"
-				/></label
-			>
+				/>
+			</label>
 			{#if selectedSource === 'csv'}<CsvAccountFields />{/if}
 			<div class="lg:col-span-6"><button class="btn">{m.common_create()}</button></div>
 		</form>
@@ -86,25 +86,27 @@
 								</span>
 								<span>
 									<span class="row-link block">{account.name}</span>
-									<span class="text-xs text-stone-500"
-										>{account.transaction_count}
-										{m.account_transaction_count().toLowerCase()}</span
-									>
+									<span class="text-xs text-stone-500">
+										{account.transaction_count}
+										{m.account_transaction_count().toLowerCase()}
+									</span>
 								</span>
 							</a>
 						</td>
 						<td>
-							<span class="badge {account.source === 'csv' ? 'badge-blue' : 'badge-neutral'}"
-								>{accountSourceLabel(account.source)}</span
-							>
+							<span class="badge {account.source === 'csv' ? 'badge-blue' : 'badge-neutral'}">
+								{accountSourceLabel(account.source)}
+							</span>
 						</td>
 						<td class="num text-emerald-700">{formatMoney(account.incoming_cents)}</td>
 						<td class="num text-stone-600">{formatMoney(account.outgoing_cents)}</td>
 						<td
 							class="num font-semibold {account.current_balance_cents < 0
 								? 'text-red-700'
-								: 'text-stone-900'}">{formatMoney(account.current_balance_cents)}</td
+								: 'text-stone-900'}"
 						>
+							{formatMoney(account.current_balance_cents)}
+						</td>
 					</tr>
 				{/each}
 			</tbody>
