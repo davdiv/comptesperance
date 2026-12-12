@@ -330,11 +330,11 @@ test('writer edit mode, account, transaction, allocation, large evidence and CSV
 	await newer.getByRole('button', { name: 'Ignore', exact: true }).click();
 	await expect(referenceRow).toContainText('2 Oct 2026');
 	await checkpoints.getByText('Other checkpoints (1)').click();
-	await expect(newer.getByRole('cell', { name: 'Ignored', exact: true })).toBeVisible();
+	await expect(newer.getByRole('cell', { name: 'Ignored · +€51.47', exact: true })).toBeVisible();
 	await expect(newer.getByRole('cell', { name: '€2,748.53', exact: true })).toBeVisible();
 	await expect(page.locator('#account-issues')).toHaveCount(0);
 	await checkpoints.scrollIntoViewIfNeeded();
-	await page.screenshot({ path: testInfo.outputPath('ignored-checkpoint-computed.png') });
+	await page.screenshot({ path: testInfo.outputPath('ignored-checkpoint-difference.png') });
 	await signOut(page);
 });
 

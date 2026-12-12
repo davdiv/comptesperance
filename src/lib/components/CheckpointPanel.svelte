@@ -35,6 +35,7 @@
 			>
 			<tbody
 				>{#each rows as checkpoint (checkpoint.id)}
+					{@const difference = checkpoint.difference_cents}
 					<tr class={checkpoint.ignored ? 'bg-stone-50 text-stone-400' : ''}>
 						<td class="whitespace-nowrap tabular-nums">{formatDate(checkpoint.date)}</td>
 						<td
@@ -56,17 +57,18 @@
 						<td class="num font-medium">{formatMoney(checkpoint.balance_cents)}</td>
 						<td class="num">{formatMoney(checkpoint.computed_balance_cents)}</td>
 						<td>
-							{#if checkpoint.ignored}<span class="badge badge-neutral"
-									>{m.checkpoint_ignored()}</span
-								>
-							{:else if checkpoint.difference_cents === 0}<span class="badge badge-neutral"
-									>{m.checkpoint_ok()}</span
-								>
-							{:else}<span class="badge badge-amber"
-									>{m.checkpoint_mismatch()} · {checkpoint.difference_cents > 0
-										? '+'
-										: ''}{formatMoney(checkpoint.difference_cents)}</span
-								>{/if}
+							<span
+								class="badge {checkpoint.ignored || difference === 0
+									? 'badge-neutral'
+									: 'badge-amber'}"
+								>{checkpoint.ignored
+									? m.checkpoint_ignored()
+									: difference === 0
+										? m.checkpoint_ok()
+										: m.checkpoint_mismatch()}{difference === 0
+									? ''
+									: ` · ${difference > 0 ? '+' : ''}${formatMoney(difference)}`}</span
+							>
 							{#if checkpoint.is_anchor}<div class="mt-1 text-xs text-stone-500">
 									{m.checkpoint_anchor()}
 								</div>{/if}
