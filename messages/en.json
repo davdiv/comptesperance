@@ -185,7 +185,6 @@
 	"account_upload_groups": "CSV upload groups",
 	"account_upload_groups_help": "Authelia group names, one per line or separated with commas. Members with read access can import without edit mode.",
 	"import_duplicate_note": "Duplicate transactions are deduplicated automatically.",
-	"import_errors": "Import errors",
 	"evidence_existing": "Existing document",
 	"evidence_link": "Link document",
 	"evidence_unlink": "Unlink document (keep file)",

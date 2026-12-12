@@ -269,12 +269,14 @@ it('requires a configured CSV format and rejects the wrong format in either dire
 	await expect(createAccount({ name: 'No format', source: 'csv' }, root)).rejects.toThrow(
 		m.account_csv_format_required()
 	);
-	const bank = await createAccount({ name: 'CCP', source: 'csv', csv_format: 'ccp' }, root);
-	const card = await createAccount({ name: 'SumUp', source: 'csv', csv_format: 'sumup' }, root);
-	await expect(importCsvFile(bank.id, sumup, { root })).rejects.toThrow(m.import_wrong_format());
-	await expect(importCsvFile(card.id, ccp, { root })).rejects.toThrow(m.import_wrong_format());
-	expect(await readdir(statements(bank.id))).toEqual([]);
-	expect(await readdir(statements(card.id))).toEqual([]);
+	for (const [csv_format, content] of [
+		['ccp', sumup],
+		['sumup', ccp]
+	] as const) {
+		const { id } = await createAccount({ name: csv_format, source: 'csv', csv_format }, root);
+		await expect(importCsvFile(id, content, { root })).rejects.toThrow(m.import_wrong_format());
+		expect(await readdir(statements(id))).toEqual([]);
+	}
 });
 
 it('lists eligible accounts and enforces scoped upload access for explicit and Auto POSTs', async () => {

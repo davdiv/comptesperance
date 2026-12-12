@@ -24,10 +24,12 @@ import {
 	type StoredAccountFile
 } from '#lib/server/repository.ts';
 import {
+	listCsvStatements,
+	parseCcpStatement,
 	statementCheckpointKey,
 	toStatementBalanceCheckpoint
 } from '#lib/server/statement-checkpoints.ts';
-import { listFilesRecursive, readTextFile, removeFile, writeTextFile } from '#lib/server/store.ts';
+import { readTextFile, removeFile, writeTextFile } from '#lib/server/store.ts';
 
 export interface ImportResult {
 	path: string;
@@ -83,13 +85,12 @@ async function importStatement(
 	repo: string,
 	accountId: string | null,
 	content: string,
-	options: ImportOptions
+	{ user, confirm, confirmationKey }: ImportOptions
 ): Promise<ImportResult> {
-	if (options.confirm === 'save') requireWrite(options.user ?? null);
+	if (confirm === 'save') requireWrite(user ?? null);
 	const accounts = (await listStoredAccounts(repo)).filter(
 		({ account }) => account.source === 'csv'
 	);
-	const user = options.user;
 	const canUpload = (account: Account) => !user || canUploadCsv(user, account);
 	if (!accounts.some(({ account }) => canUpload(account))) error(403, m.import_forbidden());
 	const selected = accountId ? accounts.find(({ account }) => account.id === accountId) : null;
@@ -98,10 +99,8 @@ async function importStatement(
 
 	const format = detectCsvFormat(content);
 	if (!format) throw new Error(m.import_unsupported());
-	const parsed = parseCsvStatement(
-		content,
-		selected ? accountFormat(selected.account, format) : format
-	);
+	if (selected) requireAccountFormat(selected.account, format);
+	const parsed = parseCsvStatement(content, format);
 	if (parsed.transactions.length === 0 && parsed.errors.length > 0) {
 		throw new Error(parsed.errors.join(' '));
 	}
@@ -110,11 +109,7 @@ async function importStatement(
 	const { account } = accountFile;
 	if (!selected && !canUpload(account)) error(403, m.import_forbidden());
 
-	identityForImport(
-		account,
-		parsed,
-		accounts.map((file) => file.account)
-	);
+	identityForImport(account, parsed, accounts);
 
 	const date =
 		parsed.account?.statement_date ??
@@ -145,7 +140,7 @@ async function importStatement(
 		if (status.stdout) await commitAll(repo, commitMessage);
 		return duplicate;
 	};
-	for (const file of await listCsvStatements(statementsDir)) {
+	for (const file of await listCsvStatements(accountFile.dir)) {
 		const statement = await readTextFile(path.join(statementsDir, file));
 		if (hash === importContentHash(statement)) return duplicateResult(file);
 	}
@@ -157,18 +152,13 @@ async function importStatement(
 	await updateAccountFile(repo, account.id, async (file) => {
 		const current = file.account;
 		if (!canUpload(current)) error(403, m.import_forbidden());
-		accountFormat(current, format);
-		const latest = await listStoredAccounts(repo);
-		const identity = identityForImport(
-			current,
-			parsed,
-			latest.map((file) => file.account)
-		);
+		requireAccountFormat(current, format);
+		const identity = identityForImport(current, parsed, await listStoredAccounts(repo));
 		if (identity && user?.canWrite) {
 			const key = createHmac('sha256', confirmationSecret)
 				.update(JSON.stringify([user.name, current.id, current.name, hash, identity]))
 				.digest('hex');
-			if (!options.confirm || options.confirmationKey !== key) {
+			if (!confirm || confirmationKey !== key) {
 				const identifiers = identity.ccp_account_number
 					? [identity.ccp_account_number]
 					: (identity.sumup_emails?.filter((email) => !current.sumup_emails?.includes(email)) ??
@@ -183,9 +173,7 @@ async function importStatement(
 			}
 		}
 		const reference =
-			format === 'ccp'
-				? await referenceForImport(file, statementsDir, parsed, name, content)
-				: undefined;
+			format === 'ccp' ? await referenceForImport(file, parsed, name, content) : undefined;
 		try {
 			await writeTextFile(target, content, 'wx');
 			created = true;
@@ -194,10 +182,10 @@ async function importStatement(
 			if (hash !== importContentHash(await readTextFile(target)))
 				throw new Error(m.import_filename_conflict(), { cause: err });
 			duplicate = true;
+			return false;
 		}
-		if (duplicate) return false;
 		if (reference) file.reference_checkpoint = reference;
-		const saveIdentity = options.confirm === 'save' && identity;
+		const saveIdentity = confirm === 'save' && identity;
 		if (saveIdentity)
 			file.account = { ...current, ...saveIdentity, updated_at: new Date().toISOString() };
 		return !!reference || !!saveIdentity;
@@ -210,13 +198,8 @@ async function importStatement(
 	return result(name, false);
 }
 
-function listCsvStatements(directory: string): Promise<string[]> {
-	return listFilesRecursive(directory, (name) => name.toLowerCase().endsWith('.csv'));
-}
-
 async function referenceForImport(
 	file: StoredAccountFile,
-	directory: string,
 	parsed: ParsedCsvStatement,
 	name: string,
 	content: string
@@ -226,12 +209,11 @@ async function referenceForImport(
 		source: 'manual'
 	}));
 	const ignoredKeys = file.ignored_statement_checkpoints;
-	for (const relative of await listCsvStatements(directory)) {
-		const existing = await readTextFile(path.join(directory, relative));
-		if (detectCsvFormat(existing) !== 'ccp') continue;
+	for (const relative of await listCsvStatements(file.dir)) {
+		const existing = await readTextFile(path.join(file.dir, 'statements', relative));
 		try {
 			const checkpoint = toStatementBalanceCheckpoint(
-				parseCsvStatement(existing, 'ccp'),
+				parseCcpStatement(existing),
 				relative,
 				existing,
 				ignoredKeys
@@ -247,13 +229,16 @@ async function referenceForImport(
 	return checkpoint?.ignored ? undefined : checkpoint?.id;
 }
 
-function accountFormat(account: Account, detected: CsvFormat): CsvFormat {
+function requireAccountFormat(account: Account, detected: CsvFormat): void {
 	if (!account.csv_format) throw new Error(m.account_csv_format_required());
 	if (account.csv_format !== detected) throw new Error(m.import_wrong_format());
-	return account.csv_format;
 }
 
-function identityForImport(account: Account, statement: ParsedCsvStatement, accounts: Account[]) {
+function identityForImport(
+	account: Account,
+	statement: ParsedCsvStatement,
+	accounts: StoredAccountFile[]
+) {
 	const identity = suggestCsvAccountIdentity(account, statement);
 	validateCsvAccountIdentity({ ...account, ...identity }, accounts);
 	return identity;
