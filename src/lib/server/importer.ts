@@ -2,7 +2,7 @@ import path from 'node:path';
 import { createHmac, randomBytes } from 'node:crypto';
 import { error } from '@sveltejs/kit';
 import { m } from '#lib/paraglide/messages.js';
-import type { Account } from '#lib/types.ts';
+import type { Account, BalanceCheckpoint } from '#lib/types.ts';
 import {
 	detectCsvFormat,
 	parseCsvStatement,
@@ -10,17 +10,22 @@ import {
 	type ParsedCsvStatement
 } from '#lib/server/csv/index.ts';
 import { canUploadCsv, requireWrite, type SessionUser } from '#lib/server/auth.ts';
+import { selectBalanceAnchor } from '#lib/server/balances.ts';
 import {
 	autoCsvAccount,
 	suggestCsvAccountIdentity,
 	validateCsvAccountIdentity
 } from '#lib/server/csv-accounts.ts';
 import { commitAll, git } from '#lib/server/git.ts';
-import { ensureDataRepo, listStoredAccounts, updateAccountFile } from '#lib/server/repository.ts';
 import {
-	getStatementCheckpoint,
-	STATEMENT_CHECKPOINT_PREFIX,
-	statementCheckpointKey
+	ensureDataRepo,
+	listStoredAccounts,
+	updateAccountFile,
+	type StoredAccountFile
+} from '#lib/server/repository.ts';
+import {
+	statementCheckpointKey,
+	toStatementBalanceCheckpoint
 } from '#lib/server/statement-checkpoints.ts';
 import { listFilesRecursive, readTextFile, removeFile, writeTextFile } from '#lib/server/store.ts';
 
@@ -140,9 +145,7 @@ async function importStatement(
 		if (status.stdout) await commitAll(repo, commitMessage);
 		return duplicate;
 	};
-	for (const file of await listFilesRecursive(statementsDir, (name) =>
-		name.toLowerCase().endsWith('.csv')
-	)) {
+	for (const file of await listCsvStatements(statementsDir)) {
 		const statement = await readTextFile(path.join(statementsDir, file));
 		if (hash === importContentHash(statement)) return duplicateResult(file);
 	}
@@ -179,6 +182,10 @@ async function importStatement(
 				});
 			}
 		}
+		const reference =
+			format === 'ccp' && !file.reference_checkpoint
+				? await referenceForImport(file, statementsDir, parsed, name, content)
+				: undefined;
 		try {
 			await writeTextFile(target, content, 'wx');
 			created = true;
@@ -189,15 +196,11 @@ async function importStatement(
 			duplicate = true;
 		}
 		if (duplicate) return false;
-		const setReference =
-			!file.reference_checkpoint &&
-			!!getStatementCheckpoint(parsed) &&
-			!file.ignored_statement_checkpoints?.includes(statementCheckpointKey(content));
-		if (setReference) file.reference_checkpoint = STATEMENT_CHECKPOINT_PREFIX + name;
+		if (reference) file.reference_checkpoint = reference;
 		const saveIdentity = options.confirm === 'save' && identity;
 		if (saveIdentity)
 			file.account = { ...current, ...saveIdentity, updated_at: new Date().toISOString() };
-		return setReference || !!saveIdentity;
+		return !!reference || !!saveIdentity;
 	}).catch(async (err) => {
 		if (created) await removeFile(target);
 		throw err;
@@ -205,6 +208,43 @@ async function importStatement(
 	if (duplicate) return duplicateResult(name);
 	await commitAll(repo, commitMessage);
 	return result(name, false);
+}
+
+function listCsvStatements(directory: string): Promise<string[]> {
+	return listFilesRecursive(directory, (name) => name.toLowerCase().endsWith('.csv'));
+}
+
+async function referenceForImport(
+	file: StoredAccountFile,
+	directory: string,
+	parsed: ParsedCsvStatement,
+	name: string,
+	content: string
+): Promise<string | undefined> {
+	const checkpoints: BalanceCheckpoint[] = (file.checkpoints ?? []).map((checkpoint) => ({
+		...checkpoint,
+		source: 'manual'
+	}));
+	const ignoredKeys = file.ignored_statement_checkpoints;
+	for (const relative of await listCsvStatements(directory)) {
+		const existing = await readTextFile(path.join(directory, relative));
+		if (detectCsvFormat(existing) !== 'ccp') continue;
+		try {
+			const checkpoint = toStatementBalanceCheckpoint(
+				parseCsvStatement(existing, 'ccp'),
+				relative,
+				existing,
+				ignoredKeys
+			);
+			if (checkpoint) checkpoints.push(checkpoint);
+		} catch {
+			continue;
+		}
+	}
+	const anchor = selectBalanceAnchor(checkpoints);
+	if (anchor) return anchor.id;
+	const checkpoint = toStatementBalanceCheckpoint(parsed, name, content, ignoredKeys);
+	return checkpoint?.ignored ? undefined : checkpoint?.id;
 }
 
 function accountFormat(account: Account, detected: CsvFormat): CsvFormat {
