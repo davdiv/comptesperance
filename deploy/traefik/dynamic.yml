@@ -1,7 +1,7 @@
 http:
   routers:
     comptes-app:
-      rule: HostRegexp(`^comptes\.localhost(:\d+)?$`)
+      rule: Host(`comptes.localhost`)
       entryPoints:
         - websecure
       service: comptes-app
@@ -9,7 +9,7 @@ http:
         - authelia-forwardauth
       tls: {}
     authelia-portal:
-      rule: HostRegexp(`^auth\.comptes\.localhost(:\d+)?$`)
+      rule: Host(`auth.comptes.localhost`)
       entryPoints:
         - websecure
       service: authelia
@@ -27,7 +27,7 @@ http:
     authelia-forwardauth:
       forwardAuth:
         address: http://authelia:9091/api/authz/forward-auth
-        trustForwardHeader: true
+        trustForwardHeader: false
         maxResponseBodySize: 1048576
         authResponseHeaders:
           - Remote-User
