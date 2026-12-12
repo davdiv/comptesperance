@@ -33,11 +33,16 @@ it('shows add, manual delete and statement ignore forms for writers', () => {
 	expect(html).toContain('value="true"');
 });
 
-it('greys ignored statements, hides their reconciliation status and offers restore only to writers', () => {
-	const ignored = [{ ...checkpoints[0], ignored: true, is_anchor: false }];
+it('shows the computed balance for ignored statements and offers restore only to writers', () => {
+	const [statement, manual] = checkpoints;
+	const ignored = calculateBalance(
+		[{ ...statement, ignored: true }, manual],
+		[]
+	).checkpoints.filter((checkpoint) => checkpoint.ignored);
 	for (const canWrite of [false, true]) {
 		const html = render(CheckpointPanel, { props: { checkpoints: ignored, canWrite } }).body;
 		expect(html).toContain('bg-stone-50 text-stone-400');
+		expect(html).toContain('<td class="num">€9.00</td>');
 		expect(html).toContain('Ignored');
 		expect(html).not.toContain('Mismatch');
 		expect(html).not.toContain('Balance anchor');
