@@ -54,9 +54,7 @@
 								</div>{/if}
 						</td>
 						<td class="num font-medium">{formatMoney(checkpoint.balance_cents)}</td>
-						<td class="num"
-							>{checkpoint.ignored ? '—' : formatMoney(checkpoint.computed_balance_cents)}</td
-						>
+						<td class="num">{formatMoney(checkpoint.computed_balance_cents)}</td>
 						<td>
 							{#if checkpoint.ignored}<span class="badge badge-neutral"
 									>{m.checkpoint_ignored()}</span
