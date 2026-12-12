@@ -14,11 +14,7 @@ import { enrichSumupSales } from './csv/sumup';
 import { readConfig } from './config';
 import { getEnv } from './env';
 import { statusFingerprint } from './git';
-import {
-	getStatementCheckpoint,
-	STATEMENT_CHECKPOINT_PREFIX,
-	statementCheckpointKey
-} from './statement-checkpoints';
+import { toStatementBalanceCheckpoint } from '#lib/server/statement-checkpoints.ts';
 import {
 	ensureDataRepo,
 	listDocuments,
@@ -245,21 +241,22 @@ async function rebuildDatabase(root: string, dbPath: string, fingerprint: string
 					continue;
 				}
 				const parsed = parseCsvStatement(content, format);
-				const checkpoint = getStatementCheckpoint(parsed);
+				const checkpoint = toStatementBalanceCheckpoint(
+					parsed,
+					relativeFile,
+					content,
+					accountFile.ignored_statement_checkpoints
+				);
 				if (checkpoint) {
 					insertCheckpoint.run(
 						account.id,
-						STATEMENT_CHECKPOINT_PREFIX + relativeFile,
+						checkpoint.id,
 						checkpoint.date,
 						checkpoint.balance_cents,
-						'statement',
+						checkpoint.source,
 						null,
-						relativeFile,
-						Number(
-							accountFile.ignored_statement_checkpoints?.includes(
-								statementCheckpointKey(content)
-							) ?? false
-						)
+						checkpoint.statement_file ?? null,
+						Number(checkpoint.ignored)
 					);
 				}
 				for (const error of parsed.errors) {

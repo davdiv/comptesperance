@@ -418,6 +418,46 @@ it.each(['manual', 'statement'] as const)(
 	}
 );
 
+it.each(['manual', 'statement'] as const)(
+	'pins the existing %s fallback before importing an older CCP statement',
+	async (source) => {
+		const account = await createAccount({ name: 'CCP', source: 'csv', csv_format: 'ccp' }, root);
+		const content = await readFile(
+			new URL('./csv/testdata/ccp-sample.csv', import.meta.url),
+			'utf8'
+		);
+		const directory = path.join(root, 'accounts', account.id, 'statements');
+		await writeFile(
+			path.join(directory, 'ignored.csv'),
+			content.replace('02/10/2026', '30/09/2026')
+		);
+		await setStatementCheckpointIgnored(account.id, 'statement:ignored.csv', true, root);
+		if (source === 'manual') {
+			await addManualCheckpoint(account.id, { date: '2026-10-02', balance_cents: 100 }, root);
+		} else {
+			await writeFile(path.join(directory, 'existing.csv'), content);
+		}
+		const before = await getAccountWithTotals(account.id);
+		expect(before?.anchor).toMatchObject({ source, date: '2026-10-02' });
+		expect(before?.reference_checkpoint).toBeUndefined();
+
+		const imported = await importCsvFile(account.id, content.replace('02/10/2026', '01/10/2026'), {
+			root
+		});
+		vi.mocked(statusFingerprint).mockResolvedValue('older-statement-imported');
+		const after = await getAccountWithTotals(account.id);
+		expect(after?.reference_checkpoint).toBe(before?.anchor?.id);
+		expect(after?.anchor).toEqual(before?.anchor);
+		expect(after?.checkpoints).toContainEqual(
+			expect.objectContaining({
+				id: `statement:${path.basename(imported.path)}`,
+				ignored: false,
+				is_anchor: false
+			})
+		);
+	}
+);
+
 it('falls back without replacing an ignored reference', async () => {
 	const account = await createAccount({ name: 'CCP', source: 'csv', csv_format: 'ccp' }, root);
 	const content = await readFile(new URL('./csv/testdata/ccp-sample.csv', import.meta.url), 'utf8');
