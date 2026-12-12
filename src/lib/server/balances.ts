@@ -34,8 +34,7 @@ export function selectBalanceAnchor(
 		if (checkpoint.id === referenceCheckpoint) return checkpoint;
 		if (
 			!anchor ||
-			checkpoint.date < anchor.date ||
-			(checkpoint.date === anchor.date && compareCheckpointTie(checkpoint, anchor) < 0)
+			(checkpoint.date.localeCompare(anchor.date) || compareCheckpointTie(checkpoint, anchor)) < 0
 		)
 			anchor = checkpoint;
 	}

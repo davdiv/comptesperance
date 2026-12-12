@@ -11,11 +11,7 @@ import {
 } from '#lib/server/csv/index.ts';
 import { canUploadCsv, requireWrite, type SessionUser } from '#lib/server/auth.ts';
 import { selectBalanceAnchor } from '#lib/server/balances.ts';
-import {
-	autoCsvAccount,
-	suggestCsvAccountIdentity,
-	validateCsvAccountIdentity
-} from '#lib/server/csv-accounts.ts';
+import { autoCsvAccount, importIdentity } from '#lib/server/csv-accounts.ts';
 import { commitAll, git } from '#lib/server/git.ts';
 import {
 	ensureDataRepo,
@@ -30,14 +26,6 @@ import {
 	toStatementBalanceCheckpoint
 } from '#lib/server/statement-checkpoints.ts';
 import { readTextFile, removeFile, writeTextFile } from '#lib/server/store.ts';
-
-export interface ImportResult {
-	path: string;
-	format: CsvFormat;
-	transactions: number;
-	errors: string[];
-	duplicate: boolean;
-}
 
 interface ImportOptions {
 	root?: string;
@@ -60,19 +48,18 @@ export class ImportConfirmationRequired extends Error {
 	}
 }
 
-const imports = new Map<string, Promise<ImportResult>>();
+const imports = new Map<string, Promise<unknown>>();
 const confirmationSecret = randomBytes(32);
 
 export async function importCsvFile(
 	accountId: string | null,
 	content: string,
 	options: ImportOptions = {}
-): Promise<ImportResult> {
+) {
 	const repo = options.root ?? (await ensureDataRepo());
-	const prior = imports.get(repo);
-	const pending = (prior?.catch(() => undefined) ?? Promise.resolve()).then(() =>
-		importStatement(repo, accountId, content, options)
-	);
+	const pending = Promise.resolve(imports.get(repo))
+		.catch(() => undefined)
+		.then(() => importStatement(repo, accountId, content, options));
 	imports.set(repo, pending);
 	try {
 		return await pending;
@@ -86,16 +73,19 @@ async function importStatement(
 	accountId: string | null,
 	content: string,
 	{ user, confirm, confirmationKey }: ImportOptions
-): Promise<ImportResult> {
+) {
 	if (confirm === 'save') requireWrite(user ?? null);
 	const accounts = (await listStoredAccounts(repo)).filter(
 		({ account }) => account.source === 'csv'
 	);
-	const canUpload = (account: Account) => !user || canUploadCsv(user, account);
-	if (!accounts.some(({ account }) => canUpload(account))) error(403, m.import_forbidden());
-	const selected = accountId ? accounts.find(({ account }) => account.id === accountId) : null;
+	const canUpload = ({ account }: StoredAccountFile) => !user || canUploadCsv(user, account);
+	const requireUpload = (allowed: boolean) => {
+		if (!allowed) error(403, m.import_forbidden());
+	};
+	requireUpload(accounts.some(canUpload));
+	const selected = accounts.find(({ account }) => account.id === accountId);
 	if (accountId && !selected) throw new Error(m.import_invalid_account());
-	if (selected && !canUpload(selected.account)) error(403, m.import_forbidden());
+	if (selected) requireUpload(canUpload(selected));
 
 	const format = detectCsvFormat(content);
 	if (!format) throw new Error(m.import_unsupported());
@@ -106,10 +96,9 @@ async function importStatement(
 	}
 
 	const accountFile = selected ?? autoCsvAccount(parsed, accounts);
-	const { account } = accountFile;
-	if (!selected && !canUpload(account)) error(403, m.import_forbidden());
-
-	identityForImport(account, parsed, accounts);
+	const { account, dir } = accountFile;
+	if (!selected) requireUpload(canUpload(accountFile));
+	importIdentity(account, parsed, accounts);
 
 	const date =
 		parsed.account?.statement_date ??
@@ -119,56 +108,39 @@ async function importStatement(
 		);
 	if (!date) throw new Error(m.import_missing_date());
 	const hash = importContentHash(content);
-	const statementsDir = path.join(accountFile.dir, 'statements');
-	const result = (name: string, duplicate: boolean): ImportResult => ({
-		path: path.relative(repo, path.join(statementsDir, name)),
-		format,
-		transactions: duplicate ? 0 : parsed.transactions.length,
-		errors: duplicate ? [] : parsed.errors,
-		duplicate
-	});
+	const statementsDir = path.join(dir, 'statements');
 	const commitMessage = `data: import ${format} csv into ${account.id}`;
 	const duplicateResult = async (file: string) => {
-		const duplicate = result(file, true);
-		const status = await git(repo, [
-			'--literal-pathspecs',
-			'status',
-			'--porcelain',
-			'--',
-			duplicate.path
-		]);
-		if (status.stdout) await commitAll(repo, commitMessage);
-		return duplicate;
+		const relative = path.relative(repo, path.join(statementsDir, file));
+		if ((await git(repo, ['--literal-pathspecs', 'status', '--porcelain', '--', relative])).stdout)
+			await commitAll(repo, commitMessage);
+		return { path: relative, format, transactions: 0, errors: [], duplicate: true };
 	};
-	for (const file of await listCsvStatements(accountFile.dir)) {
-		const statement = await readTextFile(path.join(statementsDir, file));
-		if (hash === importContentHash(statement)) return duplicateResult(file);
-	}
+	for (const file of await listCsvStatements(dir))
+		if (hash === importContentHash(await readTextFile(path.join(statementsDir, file))))
+			return duplicateResult(file);
 
 	const name = `${date}-${hash.slice(0, 16)}.csv`;
 	const target = path.join(statementsDir, name);
-	let duplicate = false;
 	let created = false;
 	await updateAccountFile(repo, account.id, async (file) => {
-		const current = file.account;
-		if (!canUpload(current)) error(403, m.import_forbidden());
+		const { account: current } = file;
+		requireUpload(canUpload(file));
 		requireAccountFormat(current, format);
-		const identity = identityForImport(current, parsed, await listStoredAccounts(repo));
+		const identity = importIdentity(current, parsed, await listStoredAccounts(repo));
 		if (identity && user?.canWrite) {
 			const key = createHmac('sha256', confirmationSecret)
 				.update(JSON.stringify([user.name, current.id, current.name, hash, identity]))
 				.digest('hex');
 			if (!confirm || confirmationKey !== key) {
-				const identifiers = identity.ccp_account_number
-					? [identity.ccp_account_number]
-					: (identity.sumup_emails?.filter((email) => !current.sumup_emails?.includes(email)) ??
-						[]);
 				throw new ImportConfirmationRequired({
 					key,
 					accountId: current.id,
 					accountName: current.name,
 					format,
-					identifiers
+					identifiers: identity.sumup_emails
+						? identity.sumup_emails.filter((email) => !current.sumup_emails?.includes(email))
+						: [identity.ccp_account_number]
 				});
 			}
 		}
@@ -181,7 +153,6 @@ async function importStatement(
 			if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
 			if (hash !== importContentHash(await readTextFile(target)))
 				throw new Error(m.import_filename_conflict(), { cause: err });
-			duplicate = true;
 			return false;
 		}
 		if (reference) file.reference_checkpoint = reference;
@@ -193,9 +164,15 @@ async function importStatement(
 		if (created) await removeFile(target);
 		throw err;
 	});
-	if (duplicate) return duplicateResult(name);
+	if (!created) return duplicateResult(name);
 	await commitAll(repo, commitMessage);
-	return result(name, false);
+	return {
+		path: path.relative(repo, target),
+		format,
+		transactions: parsed.transactions.length,
+		errors: parsed.errors,
+		duplicate: false
+	};
 }
 
 async function referenceForImport(
@@ -204,6 +181,8 @@ async function referenceForImport(
 	name: string,
 	content: string
 ): Promise<string | undefined> {
+	const saved = file.reference_checkpoint;
+	if (file.checkpoints?.some(({ id }) => id === saved)) return;
 	const checkpoints: BalanceCheckpoint[] = (file.checkpoints ?? []).map((checkpoint) => ({
 		...checkpoint,
 		source: 'manual'
@@ -218,12 +197,12 @@ async function referenceForImport(
 				existing,
 				ignoredKeys
 			);
+			if (checkpoint && checkpoint.id === saved) return;
 			if (checkpoint) checkpoints.push(checkpoint);
 		} catch {
 			continue;
 		}
 	}
-	if (checkpoints.some(({ id }) => id === file.reference_checkpoint)) return;
 	const anchor = selectBalanceAnchor(checkpoints);
 	if (anchor) return anchor.id;
 	const checkpoint = toStatementBalanceCheckpoint(parsed, name, content, ignoredKeys);
@@ -233,16 +212,6 @@ async function referenceForImport(
 function requireAccountFormat(account: Account, detected: CsvFormat): void {
 	if (!account.csv_format) throw new Error(m.account_csv_format_required());
 	if (account.csv_format !== detected) throw new Error(m.import_wrong_format());
-}
-
-function identityForImport(
-	account: Account,
-	statement: ParsedCsvStatement,
-	accounts: StoredAccountFile[]
-) {
-	const identity = suggestCsvAccountIdentity(account, statement);
-	validateCsvAccountIdentity({ ...account, ...identity }, accounts);
-	return identity;
 }
 
 function importContentHash(content: string): string {
