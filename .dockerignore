@@ -8,3 +8,6 @@ coverage
 playwright-report
 test-results
 attachments
+src/lib/paraglide
+project.inlang/cache
+project.inlang/.lix
