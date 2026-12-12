@@ -41,6 +41,7 @@ vi.mock('./git', () => ({
 	ensureGitRepo: vi.fn(),
 	statusFingerprint: vi.fn()
 }));
+const ccp = await readFile(new URL('./csv/testdata/ccp-sample.csv', import.meta.url), 'utf8');
 let root: string;
 beforeEach(async () => {
 	root = await mkdtemp(path.join(tmpdir(), 'comptesperance-cache-'));
@@ -290,10 +291,9 @@ it('rebuilds transaction-owned allocations and config labels, filters references
 
 it('derives every CCP header checkpoint, deduplicates transactions, and does not store statement checkpoints in JSON', async () => {
 	const account = await createAccount({ name: 'CCP', source: 'csv', csv_format: 'ccp' }, root);
-	const content = await readFile(new URL('./csv/testdata/ccp-sample.csv', import.meta.url), 'utf8');
 	const dir = path.join(root, 'accounts', account.id);
-	await writeFile(path.join(dir, 'statements/a.csv'), content);
-	await writeFile(path.join(dir, 'statements/b.csv'), content);
+	await writeFile(path.join(dir, 'statements/a.csv'), ccp);
+	await writeFile(path.join(dir, 'statements/b.csv'), ccp);
 	await addManualCheckpoint(account.id, { date: '2026-10-02', balance_cents: 274800 }, root);
 	const totals = await getAccountWithTotals(account.id);
 	expect(totals).toMatchObject({
@@ -319,8 +319,7 @@ it('persists ignore decisions across re-imports and account edits, and restores 
 		{ name: 'Ignored CCP', source: 'csv', csv_format: 'ccp' },
 		root
 	);
-	const content = await readFile(new URL('./csv/testdata/ccp-sample.csv', import.meta.url), 'utf8');
-	await importCsvFile(account.id, content, { root });
+	await importCsvFile(account.id, ccp, { root });
 	await addManualCheckpoint(account.id, { date: '2026-10-02', balance_cents: 274800 }, root);
 	const before = await getAccountWithTotals(account.id);
 	expect(before?.mismatch_count).toBe(1);
@@ -336,10 +335,10 @@ it('persists ignore decisions across re-imports and account edits, and restores 
 	});
 	await updateAccount(account.id, { notes: 'Keep ignore decision' }, root);
 	commits = vi.mocked(commitAll).mock.calls.length;
-	await expect(importCsvFile(account.id, content, { root })).resolves.toMatchObject({
+	await expect(importCsvFile(account.id, ccp, { root })).resolves.toMatchObject({
 		duplicate: true
 	});
-	await expect(importCsvFile(account.id, content, { root })).resolves.toMatchObject({
+	await expect(importCsvFile(account.id, ccp, { root })).resolves.toMatchObject({
 		duplicate: true
 	});
 	expect(commitAll).toHaveBeenCalledTimes(commits);
@@ -378,10 +377,6 @@ it.each(['manual', 'statement'] as const)(
 	'keeps the existing %s reference when a CCP statement is imported',
 	async (source) => {
 		const account = await createAccount({ name: 'CCP', source: 'csv', csv_format: 'ccp' }, root);
-		const content = await readFile(
-			new URL('./csv/testdata/ccp-sample.csv', import.meta.url),
-			'utf8'
-		);
 		if (source === 'manual') {
 			const manual = await addManualCheckpoint(
 				account.id,
@@ -390,14 +385,14 @@ it.each(['manual', 'statement'] as const)(
 			);
 			await setReferenceCheckpoint(account.id, manual.id, root);
 		} else {
-			await importCsvFile(account.id, content.replace('02/10/2026', '01/10/2026'), { root });
+			await importCsvFile(account.id, ccp.replace('02/10/2026', '01/10/2026'), { root });
 		}
 		const before = await getAccountWithTotals(account.id);
 		expect(before?.anchor).toMatchObject({ source });
 		expect(before?.reference_checkpoint).toBe(before?.anchor?.id);
 		const imported = await importCsvFile(
 			account.id,
-			content.replace('2 748,53', '2 800,00').replaceAll('\n', '\r\n'),
+			ccp.replace('2 748,53', '2 800,00').replaceAll('\n', '\r\n'),
 			{ root }
 		);
 		const newId = `statement:${path.basename(imported.path)}`;
@@ -422,26 +417,19 @@ it.each(['manual', 'statement'] as const)(
 	'pins the existing %s fallback before importing an older CCP statement',
 	async (source) => {
 		const account = await createAccount({ name: 'CCP', source: 'csv', csv_format: 'ccp' }, root);
-		const content = await readFile(
-			new URL('./csv/testdata/ccp-sample.csv', import.meta.url),
-			'utf8'
-		);
 		const directory = path.join(root, 'accounts', account.id, 'statements');
-		await writeFile(
-			path.join(directory, 'ignored.csv'),
-			content.replace('02/10/2026', '30/09/2026')
-		);
+		await writeFile(path.join(directory, 'ignored.csv'), ccp.replace('02/10/2026', '30/09/2026'));
 		await setStatementCheckpointIgnored(account.id, 'statement:ignored.csv', true, root);
 		if (source === 'manual') {
 			await addManualCheckpoint(account.id, { date: '2026-10-02', balance_cents: 100 }, root);
 		} else {
-			await writeFile(path.join(directory, 'existing.csv'), content);
+			await writeFile(path.join(directory, 'existing.csv'), ccp);
 		}
 		const before = await getAccountWithTotals(account.id);
 		expect(before?.anchor).toMatchObject({ source, date: '2026-10-02' });
 		expect(before?.reference_checkpoint).toBeUndefined();
 
-		const imported = await importCsvFile(account.id, content.replace('02/10/2026', '01/10/2026'), {
+		const imported = await importCsvFile(account.id, ccp.replace('02/10/2026', '01/10/2026'), {
 			root
 		});
 		vi.mocked(statusFingerprint).mockResolvedValue('older-statement-imported');
@@ -471,8 +459,7 @@ it('pins the pre-import anchor when the saved manual reference no longer exists'
 	const before = await getAccountWithTotals(account.id);
 	expect(before?.anchor?.id).toBe(fallback.id);
 
-	const content = await readFile(new URL('./csv/testdata/ccp-sample.csv', import.meta.url), 'utf8');
-	await importCsvFile(account.id, content, { root });
+	await importCsvFile(account.id, ccp, { root });
 	vi.mocked(statusFingerprint).mockResolvedValue('older-statement-imported');
 	expect(await getAccountWithTotals(account.id)).toMatchObject({
 		reference_checkpoint: fallback.id,
@@ -483,8 +470,7 @@ it('pins the pre-import anchor when the saved manual reference no longer exists'
 
 it('pins the new statement when the saved reference is ignored and no active checkpoint exists', async () => {
 	const account = await createAccount({ name: 'CCP', source: 'csv', csv_format: 'ccp' }, root);
-	const content = await readFile(new URL('./csv/testdata/ccp-sample.csv', import.meta.url), 'utf8');
-	const first = await importCsvFile(account.id, content, { root });
+	const first = await importCsvFile(account.id, ccp, { root });
 	await setStatementCheckpointIgnored(
 		account.id,
 		`statement:${path.basename(first.path)}`,
@@ -495,7 +481,7 @@ it('pins the new statement when the saved reference is ignored and no active che
 		setReferenceCheckpoint(account.id, `statement:${path.basename(first.path)}`, root)
 	).rejects.toThrow('Checkpoint not found');
 	expect((await getAccountWithTotals(account.id))?.anchor).toBeNull();
-	const next = await importCsvFile(account.id, content.replace('02/10/2026', '03/10/2026'), {
+	const next = await importCsvFile(account.id, ccp.replace('02/10/2026', '03/10/2026'), {
 		root
 	});
 	vi.mocked(statusFingerprint).mockResolvedValue('new-reference');

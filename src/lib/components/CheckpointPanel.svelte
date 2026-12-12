@@ -36,6 +36,7 @@
 			<tbody
 				>{#each rows as checkpoint (checkpoint.id)}
 					{@const difference = checkpoint.difference_cents}
+					{@const manual = checkpoint.source === 'manual'}
 					<tr class={checkpoint.ignored ? 'bg-stone-50 text-stone-400' : ''}>
 						<td class="whitespace-nowrap tabular-nums">{formatDate(checkpoint.date)}</td>
 						<td
@@ -82,19 +83,19 @@
 											>
 										</form>
 									{/if}
-									{#if checkpoint.source === 'manual'}<form
-											method="POST"
-											action="?/delete_checkpoint"
-											onsubmit={(event) => {
-												if (!confirm(m.common_confirm_delete())) event.preventDefault();
-											}}
-										>
-											<input type="hidden" name="checkpoint_id" value={checkpoint.id} />
+									<form
+										method="POST"
+										action={manual ? '?/delete_checkpoint' : '?/set_checkpoint_ignored'}
+										onsubmit={(event) => {
+											if (manual && !confirm(m.common_confirm_delete())) event.preventDefault();
+										}}
+									>
+										<input type="hidden" name="checkpoint_id" value={checkpoint.id} />
+										{#if manual}
 											<button class="btn-icon text-red-700" aria-label={m.common_delete()}
 												><Icon name="trash" /></button
 											>
-										</form>{:else}<form method="POST" action="?/set_checkpoint_ignored">
-											<input type="hidden" name="checkpoint_id" value={checkpoint.id} />
+										{:else}
 											<input
 												type="hidden"
 												name="ignored"
@@ -105,7 +106,8 @@
 													? m.checkpoint_restore()
 													: m.checkpoint_ignore()}</button
 											>
-										</form>{/if}
+										{/if}
+									</form>
 								</div></td
 							>{/if}
 					</tr>

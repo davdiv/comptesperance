@@ -14,7 +14,10 @@ import { enrichSumupSales } from './csv/sumup';
 import { readConfig } from './config';
 import { getEnv } from './env';
 import { statusFingerprint } from './git';
-import { toStatementBalanceCheckpoint } from '#lib/server/statement-checkpoints.ts';
+import {
+	listCsvStatements,
+	toStatementBalanceCheckpoint
+} from '#lib/server/statement-checkpoints.ts';
 import {
 	ensureDataRepo,
 	listDocuments,
@@ -23,7 +26,7 @@ import {
 	listThirdParties,
 	type StoredAccountFile
 } from './repository';
-import { listFilesRecursive, readTextFile, safeJoin } from './store';
+import { readTextFile, safeJoin } from './store';
 
 let database: DatabaseSync | null = null;
 let databasePath: string | null = null;
@@ -229,7 +232,7 @@ async function rebuildDatabase(root: string, dbPath: string, fingerprint: string
 		}
 		if (account.source === 'manual') continue;
 
-		const statementFiles = await listCsvFiles(accountFile.dir);
+		const statementFiles = await listCsvStatements(accountFile.dir);
 		const byId = new Map<string, { transaction: ParsedTransaction; sourceFiles: Set<string> }>();
 		for (const relativeFile of statementFiles) {
 			const fullPath = safeJoin(accountFile.dir, 'statements', relativeFile);
@@ -349,12 +352,6 @@ async function rebuildDatabase(root: string, dbPath: string, fingerprint: string
 	database = db;
 	databasePath = dbPath;
 	databaseFingerprint = fingerprint;
-}
-
-async function listCsvFiles(accountDir: string): Promise<string[]> {
-	return listFilesRecursive(path.join(accountDir, 'statements'), (name) =>
-		name.toLowerCase().endsWith('.csv')
-	);
 }
 
 function csvTransactionValues(

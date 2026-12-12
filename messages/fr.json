@@ -185,7 +185,6 @@
 	"account_upload_groups": "Groupes autorisés à importer",
 	"account_upload_groups_help": "Noms des groupes Authelia, un par ligne ou séparés par des virgules. Les membres ayant un accès en lecture peuvent importer sans passer en mode édition.",
 	"import_duplicate_note": "Les transactions en double sont dédupliquées automatiquement.",
-	"import_errors": "Erreurs d’import",
 	"evidence_existing": "Document existant",
 	"evidence_link": "Lier le document",
 	"evidence_unlink": "Délier le document (conserver le fichier)",

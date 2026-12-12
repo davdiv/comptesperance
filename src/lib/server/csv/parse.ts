@@ -19,15 +19,5 @@ export function detectCsvFormat(input: string): CsvFormat | null {
 }
 
 export function parseCsvStatement(input: string, format: CsvFormat): ParsedCsvStatement {
-	if (format === 'sumup') {
-		const result = parseSumupReport(input);
-		return { format, ...result };
-	}
-	const result = parseCcpReport(input);
-	return {
-		format,
-		transactions: result.transactions,
-		errors: result.errors,
-		account: result.account
-	};
+	return { format, ...(format === 'sumup' ? parseSumupReport(input) : parseCcpReport(input)) };
 }

@@ -24,12 +24,12 @@ export function isCsvFormat(value: unknown): value is CsvFormat {
 export function readCsvAccountFields(form: FormData): CsvAccountSettings {
 	const format = form.get('csv_format');
 	if (!isCsvFormat(format)) throw new Error(m.account_csv_format_required());
-	return normalizeCsvAccountSettings({
+	return {
 		csv_format: format,
 		ccp_account_number: String(form.get('ccp_account_number') ?? ''),
 		sumup_emails: String(form.get('sumup_emails') ?? '').split(/[,\n]/),
 		upload_groups: String(form.get('upload_groups') ?? '').split(/[,\n]/)
-	});
+	};
 }
 
 function uniqueValues(values?: string[]): string[] | undefined {
@@ -37,20 +37,26 @@ function uniqueValues(values?: string[]): string[] | undefined {
 	return unique.length ? unique : undefined;
 }
 
-export function validateCsvAccountIdentity(account: Account, accounts: Account[]): void {
+export function validateCsvAccountIdentity(
+	account: Account,
+	accounts: { account: Account }[]
+): void {
 	if (account.csv_format !== 'sumup') return;
-	const identity = normalizeCsvAccountSettings(account);
-	for (const other of accounts) {
-		if (
-			other.source !== 'csv' ||
-			other.id === account.id ||
-			other.csv_format !== account.csv_format
+	const emails = normalizeCsvAccountSettings(account).sumup_emails ?? [];
+	if (
+		accounts.some(
+			({ account: other }) =>
+				other.id !== account.id &&
+				other.source === 'csv' &&
+				other.csv_format === 'sumup' &&
+				hasAnyEmail(normalizeCsvAccountSettings(other), emails)
 		)
-			continue;
-		const settings = normalizeCsvAccountSettings(other);
-		if (identity.sumup_emails?.some((email) => settings.sumup_emails?.includes(email)))
-			throw new Error(m.import_sumup_conflict());
-	}
+	)
+		throw new Error(m.import_sumup_conflict());
+}
+
+function hasAnyEmail(settings: CsvAccountSettings, emails: string[]): boolean {
+	return emails.some((email) => settings.sumup_emails?.includes(email));
 }
 
 export function autoCsvAccount<T extends { account: Account }>(
@@ -65,11 +71,11 @@ export function autoCsvAccount<T extends { account: Account }>(
 			file,
 			settings: normalizeCsvAccountSettings(file.account)
 		}))
-		.filter(({ settings }) => {
-			return statement.format === 'ccp'
+		.filter(({ settings }) =>
+			statement.format === 'ccp'
 				? number && number === settings.ccp_account_number
-				: emails.some((email) => settings.sumup_emails?.includes(email));
-		});
+				: hasAnyEmail(settings, emails)
+		);
 	if (matches.length > 1)
 		throw new Error(
 			statement.format === 'ccp' ? m.import_ccp_ambiguous() : m.import_sumup_conflict()

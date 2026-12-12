@@ -7,6 +7,7 @@
 
 	const { data, form }: PageProps = $props();
 	let retainedFile = $state(false);
+	const confirmation = $derived(form?.confirmation);
 </script>
 
 <div class="max-w-2xl space-y-6">
@@ -35,14 +36,14 @@
 					await update({ reset: !retainedFile });
 				}}
 		>
-			<div class="space-y-4" hidden={retainedFile && !!form?.confirmation}>
+			<div class="space-y-4" hidden={retainedFile && !!confirmation}>
 				<label class="field"
 					><span class="field-label">{m.import_account()}</span>
 					<select name="account_id" class="control">
-						<option value="" selected={!form?.confirmation}>{m.import_auto_account()}</option>
+						<option value="" selected={!confirmation}>{m.import_auto_account()}</option>
 						{#each data.accounts as account (account.id)}<option
 								value={account.id}
-								selected={form?.confirmation?.accountId === account.id}
+								selected={confirmation?.accountId === account.id}
 								>{account.name} ({account.format === 'ccp' ? 'CCP' : 'SumUp'})</option
 							>{/each}
 					</select>
@@ -53,22 +54,20 @@
 					<input type="file" name="file" accept=".csv,text/csv" required class="file-input" />
 				</label>
 			</div>
-			{#if form?.confirmation}
-				<input type="hidden" name="confirmation_key" value={form.confirmation.key} />
+			{#if confirmation}
+				<input type="hidden" name="confirmation_key" value={confirmation.key} />
 				<section class="space-y-3" aria-labelledby="import-confirmation-title">
 					<h2 id="import-confirmation-title" class="text-lg font-semibold">
 						{m.import_confirm_title()}
 					</h2>
 					<p class="text-sm text-stone-600">
-						{m.import_confirm_description({ account: form.confirmation.accountName })}
+						{m.import_confirm_description({ account: confirmation.accountName })}
 					</p>
 					<dl class="rounded-md bg-stone-50 p-3 text-sm">
 						<dt class="font-medium">
-							{form.confirmation.format === 'ccp'
-								? m.account_ccp_number()
-								: m.account_sumup_emails()}
+							{confirmation.format === 'ccp' ? m.account_ccp_number() : m.account_sumup_emails()}
 						</dt>
-						{#each form.confirmation.identifiers as identifier (identifier)}
+						{#each confirmation.identifiers as identifier (identifier)}
 							<dd class="break-all">{identifier}</dd>
 						{/each}
 					</dl>
