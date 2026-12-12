@@ -22,6 +22,7 @@ import {
 	getAccountWithTotals,
 	getProjectDetails,
 	getTransaction,
+	listIssues,
 	listProjectsWithTotals,
 	listTransactions
 } from './queries';
@@ -661,4 +662,62 @@ it('keeps CSV classification defaults dynamic across unrelated annotation saves 
 		payment_mode_id: '',
 		payment_mode_is_guessed: false
 	});
+});
+
+it('reports issues for orphaned annotations and ignored statement checkpoints, not matching ones', async () => {
+	const account = await createAccount({ name: 'CCP', source: 'csv', csv_format: 'ccp' }, root);
+	const dir = path.join(root, 'accounts', account.id);
+	await writeFile(path.join(dir, 'statements/a.csv'), ccp);
+	const parsed = parseCsvStatement(ccp, 'ccp');
+	const matchedTx = parsed.transactions[0];
+	await upsertAnnotation(account.id, matchedTx.id, { notes: 'Valid annotation' }, root);
+	await setStatementCheckpointIgnored(account.id, 'statement:a.csv', true, root);
+
+	expect(await listIssues(account.id)).toEqual([]);
+
+	const annotationsPath = path.join(dir, 'annotations.json');
+	const annotations = JSON.parse(await readFile(annotationsPath, 'utf8'));
+	annotations['missing-tx-id'] = { notes: 'Orphaned annotation' };
+	await writeFile(annotationsPath, JSON.stringify(annotations));
+
+	const accountPath = path.join(dir, 'account.json');
+	const stored = JSON.parse(await readFile(accountPath, 'utf8'));
+	stored.ignored_statement_checkpoints = [
+		...stored.ignored_statement_checkpoints,
+		'orphan-checkpoint-key'
+	];
+	await writeFile(accountPath, JSON.stringify(stored));
+
+	vi.mocked(statusFingerprint).mockResolvedValue('with-orphans');
+	const issues = await listIssues(account.id);
+	expect(issues).toHaveLength(2);
+	expect(issues).toEqual(
+		expect.arrayContaining([
+			expect.objectContaining({
+				account_id: account.id,
+				source_file: 'annotations.json',
+				message: 'Annotation references unknown transaction missing-tx-id.'
+			}),
+			expect.objectContaining({
+				account_id: account.id,
+				source_file: 'account.json',
+				message: 'Ignored statement checkpoint orphan-checkpoint-key does not match any statement.'
+			})
+		])
+	);
+	expect(await listWarnings()).toEqual(
+		expect.arrayContaining([
+			expect.objectContaining({
+				kind: 'import',
+				href: `/accounts/${account.id}#account-issues`,
+				detail: 'annotations.json · Annotation references unknown transaction missing-tx-id.'
+			}),
+			expect.objectContaining({
+				kind: 'import',
+				href: `/accounts/${account.id}#account-issues`,
+				detail:
+					'account.json · Ignored statement checkpoint orphan-checkpoint-key does not match any statement.'
+			})
+		])
+	);
 });
