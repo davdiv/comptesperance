@@ -146,28 +146,12 @@
 				action="?/add_checkpoint"
 				class="grid gap-4 border-t border-stone-100 p-5 sm:grid-cols-2 lg:grid-cols-4"
 			>
-				<label class="field"
-					><span class="field-label">{m.common_date()}</span><input
-						name="date"
-						type="date"
-						required
-						class="control"
-					/></label
-				>
-				<label class="field"
-					><span class="field-label">{m.checkpoint_balance()}</span><input
-						name="balance"
-						inputmode="decimal"
-						required
-						class="control"
-					/></label
-				>
-				<label class="field"
-					><span class="field-label">{m.common_notes()}</span><input
-						name="note"
-						class="control"
-					/></label
-				>
+				{#each [{ name: 'date', label: m.common_date(), type: 'date', required: true }, { name: 'balance', label: m.checkpoint_balance(), inputmode: 'decimal' as const, required: true }, { name: 'note', label: m.common_notes() }] as { label, ...field } (field.name)}
+					<label class="field">
+						<span class="field-label">{label}</span>
+						<input {...field} class="control" />
+					</label>
+				{/each}
 				<button class="btn self-end">{m.checkpoint_add()}</button>
 			</form>
 		</details>

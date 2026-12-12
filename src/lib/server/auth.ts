@@ -70,7 +70,6 @@ export function requireWrite(user: SessionUser | null): asserts user is SessionU
 export function canUploadCsv(user: SessionUser, account: Account): boolean {
 	return (
 		account.source === 'csv' &&
-		(user.canWrite ||
-			(account.upload_groups?.some((group) => user.groups.includes(group)) ?? false))
+		(user.canWrite || !!account.upload_groups?.some((group) => user.groups.includes(group)))
 	);
 }

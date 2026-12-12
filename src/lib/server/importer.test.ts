@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
+import type { CsvAccountSettings, CsvFormat } from '#lib/types.ts';
 import { getSessionUser } from '#lib/server/auth.ts';
 import { commitAll, git } from '#lib/server/git.ts';
 import { ImportConfirmationRequired, importCsvFile } from '#lib/server/importer.ts';
@@ -48,8 +49,18 @@ function statements(id: string) {
 	return path.join(root, 'accounts', id, 'statements');
 }
 
+function csvAccount(
+	csv_format: CsvFormat,
+	name = csv_format.toUpperCase(),
+	settings: CsvAccountSettings = {}
+) {
+	return createAccount({ name, source: 'csv', csv_format, ...settings }, root);
+}
+
+const writer = () => session('comptes-readwrite', '1');
+
 it('stores unmodified contents under sortable date and hash names and writes concurrent duplicates once', async () => {
-	const { id } = await createAccount({ name: 'CCP', source: 'csv', csv_format: 'ccp' }, root);
+	const { id } = await csvAccount('ccp');
 	const later = ccp.replace('02/10/2026', '04/10/2026');
 	const before = vi.mocked(commitAll).mock.calls.length;
 	const [imported, repeated] = await Promise.all([
@@ -69,11 +80,8 @@ it('stores unmodified contents under sortable date and hash names and writes con
 });
 
 it('recognizes contents already stored under other filenames only in the target account', async () => {
-	const { id } = await createAccount(
-		{ name: 'With statements', source: 'csv', csv_format: 'sumup' },
-		root
-	);
-	const other = await createAccount({ name: 'Other', source: 'csv', csv_format: 'sumup' }, root);
+	const { id } = await csvAccount('sumup', 'With statements');
+	const other = await csvAccount('sumup', 'Other');
 	const content = sumup.replaceAll('t.duval@example.com', '');
 	await writeFile(path.join(statements(id), 'old-bank-name.CSV'), content);
 	const before = vi.mocked(commitAll).mock.calls.length;
@@ -91,7 +99,7 @@ it('recognizes contents already stored under other filenames only in the target 
 it('commits a staged statement when the same import is retried after a Git failure', async () => {
 	const actualGit =
 		await vi.importActual<typeof import('#lib/server/git.ts')>('#lib/server/git.ts');
-	const { id } = await createAccount({ name: 'CCP', source: 'csv', csv_format: 'ccp' }, root);
+	const { id } = await csvAccount('ccp');
 	await actualGit.ensureGitRepo(root);
 	await actualGit.commitAll(root, 'test: initialize data');
 	const before = await actualGit.currentHead(root);
@@ -114,8 +122,8 @@ it('commits a staged statement when the same import is retried after a Git failu
 });
 
 it('preserves a manual checkpoint written while scanning statements before saving a confirmed account number', async () => {
-	const { id } = await createAccount({ name: 'CCP', source: 'csv', csv_format: 'ccp' }, root);
-	const user = session('comptes-readwrite', '1');
+	const { id } = await csvAccount('ccp');
+	const user = writer();
 	const { key } = await preview(id, ccp, user);
 	await writeFile(path.join(statements(id), 'older.csv'), ccp.replace('02/10/2026', '01/10/2026'));
 	vi.mocked(readTextFile).mockImplementationOnce(async (file) => {
@@ -131,8 +139,8 @@ it('preserves a manual checkpoint written while scanning statements before savin
 });
 
 it('previews CCP settings without mutating, saves only on confirmation, and rejects a number mismatch', async () => {
-	const bank = await createAccount({ name: 'CCP', source: 'csv', csv_format: 'ccp' }, root);
-	const user = session('comptes-readwrite', '1');
+	const bank = await csvAccount('ccp');
+	const user = writer();
 	await expect(importCsvFile(null, ccp, { root })).rejects.toThrow(m.import_pick_account());
 	const commits = vi.mocked(commitAll).mock.calls.length;
 	const proposal = await preview(bank.id, ccp, user);
@@ -156,17 +164,10 @@ it('previews CCP settings without mutating, saves only on confirmation, and reje
 });
 
 it('allows creating and updating CCP accounts with the same masked number', async () => {
-	const settings = {
-		source: 'csv',
-		csv_format: 'ccp',
-		ccp_account_number: '****1234'
-	} as const;
-	await createAccount({ name: 'CCP first', ...settings }, root);
-	const second = await createAccount({ name: 'CCP second', ...settings }, root);
-	const third = await createAccount(
-		{ name: 'CCP third', ...settings, ccp_account_number: '****5678' },
-		root
-	);
+	const settings = { ccp_account_number: '****1234' };
+	await csvAccount('ccp', 'CCP first', settings);
+	const second = await csvAccount('ccp', 'CCP second', settings);
+	const third = await csvAccount('ccp', 'CCP third', { ccp_account_number: '****5678' });
 	await updateAccount(third.id, { ccp_account_number: '****1234' }, root);
 	for (const account of [second, third]) {
 		expect((await readStoredAccountById(account.id, root))?.account.ccp_account_number).toBe(
@@ -177,15 +178,9 @@ it('allows creating and updating CCP accounts with the same masked number', asyn
 
 it('allows saving a shared CCP number on confirmation and requires explicit selection for ambiguous imports', async () => {
 	await ensureDataRepo(root);
-	const first = await createAccount(
-		{ name: 'CCP first', source: 'csv', csv_format: 'ccp', ccp_account_number: '****1234' },
-		root
-	);
-	const second = await createAccount(
-		{ name: 'CCP second', source: 'csv', csv_format: 'ccp' },
-		root
-	);
-	const user = session('comptes-readwrite', '1');
+	const first = await csvAccount('ccp', 'CCP first', { ccp_account_number: '****1234' });
+	const second = await csvAccount('ccp', 'CCP second');
+	const user = writer();
 	const { key } = await preview(second.id, ccp, user);
 	await expect(
 		importCsvFile(second.id, ccp, { root, user, confirm: 'save', confirmationKey: key })
@@ -208,14 +203,8 @@ it('allows saving a shared CCP number on confirmation and requires explicit sele
 });
 
 it('can import without updating SumUp settings and routes Auto only when all addresses belong to one account', async () => {
-	const first = await createAccount(
-		{ name: 'SumUp first', source: 'csv', csv_format: 'sumup' },
-		root
-	);
-	const second = await createAccount(
-		{ name: 'SumUp second', source: 'csv', csv_format: 'sumup' },
-		root
-	);
+	const first = await csvAccount('sumup', 'SumUp first');
+	const second = await csvAccount('sumup', 'SumUp second');
 	const renamed = sumup.replaceAll('t.duval@example.com', 'team@example.com');
 	const mixed = sumup.replace('t.duval@example.com', 'team@example.com');
 	const extra = sumup.replace('t.duval@example.com', 'new@example.com');
@@ -227,14 +216,12 @@ it('can import without updating SumUp settings and routes Auto only when all add
 		duplicate: true,
 		path: expect.stringContaining(`accounts/${second.id}/`)
 	});
-	await expect(importCsvFile(null, mixed, { root })).rejects.toThrow(m.import_sumup_conflict());
-	await expect(importCsvFile(first.id, mixed, { root })).rejects.toThrow(m.import_sumup_conflict());
-	await expect(importCsvFile(null, extra, { root })).rejects.toThrow(m.import_pick_account());
-	await expect(
-		importCsvFile(null, renamed.replaceAll('team@example.com', ''), { root })
-	).rejects.toThrow(m.import_pick_account());
+	for (const id of [null, first.id])
+		await expect(importCsvFile(id, mixed, { root })).rejects.toThrow(m.import_sumup_conflict());
+	for (const content of [extra, renamed.replaceAll('team@example.com', '')])
+		await expect(importCsvFile(null, content, { root })).rejects.toThrow(m.import_pick_account());
 
-	const user = session('comptes-readwrite', '1');
+	const user = writer();
 	const { key, identifiers } = await preview(first.id, extra, user);
 	expect(identifiers).toEqual(['new@example.com']);
 	await importCsvFile(first.id, extra, { root, user, confirm: 'import', confirmationKey: key });
@@ -259,7 +246,7 @@ it('can import without updating SumUp settings and routes Auto only when all add
 });
 
 it('rejects an otherwise valid statement with neither a statement date nor transactions', async () => {
-	const { id } = await createAccount({ name: 'SumUp', source: 'csv', csv_format: 'sumup' }, root);
+	const { id } = await csvAccount('sumup', 'SumUp');
 	const [header] = sumup.split('\n');
 	await expect(importCsvFile(id, header, { root })).rejects.toThrow(m.import_missing_date());
 	expect(await readdir(statements(id))).toEqual([]);
@@ -273,48 +260,44 @@ it('requires a configured CSV format and rejects the wrong format in either dire
 		['ccp', sumup],
 		['sumup', ccp]
 	] as const) {
-		const { id } = await createAccount({ name: csv_format, source: 'csv', csv_format }, root);
+		const { id } = await csvAccount(csv_format);
 		await expect(importCsvFile(id, content, { root })).rejects.toThrow(m.import_wrong_format());
 		expect(await readdir(statements(id))).toEqual([]);
 	}
 });
 
 it('lists eligible accounts and enforces scoped upload access for explicit and Auto POSTs', async () => {
-	const allowed = await createAccount(
-		{ name: 'Allowed', source: 'csv', csv_format: 'sumup' },
-		root
-	);
-	const blocked = await createAccount({ name: 'Blocked', source: 'csv', csv_format: 'ccp' }, root);
-	await updateAccount(allowed.id, { upload_groups: ['uploaders'] }, root);
+	const allowed = await csvAccount('sumup', 'Allowed', { upload_groups: ['uploaders'] });
+	const blocked = await csvAccount('ccp', 'Blocked');
 	await updateAccount(blocked.id, { ccp_account_number: '****1234' }, root);
 
 	const user = session('comptes-readonly, uploaders');
 	const accounts = await load({ locals: { user } } as Parameters<typeof load>[0]);
 	expect(accounts?.accounts).toEqual([{ id: allowed.id, name: 'Allowed', format: 'sumup' }]);
 	const before = vi.mocked(commitAll).mock.calls.length;
-	expect((await post(blocked.id, ccp, user))?.status).toBe(403);
-	expect((await post('', ccp, user))?.status).toBe(403);
-	expect((await post(allowed.id, sumup, session('comptes-readonly')))?.status).toBe(403);
-	expect((await post(blocked.id, ccp, session('comptes-readwrite')))?.status).toBe(403);
+	for (const [id, content, uploader] of [
+		[blocked.id, ccp, user],
+		['', ccp, user],
+		[allowed.id, sumup, session('comptes-readonly')],
+		[blocked.id, ccp, session('comptes-readwrite')]
+	] as const)
+		expect((await post(id, content, uploader))?.status).toBe(403);
 	expect(commitAll).toHaveBeenCalledTimes(before);
 	expect(await readdir(statements(blocked.id))).toEqual([]);
-	const { key } = await preview(allowed.id, sumup, session('comptes-readwrite', '1'));
+	const { key } = await preview(allowed.id, sumup, writer());
 	expect(
 		(await post(allowed.id, sumup, user, { confirm: 'save', confirmation_key: key }))?.status
 	).toBe(403);
 	expect(await readdir(statements(allowed.id))).toEqual([]);
 	expect(await post(allowed.id, sumup, user)).toMatchObject({ ok: true });
 	expect((await readStoredAccountById(allowed.id, root))?.account.sumup_emails).toBeUndefined();
-	expect(await post(blocked.id, ccp, session('comptes-readwrite', '1'))).toMatchObject({
+	expect(await post(blocked.id, ccp, writer())).toMatchObject({
 		ok: true
 	});
 });
 
 it('pins the first checkpoint from an upload-group import without saving identifiers or ignore flags', async () => {
-	const { id } = await createAccount(
-		{ name: 'CCP', source: 'csv', csv_format: 'ccp', upload_groups: ['uploaders'] },
-		root
-	);
+	const { id } = await csvAccount('ccp', 'CCP', { upload_groups: ['uploaders'] });
 	const user = session('comptes-readonly, uploaders');
 	const first = await importCsvFile(id, ccp, { root, user });
 	await importCsvFile(id, ccp.replace('02/10/2026', '03/10/2026'), { root, user });
@@ -327,12 +310,8 @@ it('pins the first checkpoint from an upload-group import without saving identif
 });
 
 it('denies unauthorized uploads before inspecting unsupported CSV content', async () => {
-	const allowed = await createAccount(
-		{ name: 'Allowed', source: 'csv', csv_format: 'sumup' },
-		root
-	);
-	const blocked = await createAccount({ name: 'Blocked', source: 'csv', csv_format: 'ccp' }, root);
-	await updateAccount(allowed.id, { upload_groups: ['uploaders'] }, root);
+	await csvAccount('sumup', 'Allowed', { upload_groups: ['uploaders'] });
+	const blocked = await csvAccount('ccp', 'Blocked');
 
 	const user = session('comptes-readonly, uploaders');
 	const reader = session('comptes-readonly');

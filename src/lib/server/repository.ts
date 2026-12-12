@@ -148,15 +148,16 @@ async function readStoredAccount(root: string, id: string): Promise<StoredAccoun
 	return file;
 }
 
-async function writeAccountJson(file: StoredAccountFile): Promise<void> {
-	const payload: AccountFile = {
+async function writeAccountJson(file: StoredAccountFile, withAnnotations = false): Promise<void> {
+	await writeJsonFile(path.join(file.dir, 'account.json'), {
 		account: file.account,
 		transactions: file.transactions ?? [],
 		checkpoints: file.checkpoints ?? [],
 		reference_checkpoint: file.reference_checkpoint,
 		ignored_statement_checkpoints: file.ignored_statement_checkpoints ?? []
-	};
-	await writeJsonFile(path.join(file.dir, 'account.json'), payload);
+	} satisfies AccountFile);
+	if (withAnnotations && file.account.source === 'csv')
+		await writeJsonFile(path.join(file.dir, 'annotations.json'), file.annotations ?? {});
 }
 
 async function writeStoredAccount(root: string, file: StoredAccountFile): Promise<void> {
@@ -165,21 +166,18 @@ async function writeStoredAccount(root: string, file: StoredAccountFile): Promis
 			path.join(file.dir, 'account.json'),
 			null
 		);
-		await persistStoredAccount({
-			...file,
-			account: current?.account ?? file.account,
-			checkpoints: current?.checkpoints ?? file.checkpoints,
-			reference_checkpoint: current ? current.reference_checkpoint : file.reference_checkpoint,
-			ignored_statement_checkpoints:
-				current?.ignored_statement_checkpoints ?? file.ignored_statement_checkpoints
-		});
+		await writeAccountJson(
+			{
+				...file,
+				account: current?.account ?? file.account,
+				checkpoints: current?.checkpoints ?? file.checkpoints,
+				reference_checkpoint: current ? current.reference_checkpoint : file.reference_checkpoint,
+				ignored_statement_checkpoints:
+					current?.ignored_statement_checkpoints ?? file.ignored_statement_checkpoints
+			},
+			true
+		);
 	});
-}
-
-async function persistStoredAccount(file: StoredAccountFile): Promise<void> {
-	await writeAccountJson(file);
-	if (file.account.source === 'csv')
-		await writeJsonFile(path.join(file.dir, 'annotations.json'), file.annotations ?? {});
 }
 
 function* storedTransactionMetadata(file: StoredAccountFile) {
@@ -267,14 +265,12 @@ export async function createAccount(
 		dir: path.join(repo, 'accounts', id),
 		checkpoints: input.initial_checkpoint ? [{ ...input.initial_checkpoint, id: randomUUID() }] : []
 	};
-	if (account.source === 'manual') file.transactions = [];
-	else file.annotations = {};
 	await withAccountWrite(repo, async () => {
 		if (account.source === 'csv') {
 			validateCsvAccountIdentity(account, await listStoredAccounts(repo));
 			await mkdir(path.join(file.dir, 'statements'), { recursive: true });
 		}
-		await persistStoredAccount(file);
+		await writeAccountJson(file, true);
 	});
 	await commitData(repo, `data: create account ${id}`);
 	return account;
@@ -287,17 +283,14 @@ export async function updateAccount(
 ): Promise<Account> {
 	const repo = await repoRoot(root);
 	const { account } = await updateAccountFile(repo, id, async (file) => {
-		const current = file.account;
-		const next: Account = {
-			...current,
-			name: patch.name ?? current.name,
-			notes: 'notes' in patch ? patch.notes : current.notes
-		};
-		if (next.source === 'csv') {
-			Object.assign(next, normalizeCsvAccountSettings({ ...next, ...patch }));
-			validateCsvAccountIdentity(next, await listStoredAccounts(repo));
+		const { account } = file;
+		if (account.source === 'csv') {
+			Object.assign(account, normalizeCsvAccountSettings({ ...account, ...patch }));
+			validateCsvAccountIdentity(account, await listStoredAccounts(repo));
 		}
-		file.account = { ...next, updated_at: now() };
+		account.name = patch.name ?? account.name;
+		if ('notes' in patch) account.notes = patch.notes;
+		account.updated_at = now();
 		return true;
 	});
 	await commitData(repo, `data: update account ${id}`);
@@ -926,20 +919,6 @@ export async function readDocument(documentPath: string, root?: string): Promise
 
 export async function writeAccountFile(root: string, file: StoredAccountFile): Promise<void> {
 	await writeStoredAccount(root, file);
-}
-
-export async function writeAccountJsonOnly(
-	accountId: string,
-	account: Account,
-	root?: string
-): Promise<void> {
-	const repo = await repoRoot(root);
-	await withAccountWrite(repo, async () => {
-		const file = await readStoredAccount(repo, accountId);
-		if (!file) throw new Error('Account not found');
-		file.account = account;
-		await persistStoredAccount(file);
-	});
 }
 
 export function validateAllocations(amount: number, allocations: ProjectAllocation[]): void {
