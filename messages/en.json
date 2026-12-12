@@ -165,7 +165,7 @@
 	"import_pick_account": "Could not identify an account from this statement. Select an account and try again.",
 	"import_ccp_missing_number": "No account number was found in the CCP statement header.",
 	"import_ccp_mismatch": "The CCP statement account number does not match the selected account.",
-	"import_ccp_conflict": "This CCP account number is assigned to another account or matches multiple accounts.",
+	"import_ccp_ambiguous": "This masked CCP account number matches multiple accounts. Select an account and try again.",
 	"import_sumup_conflict": "One or more SumUp email addresses are assigned to another account or match multiple accounts.",
 	"import_missing_date": "The CSV has no valid statement or transaction date.",
 	"import_filename_conflict": "A different statement already uses this generated filename.",
