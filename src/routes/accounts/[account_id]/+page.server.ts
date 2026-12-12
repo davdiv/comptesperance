@@ -3,17 +3,20 @@ import { m } from '#lib/paraglide/messages.js';
 import { error, fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { requireWrite } from '#lib/server/auth.ts';
+import { readCsvAccountFields } from '#lib/server/csv-accounts.ts';
 import { parseDecimalToCents } from '#lib/server/money.ts';
 import { getAccountWithTotals, listIssues, listTransactions } from '#lib/server/queries.ts';
 import {
 	createManualTransaction,
+	readStoredAccountById,
 	updateAccount,
 	addManualCheckpoint,
 	deleteManualCheckpoint,
+	setReferenceCheckpoint,
 	setStatementCheckpointIgnored
 } from '#lib/server/repository.ts';
 
-export const load: PageServerLoad = async ({ params, url }) => {
+export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const account = await getAccountWithTotals(params.account_id);
 	if (!account) error(404, 'Account not found');
 	const state = await transactionFilterState(
@@ -21,20 +24,41 @@ export const load: PageServerLoad = async ({ params, url }) => {
 		{ account_id: params.account_id },
 		{ include_transfers: true }
 	);
-	const [transactions, issues] = await Promise.all([
+	const [transactions, issues, stored] = await Promise.all([
 		listTransactions(state.filters),
-		listIssues(account.account_id)
+		listIssues(account.account_id),
+		account.source === 'csv' && locals.user.canWrite
+			? readStoredAccountById(account.account_id)
+			: null
 	]);
 	return {
 		...state,
 		...transactions,
 		account,
 		issues,
+		csvSettings: stored
+			? {
+					csv_format: stored.account.csv_format,
+					ccp_account_number: stored.account.ccp_account_number,
+					sumup_emails: stored.account.sumup_emails,
+					upload_groups: stored.account.upload_groups
+				}
+			: undefined,
 		checkpointId: url.searchParams.get('checkpoint')
 	};
 };
 
 export const actions: Actions = {
+	set_reference_checkpoint: async ({ request, locals, params }) => {
+		requireWrite(locals.user);
+		const form = await request.formData();
+		try {
+			await setReferenceCheckpoint(params.account_id, String(form.get('checkpoint_id') ?? ''));
+		} catch {
+			return fail(400, { error: m.checkpoint_reference_invalid() });
+		}
+		return { ok: true };
+	},
 	set_checkpoint_ignored: async ({ request, locals, params }) => {
 		requireWrite(locals.user);
 		const form = await request.formData();
@@ -85,7 +109,8 @@ export const actions: Actions = {
 		try {
 			await updateAccount(params.account_id, {
 				name: name || undefined,
-				notes: String(form.get('notes') ?? '').trim() || undefined
+				notes: String(form.get('notes') ?? '').trim() || undefined,
+				...(form.has('csv_format') ? readCsvAccountFields(form) : {})
 			});
 		} catch (e) {
 			return fail(400, { error: e instanceof Error ? e.message : 'Update failed' });

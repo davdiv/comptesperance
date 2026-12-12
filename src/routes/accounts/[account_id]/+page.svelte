@@ -7,6 +7,7 @@
 	import { accountSourceLabel, checkpointSourceLabel } from '#lib/labels.ts';
 	import CheckpointPanel from '#lib/components/CheckpointPanel.svelte';
 	import Alert from '#lib/components/Alert.svelte';
+	import CsvAccountFields from '#lib/components/CsvAccountFields.svelte';
 	import ReferenceFields from '#lib/components/ReferenceFields.svelte';
 	import FormPanel from '#lib/components/FormPanel.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
@@ -25,7 +26,7 @@
 		>
 	{/snippet}
 	{#snippet actions()}
-		{#if data.user.canWrite && account.source === 'csv'}
+		{#if account.source === 'csv' && data.canUploadStatements}
 			<a href="/import" class="btn-secondary">{m.nav_import()}</a>
 		{/if}
 	{/snippet}
@@ -79,6 +80,7 @@
 	checkpoints={account.checkpoints}
 	canWrite={data.user.canWrite}
 	selectedId={data.checkpointId}
+	referenceId={account.reference_checkpoint}
 />
 
 {#if data.user.canWrite}
@@ -166,6 +168,9 @@
 					>{account.notes ?? ''}</textarea
 				></label
 			>
+			{#if data.csvSettings}
+				<CsvAccountFields settings={data.csvSettings} />
+			{/if}
 			<div class="sm:col-span-2 lg:col-span-4"><button class="btn">{m.common_save()}</button></div>
 		</form>
 	</details>

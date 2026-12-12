@@ -21,6 +21,7 @@ export interface AccountWithTotals extends AccountTotals, BalanceResult {
 	name: string;
 	notes?: string;
 	source: AccountSource;
+	reference_checkpoint?: string;
 }
 
 export interface TransactionView extends CachedTransaction {
@@ -160,7 +161,7 @@ export async function listAccountsWithTotals(
 	const rows = db
 		.prepare(
 			`SELECT
-				a.id, a.name, a.notes, a.source,
+				a.id, a.name, a.notes, a.source, a.reference_checkpoint,
 				COALESCE(SUM(CASE WHEN t.excluded = 0 AND t.amount_cents > 0 THEN t.amount_cents ELSE 0 END), 0) AS incoming_cents,
 				COALESCE(SUM(CASE WHEN t.excluded = 0 AND t.amount_cents < 0 THEN t.amount_cents ELSE 0 END), 0) AS outgoing_cents,
 				COUNT(t.id) AS transaction_count
@@ -193,15 +194,17 @@ export async function listAccountsWithTotals(
 		}));
 		const incoming = Number(row.incoming_cents);
 		const outgoing = Number(row.outgoing_cents);
+		const reference = stringOrNull(row.reference_checkpoint) ?? undefined;
 		return {
 			account_id: String(row.id),
 			name: String(row.name),
 			notes: stringOrNull(row.notes) ?? undefined,
 			source: row.source as AccountSource,
+			reference_checkpoint: reference,
 			incoming_cents: incoming,
 			outgoing_cents: outgoing,
 			transaction_count: Number(row.transaction_count),
-			...calculateBalance(checkpoints, transactions)
+			...calculateBalance(checkpoints, transactions, reference)
 		};
 	});
 }

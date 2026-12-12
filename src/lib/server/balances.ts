@@ -18,17 +18,39 @@ export interface BalanceTransaction {
 	excluded?: boolean;
 }
 
+function compareCheckpointTie(a: BalanceCheckpoint, b: BalanceCheckpoint): number {
+	return (
+		Number(b.source === 'statement') - Number(a.source === 'statement') || a.id.localeCompare(b.id)
+	);
+}
+
+export function selectBalanceAnchor(
+	checkpoints: BalanceCheckpoint[],
+	referenceCheckpoint?: string
+): BalanceCheckpoint | null {
+	let anchor: BalanceCheckpoint | null = null;
+	for (const checkpoint of checkpoints) {
+		if (checkpoint.ignored) continue;
+		if (checkpoint.id === referenceCheckpoint) return checkpoint;
+		if (
+			!anchor ||
+			checkpoint.date < anchor.date ||
+			(checkpoint.date === anchor.date && compareCheckpointTie(checkpoint, anchor) < 0)
+		)
+			anchor = checkpoint;
+	}
+	return anchor;
+}
+
 export function calculateBalance(
 	checkpoints: BalanceCheckpoint[],
-	transactions: BalanceTransaction[]
+	transactions: BalanceTransaction[],
+	referenceCheckpoint?: string
 ): BalanceResult {
 	const ordered = [...checkpoints].sort(
-		(a, b) =>
-			b.date.localeCompare(a.date) ||
-			Number(b.source === 'statement') - Number(a.source === 'statement') ||
-			a.id.localeCompare(b.id)
+		(a, b) => b.date.localeCompare(a.date) || compareCheckpointTie(a, b)
 	);
-	const anchor = ordered.find((checkpoint) => !checkpoint.ignored) ?? null;
+	const anchor = selectBalanceAnchor(checkpoints, referenceCheckpoint);
 	const included = transactions.filter((transaction) => !transaction.excluded);
 	const currentBalanceDate = included.reduce<string | null>((latest, transaction) => {
 		const date = transaction.date.slice(0, 10);

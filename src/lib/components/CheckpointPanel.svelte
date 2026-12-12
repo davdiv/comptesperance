@@ -8,9 +8,18 @@
 	const {
 		checkpoints,
 		canWrite,
-		selectedId
-	}: { checkpoints: ReconciledCheckpoint[]; canWrite: boolean; selectedId?: string | null } =
-		$props();
+		selectedId,
+		referenceId
+	}: {
+		checkpoints: ReconciledCheckpoint[];
+		canWrite: boolean;
+		selectedId?: string | null;
+		referenceId?: string;
+	} = $props();
+	const primary = $derived(
+		checkpoints.find((checkpoint) => checkpoint.is_anchor) ?? checkpoints[0]
+	);
+	const history = $derived(checkpoints.filter((checkpoint) => checkpoint !== primary));
 </script>
 
 {#snippet checkpointTable(rows: ReconciledCheckpoint[])}
@@ -65,28 +74,39 @@
 								</div>{/if}
 						</td>
 						{#if canWrite}<td
-								>{#if checkpoint.source === 'manual'}<form
-										method="POST"
-										action="?/delete_checkpoint"
-										onsubmit={(event) => {
-											if (!confirm(m.common_confirm_delete())) event.preventDefault();
-										}}
-									>
-										<input type="hidden" name="checkpoint_id" value={checkpoint.id} />
-										<button class="btn-icon text-red-700" aria-label={m.common_delete()}
-											><Icon name="trash" /></button
+								><div class="flex flex-wrap items-center gap-2">
+									{#if !checkpoint.ignored && checkpoint.id !== referenceId}
+										<form method="POST" action="?/set_reference_checkpoint">
+											<input type="hidden" name="checkpoint_id" value={checkpoint.id} />
+											<button class="btn-secondary btn-sm">{m.checkpoint_use_as_reference()}</button
+											>
+										</form>
+									{/if}
+									{#if checkpoint.source === 'manual'}<form
+											method="POST"
+											action="?/delete_checkpoint"
+											onsubmit={(event) => {
+												if (!confirm(m.common_confirm_delete())) event.preventDefault();
+											}}
 										>
-									</form>{:else}<form method="POST" action="?/set_checkpoint_ignored">
-										<input type="hidden" name="checkpoint_id" value={checkpoint.id} />
-										<input
-											type="hidden"
-											name="ignored"
-											value={checkpoint.ignored ? 'false' : 'true'}
-										/>
-										<button class="btn-secondary btn-sm"
-											>{checkpoint.ignored ? m.checkpoint_restore() : m.checkpoint_ignore()}</button
-										>
-									</form>{/if}</td
+											<input type="hidden" name="checkpoint_id" value={checkpoint.id} />
+											<button class="btn-icon text-red-700" aria-label={m.common_delete()}
+												><Icon name="trash" /></button
+											>
+										</form>{:else}<form method="POST" action="?/set_checkpoint_ignored">
+											<input type="hidden" name="checkpoint_id" value={checkpoint.id} />
+											<input
+												type="hidden"
+												name="ignored"
+												value={checkpoint.ignored ? 'false' : 'true'}
+											/>
+											<button class="btn-secondary btn-sm"
+												>{checkpoint.ignored
+													? m.checkpoint_restore()
+													: m.checkpoint_ignore()}</button
+											>
+										</form>{/if}
+								</div></td
 							>{/if}
 					</tr>
 				{/each}</tbody
@@ -97,18 +117,20 @@
 
 <section id="checkpoints" class="card mb-6">
 	<div class="card-header"><h2 class="card-title">{m.checkpoints_title()}</h2></div>
-	{#if checkpoints.length}
-		{@render checkpointTable(checkpoints.slice(0, 1))}
-		{#if checkpoints.length > 1}
+	{#if primary}
+		{@render checkpointTable([primary])}
+		{#if history.length}
 			<details
 				class="border-t border-stone-100"
-				open={checkpoints.slice(1).some((item) => item.id === selectedId)}
+				open={history.some((item) => item.id === selectedId)}
 			>
 				<summary
 					class="cursor-pointer px-5 py-3 text-sm font-medium text-stone-600 hover:bg-stone-50"
-					>{m.checkpoint_history({ count: checkpoints.length - 1 })}</summary
+					>{primary === checkpoints[0]
+						? m.checkpoint_history({ count: history.length })
+						: m.checkpoint_other_history({ count: history.length })}</summary
 				>
-				{@render checkpointTable(checkpoints.slice(1))}
+				{@render checkpointTable(history)}
 			</details>
 		{/if}
 	{:else}<EmptyState message={m.checkpoint_empty()} />{/if}

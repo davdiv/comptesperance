@@ -14,7 +14,7 @@ import { enrichSumupSales } from './csv/sumup';
 import { readConfig } from './config';
 import { getEnv } from './env';
 import { statusFingerprint } from './git';
-import { statementCheckpointKey } from './statement-checkpoints';
+import { toStatementBalanceCheckpoint } from '#lib/server/statement-checkpoints.ts';
 import {
 	ensureDataRepo,
 	listDocuments,
@@ -81,6 +81,7 @@ async function rebuildDatabase(root: string, dbPath: string, fingerprint: string
 			name TEXT NOT NULL,
 			notes TEXT,
 			source TEXT NOT NULL,
+			reference_checkpoint TEXT,
 			created_at TEXT NOT NULL,
 			updated_at TEXT NOT NULL
 		);
@@ -179,8 +180,8 @@ async function rebuildDatabase(root: string, dbPath: string, fingerprint: string
 	insertMeta.run('built_at', new Date().toISOString());
 
 	const insertAccount = db.prepare(`
-		INSERT INTO accounts (id, name, notes, source, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?)
+		INSERT INTO accounts (id, name, notes, source, reference_checkpoint, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
 	`);
 	const insertTransaction = db.prepare(`
 		INSERT INTO transactions (
@@ -205,6 +206,7 @@ async function rebuildDatabase(root: string, dbPath: string, fingerprint: string
 			account.name,
 			account.notes ?? null,
 			account.source,
+			accountFile.reference_checkpoint ?? null,
 			account.created_at,
 			account.updated_at
 		);
@@ -239,24 +241,22 @@ async function rebuildDatabase(root: string, dbPath: string, fingerprint: string
 					continue;
 				}
 				const parsed = parseCsvStatement(content, format);
-				if (
-					format === 'ccp' &&
-					parsed.account?.statement_date &&
-					parsed.account.closing_balance_cents !== null
-				) {
+				const checkpoint = toStatementBalanceCheckpoint(
+					parsed,
+					relativeFile,
+					content,
+					accountFile.ignored_statement_checkpoints
+				);
+				if (checkpoint) {
 					insertCheckpoint.run(
 						account.id,
-						'statement:' + relativeFile,
-						parsed.account.statement_date,
-						parsed.account.closing_balance_cents,
-						'statement',
+						checkpoint.id,
+						checkpoint.date,
+						checkpoint.balance_cents,
+						checkpoint.source,
 						null,
-						relativeFile,
-						Number(
-							accountFile.ignored_statement_checkpoints?.includes(
-								statementCheckpointKey(content)
-							) ?? false
-						)
+						checkpoint.statement_file ?? null,
+						Number(checkpoint.ignored)
 					);
 				}
 				for (const error of parsed.errors) {

@@ -38,9 +38,13 @@ export async function writeBinaryFile(filePath: string, data: Uint8Array): Promi
 	await writeFile(filePath, data);
 }
 
-export async function writeTextFile(filePath: string, data: string): Promise<void> {
+export async function writeTextFile(
+	filePath: string,
+	data: string,
+	flag: 'w' | 'wx' = 'w'
+): Promise<void> {
 	await mkdir(path.dirname(filePath), { recursive: true });
-	await writeFile(filePath, data, 'utf8');
+	await writeFile(filePath, data, { encoding: 'utf8', flag });
 }
 
 export async function removeFile(filePath: string): Promise<void> {

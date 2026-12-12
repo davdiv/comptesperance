@@ -26,7 +26,7 @@ beforeEach(() => {
 		CREATE TABLE projects (id TEXT, name TEXT, description TEXT, budgets_json TEXT, created_at TEXT, updated_at TEXT);
  CREATE TABLE categories (id TEXT, name TEXT, kind TEXT DEFAULT 'income', archived INTEGER DEFAULT 0);
  CREATE TABLE payment_modes (id TEXT, name TEXT);
-		CREATE TABLE accounts (id TEXT, name TEXT, source TEXT DEFAULT 'manual');
+		CREATE TABLE accounts (id TEXT, name TEXT, source TEXT DEFAULT 'manual', reference_checkpoint TEXT);
 		CREATE TABLE third_parties (id TEXT, name TEXT);
 		CREATE TABLE project_allocations (project_id TEXT, account_id TEXT, transaction_id TEXT, amount_cents INTEGER, note TEXT);
 		CREATE TABLE transactions (
