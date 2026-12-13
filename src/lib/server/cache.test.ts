@@ -556,7 +556,9 @@ it('guesses active CSV payment modes, but annotations including explicit empty v
 	}
 	await mutateConfig('paymentModes', { id: 'virement', name: 'Virement', archived: true }, root);
 	vi.mocked(statusFingerprint).mockResolvedValue('archived');
-	const unannotated = parseCsvStatement(content, 'ccp').transactions[1];
+	const unannotated = parseCsvStatement(content, 'ccp').transactions.find(
+		(t) => t.id !== transaction.id && t.label.includes('VIREMENT')
+	)!;
 	expect((await getTransaction(account.id, unannotated.id))?.payment_mode_id).toBe('');
 });
 

@@ -137,7 +137,10 @@ async function readStoredAccount(root: string, id: string): Promise<StoredAccoun
 		transactions: parsed.transactions ?? [],
 		checkpoints: parsed.checkpoints ?? [],
 		reference_checkpoint: parsed.reference_checkpoint,
-		ignored_statement_checkpoints: parsed.ignored_statement_checkpoints ?? []
+		ignored_statement_checkpoints: parsed.ignored_statement_checkpoints ?? [],
+		...(parsed.statement_date_formats
+			? { statement_date_formats: parsed.statement_date_formats }
+			: {})
 	};
 	if (account.source === 'csv') {
 		file.annotations = await readJsonFile<Record<string, TransactionAnnotation>>(
@@ -154,7 +157,10 @@ async function writeAccountJson(file: StoredAccountFile, withAnnotations = false
 		transactions: file.transactions ?? [],
 		checkpoints: file.checkpoints ?? [],
 		reference_checkpoint: file.reference_checkpoint,
-		ignored_statement_checkpoints: file.ignored_statement_checkpoints ?? []
+		ignored_statement_checkpoints: file.ignored_statement_checkpoints ?? [],
+		...(file.statement_date_formats && Object.keys(file.statement_date_formats).length
+			? { statement_date_formats: file.statement_date_formats }
+			: {})
 	} satisfies AccountFile);
 	if (withAnnotations && file.account.source === 'csv')
 		await writeJsonFile(path.join(file.dir, 'annotations.json'), file.annotations ?? {});
@@ -173,7 +179,8 @@ async function writeStoredAccount(root: string, file: StoredAccountFile): Promis
 				checkpoints: current?.checkpoints ?? file.checkpoints,
 				reference_checkpoint: current ? current.reference_checkpoint : file.reference_checkpoint,
 				ignored_statement_checkpoints:
-					current?.ignored_statement_checkpoints ?? file.ignored_statement_checkpoints
+					current?.ignored_statement_checkpoints ?? file.ignored_statement_checkpoints,
+				statement_date_formats: current?.statement_date_formats ?? file.statement_date_formats
 			},
 			true
 		);
@@ -945,9 +952,9 @@ async function findCsvTransaction(file: StoredAccountFile, id: string) {
 		const content = await readTextFile(safeJoin(file.dir, 'statements', relative));
 		const format = detectCsvFormat(content);
 		if (!format) continue;
-		const transaction = parseCsvStatement(content, format).transactions.find(
-			(item) => item.id === id
-		);
+		const transaction = parseCsvStatement(content, format, {
+			ccpDateFormat: file.statement_date_formats?.[relative]
+		}).transactions.find((item) => item.id === id);
 		if (transaction) return transaction;
 	}
 	throw new Error('Transaction not found');
@@ -1017,7 +1024,8 @@ async function readStatementCheckpointKey(file: StoredAccountFile, id: string, l
 	if (listed && !(await listCsvStatements(file.dir)).includes(name))
 		throw new Error('Checkpoint not found');
 	const content = await readTextFile(safeJoin(file.dir, 'statements', name));
-	if (!getStatementCheckpoint(parseCcpStatement(content))) throw new Error('Checkpoint not found');
+	if (!getStatementCheckpoint(parseCcpStatement(content, file.statement_date_formats?.[name])))
+		throw new Error('Checkpoint not found');
 	return statementCheckpointKey(content);
 }
 

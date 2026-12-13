@@ -386,6 +386,77 @@ it('scopes account-page import links, preselects requested accounts, and require
 	expect(canUploadCsv(writer(), { ...allowed, csv_format: undefined })).toBe(false);
 });
 
+it('rejects ambiguous CCP dates on Auto, accepts an explicit date format, and persists it for cache rebuilds', async () => {
+	const bank = await csvAccount('ccp', 'Bank', { ccp_account_number: '****1234' });
+	const user = writer();
+	const ambiguous = [
+		'"Compte";"Compte";****1234;05/06/2026;;100.50',
+		'03/04/2026;VIREMENT;VIR;TEST;03/04/2026;100.50'
+	].join('\n');
+
+	expect(await post(bank.id, ambiguous, user)).toMatchObject({
+		status: 400,
+		data: { error: m.import_ccp_date_format_ambiguous() }
+	});
+	expect(await post(bank.id, ambiguous, user, { ccp_date_format: 'invalid' })).toMatchObject({
+		status: 400,
+		data: { error: m.import_ccp_date_format_invalid() }
+	});
+
+	const imported = await post(bank.id, ambiguous, user, { ccp_date_format: 'mm/dd/yyyy' });
+	expect(imported).toMatchObject({ ok: true, result: { transactions: 1, duplicate: false } });
+	const fileName = path.basename((imported as { result: { path: string } }).result.path);
+	expect((await readStoredAccountById(bank.id, root))?.statement_date_formats).toEqual({
+		[fileName]: 'mm/dd/yyyy'
+	});
+
+	const accountPage = await loadAccount({
+		locals: { user },
+		params: { account_id: bank.id },
+		url: new URL(`http://localhost/accounts/${bank.id}`)
+	} as Parameters<typeof loadAccount>[0]);
+	expect(accountPage?.account.current_balance_cents).toBe(10050);
+	expect(accountPage?.account.current_balance_date).toBe('2026-05-06');
+	expect(accountPage?.transactions).toMatchObject([{ date: '2026-03-04', amount_cents: 10050 }]);
+});
+
+it('uses auto-detection by default and omits statement_date_formats when auto-detection already picks the right format', async () => {
+	const bank = await csvAccount('ccp', 'Auto Bank', { ccp_account_number: '****1234' });
+	const user = writer();
+	const isoExport = [
+		'"Compte";"Compte";****1234;2026/09/28;;150.00',
+		'2026/09/25;VIREMENT;VIR;ISO;2026/09/25;150.00'
+	].join('\n');
+	const imported = await post(bank.id, isoExport, user, { ccp_date_format: 'yyyy/mm/dd' });
+	expect(imported).toMatchObject({ ok: true, result: { transactions: 1, duplicate: false } });
+	expect((await readStoredAccountById(bank.id, root))?.statement_date_formats).toBeUndefined();
+
+	const accountPage = await loadAccount({
+		locals: { user },
+		params: { account_id: bank.id },
+		url: new URL(`http://localhost/accounts/${bank.id}`)
+	} as Parameters<typeof loadAccount>[0]);
+	expect(accountPage?.account.current_balance_cents).toBe(15000);
+	expect(accountPage?.account.current_balance_date).toBe('2026-09-28');
+	expect(accountPage?.transactions).toMatchObject([{ date: '2026-09-25', amount_cents: 15000 }]);
+});
+
+it('rejects a mismatched explicit CCP date format instead of committing partial transactions', async () => {
+	const bank = await csvAccount('ccp', 'Mismatch Bank', { ccp_account_number: '****1234' });
+	const user = writer();
+	const partial = [
+		'"Compte";"Compte";****1234;15/09/2026;;150,00',
+		'05/09/2026;VIREMENT;VIR;FIRST;05/09/2026;100,00',
+		'14/09/2026;VIREMENT;VIR;SECOND;14/09/2026;50,00'
+	].join('\n');
+
+	expect(await post(bank.id, partial, user, { ccp_date_format: 'mm/dd/yyyy' })).toMatchObject({
+		status: 400,
+		data: { error: m.import_ccp_date_format_invalid() }
+	});
+	expect(await readdir(statements(bank.id))).toEqual([]);
+});
+
 function session(groups: string, cookie?: string) {
 	const user = getSessionUser({
 		request: new Request('http://localhost/import', {

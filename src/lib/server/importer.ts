@@ -2,7 +2,7 @@ import path from 'node:path';
 import { createHmac, randomBytes } from 'node:crypto';
 import { error } from '@sveltejs/kit';
 import { m } from '#lib/paraglide/messages.js';
-import type { Account, BalanceCheckpoint } from '#lib/types.ts';
+import type { Account, BalanceCheckpoint, CcpDateFormat } from '#lib/types.ts';
 import {
 	detectCsvFormat,
 	parseCsvStatement,
@@ -32,6 +32,7 @@ interface ImportOptions {
 	user?: SessionUser;
 	confirm?: 'save' | 'import';
 	confirmationKey?: string;
+	ccpDateFormat?: CcpDateFormat;
 }
 
 export class ImportConfirmationRequired extends Error {
@@ -72,7 +73,7 @@ async function importStatement(
 	repo: string,
 	accountId: string | null,
 	content: string,
-	{ user, confirm, confirmationKey }: ImportOptions
+	{ user, confirm, confirmationKey, ccpDateFormat }: ImportOptions
 ) {
 	if (confirm === 'save') requireWrite(user ?? null);
 	const accounts = (await listStoredAccounts(repo)).filter(
@@ -90,7 +91,7 @@ async function importStatement(
 	const format = detectCsvFormat(content);
 	if (!format) throw new Error(m.import_unsupported());
 	if (selected) requireAccountFormat(selected.account, format);
-	const parsed = parseCsvStatement(content, format);
+	const parsed = parseCsvStatement(content, format, { ccpDateFormat });
 	if (parsed.transactions.length === 0 && parsed.errors.length > 0) {
 		throw new Error(parsed.errors.join(' '));
 	}
@@ -156,10 +157,16 @@ async function importStatement(
 			return false;
 		}
 		if (reference) file.reference_checkpoint = reference;
+		const saveDateFormat =
+			format === 'ccp' &&
+			!!ccpDateFormat &&
+			parseCsvStatement(content, 'ccp').dateFormat !== ccpDateFormat;
+		if (saveDateFormat)
+			file.statement_date_formats = { ...file.statement_date_formats, [name]: ccpDateFormat };
 		const saveIdentity = confirm === 'save' && identity;
 		if (saveIdentity)
 			file.account = { ...current, ...saveIdentity, updated_at: new Date().toISOString() };
-		return !!reference || !!saveIdentity;
+		return !!reference || !!saveIdentity || saveDateFormat;
 	}).catch(async (err) => {
 		if (created) await removeFile(target);
 		throw err;
@@ -192,7 +199,7 @@ async function referenceForImport(
 		const existing = await readTextFile(path.join(file.dir, 'statements', relative));
 		try {
 			const checkpoint = toStatementBalanceCheckpoint(
-				parseCcpStatement(existing),
+				parseCcpStatement(existing, file.statement_date_formats?.[relative]),
 				relative,
 				existing,
 				ignoredKeys

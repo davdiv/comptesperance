@@ -1,5 +1,18 @@
 export type AccountSource = 'csv' | 'manual';
 export type CsvFormat = 'ccp' | 'sumup';
+export const CCP_DATE_FORMATS = [
+	'dd/mm/yyyy',
+	'mm/dd/yyyy',
+	'yyyy/mm/dd',
+	'dd/mm/yy',
+	'mm/dd/yy',
+	'yy/mm/dd'
+] as const;
+export type CcpDateFormat = (typeof CCP_DATE_FORMATS)[number];
+
+export function isCcpDateFormat(value: unknown): value is CcpDateFormat {
+	return typeof value === 'string' && (CCP_DATE_FORMATS as readonly string[]).includes(value);
+}
 
 export interface CsvAccountSettings {
 	csv_format?: CsvFormat;
@@ -67,6 +80,7 @@ export interface AccountFile {
 	checkpoints?: ManualCheckpoint[];
 	reference_checkpoint?: string;
 	ignored_statement_checkpoints?: string[];
+	statement_date_formats?: Record<string, CcpDateFormat>;
 	transactions?: ManualTransaction[];
 	annotations?: Record<string, TransactionAnnotation>;
 }
