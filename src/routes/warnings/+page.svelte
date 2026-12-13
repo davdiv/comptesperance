@@ -27,7 +27,12 @@
 			<article class="flex gap-3 p-4 sm:p-5">
 				<Icon name="alert" class="mt-0.5 size-5 text-amber-600" />
 				<div class="min-w-0 flex-1 space-y-1 [overflow-wrap:anywhere]">
-					<a class="row-link" href={warning.href}>{labels[warning.kind]}</a>
+					{#if warning.href !== '/import' || data.canUploadStatements}<a
+							class="row-link"
+							href={warning.href}
+						>
+							{labels[warning.kind]}
+						</a>{:else}<p class="font-medium text-stone-900">{labels[warning.kind]}</p>{/if}
 					<p class="text-sm font-medium">{warning.subject ?? m.nav_import()}</p>
 					{#if warning.detail}<p class="text-sm whitespace-pre-wrap text-stone-500">
 							{warning.detail}

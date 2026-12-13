@@ -165,9 +165,17 @@ it('paginates the complete warning list with stale-page recovery and escapes imp
 	const last = await page('offset=999');
 	expect(last).toMatchObject({ total: 115, offset: 100 });
 	expect(last.rows).toHaveLength(15);
-	const html = render(Warnings, { props: { data: last } as never }).body;
+	const html = render(Warnings, {
+		props: { data: { ...last, canUploadStatements: false } } as never
+	}).body;
 	expect(html).not.toContain('<script>unsafe');
 	expect(html).toContain('&lt;script>unsafe&lt;/script>');
 	expect(html).toContain('aria-label="Warnings"');
 	expect(html.match(/<article/g)).toHaveLength(15);
+	expect(html).not.toContain('href="/import"');
+
+	const writableHtml = render(Warnings, {
+		props: { data: { ...last, canUploadStatements: true } } as never
+	}).body;
+	expect(writableHtml).toContain('href="/import"');
 });

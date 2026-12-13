@@ -3,6 +3,7 @@ import { getEnv } from './env';
 import { identityForUser } from './commit-author';
 import { m } from '#lib/paraglide/messages.js';
 import type { Account } from '#lib/types.ts';
+import { isCsvFormat } from './csv-accounts';
 
 export const EDIT_MODE_COOKIE = 'comptes_edit_mode';
 
@@ -70,6 +71,7 @@ export function requireWrite(user: SessionUser | null): asserts user is SessionU
 export function canUploadCsv(user: SessionUser, account: Account): boolean {
 	return (
 		account.source === 'csv' &&
+		isCsvFormat(account.csv_format) &&
 		(user.canWrite || !!account.upload_groups?.some((group) => user.groups.includes(group)))
 	);
 }

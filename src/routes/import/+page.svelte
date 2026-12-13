@@ -8,6 +8,7 @@
 	const { data, form }: PageProps = $props();
 	let retainedFile = $state(false);
 	const confirmation = $derived(form?.confirmation);
+	const selectedAccountId = $derived(confirmation?.accountId ?? data.selectedAccountId);
 </script>
 
 <div class="max-w-2xl space-y-6">
@@ -40,10 +41,10 @@
 				<label class="field">
 					<span class="field-label">{m.import_account()}</span>
 					<select name="account_id" class="control">
-						<option value="" selected={!confirmation}>{m.import_auto_account()}</option>
+						<option value="" selected={!selectedAccountId}>{m.import_auto_account()}</option>
 						{#each data.accounts as account (account.id)}<option
 								value={account.id}
-								selected={confirmation?.accountId === account.id}
+								selected={selectedAccountId === account.id}
 							>
 								{account.name} ({account.format === 'ccp' ? 'CCP' : 'SumUp'})
 							</option>{/each}

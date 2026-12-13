@@ -2,7 +2,7 @@ import { transactionFilterState } from '#lib/server/transaction-list.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { error, fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
-import { requireWrite } from '#lib/server/auth.ts';
+import { canUploadCsv, requireWrite } from '#lib/server/auth.ts';
 import { readCsvAccountFields } from '#lib/server/csv-accounts.ts';
 import { parseDecimalToCents } from '#lib/server/money.ts';
 import { getAccountWithTotals, listIssues, listTransactions } from '#lib/server/queries.ts';
@@ -27,23 +27,23 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const [transactions, issues, stored] = await Promise.all([
 		listTransactions(state.filters),
 		listIssues(account.account_id),
-		account.source === 'csv' && locals.user.canWrite
-			? readStoredAccountById(account.account_id)
-			: null
+		account.source === 'csv' ? readStoredAccountById(account.account_id) : null
 	]);
 	return {
 		...state,
 		...transactions,
 		account,
 		issues,
-		csvSettings: stored
-			? {
-					csv_format: stored.account.csv_format,
-					ccp_account_number: stored.account.ccp_account_number,
-					sumup_emails: stored.account.sumup_emails,
-					upload_groups: stored.account.upload_groups
-				}
-			: undefined,
+		canUploadCsv: !!stored && canUploadCsv(locals.user, stored.account),
+		csvSettings:
+			stored && locals.user.canWrite
+				? {
+						csv_format: stored.account.csv_format,
+						ccp_account_number: stored.account.ccp_account_number,
+						sumup_emails: stored.account.sumup_emails,
+						upload_groups: stored.account.upload_groups
+					}
+				: undefined,
 		checkpointId: url.searchParams.get('checkpoint')
 	};
 };
