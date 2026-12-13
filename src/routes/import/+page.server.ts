@@ -1,6 +1,7 @@
 import { fail, isHttpError } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { m } from '#lib/paraglide/messages.js';
+import { isCcpDateFormat } from '#lib/types.ts';
 import { canUploadCsv } from '#lib/server/auth.ts';
 import { ImportConfirmationRequired, importCsvFile } from '#lib/server/importer.ts';
 import { listStoredAccounts } from '#lib/server/repository.ts';
@@ -20,6 +21,13 @@ export const actions: Actions = {
 	default: async ({ request, locals }) => {
 		const form = await request.formData();
 		const accountId = String(form.get('account_id') ?? '') || null;
+		const rawDateFormat = String(form.get('ccp_date_format') ?? '').trim();
+		const ccpDateFormat = rawDateFormat
+			? isCcpDateFormat(rawDateFormat)
+				? rawDateFormat
+				: null
+			: undefined;
+		if (ccpDateFormat === null) return fail(400, { error: m.import_ccp_date_format_invalid() });
 		const file = form.get('file');
 		const confirm = form.get('confirm');
 		if (!file || typeof file === 'string' || !file.size)
@@ -28,7 +36,8 @@ export const actions: Actions = {
 			const result = await importCsvFile(accountId, await file.text(), {
 				user: locals.user,
 				confirm: confirm === 'save' || confirm === 'import' ? confirm : undefined,
-				confirmationKey: String(form.get('confirmation_key') ?? '')
+				confirmationKey: String(form.get('confirmation_key') ?? ''),
+				ccpDateFormat
 			});
 			return { ok: true, result };
 		} catch (e) {

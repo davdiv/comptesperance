@@ -1,14 +1,32 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { CCP_DATE_FORMATS, type CcpDateFormat } from '#lib/types.ts';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Alert from '#lib/components/Alert.svelte';
 	import type { PageProps } from './$types';
 
 	const { data, form }: PageProps = $props();
 	let retainedFile = $state(false);
+	let chosenAccountId = $state<string | null>(null);
 	const confirmation = $derived(form?.confirmation);
-	const selectedAccountId = $derived(confirmation?.accountId ?? data.selectedAccountId);
+	const selectedAccountId = $derived(
+		confirmation?.accountId ?? chosenAccountId ?? data.selectedAccountId
+	);
+	const selectedAccount = $derived(
+		data.accounts.find((account) => account.id === selectedAccountId)
+	);
+	const showCcpDateFormat = $derived(
+		selectedAccount
+			? selectedAccount.format === 'ccp'
+			: data.accounts.some((account) => account.format === 'ccp')
+	);
+	const locale = $derived(getLocale());
+	function dateFormatLabel(format: CcpDateFormat): string {
+		const upper = format.toUpperCase();
+		return locale === 'fr' ? upper.replaceAll('D', 'J').replaceAll('Y', 'A') : upper;
+	}
 </script>
 
 <div class="max-w-2xl space-y-6">
@@ -34,13 +52,19 @@
 			use:enhance={() =>
 				async ({ result, update }) => {
 					retainedFile = result.type === 'success' && !!result.data?.confirmation;
-					await update({ reset: !retainedFile });
+					const reset = result.type === 'success' && !retainedFile;
+					if (reset) chosenAccountId = null;
+					await update({ reset });
 				}}
 		>
 			<div class="space-y-4" hidden={retainedFile && !!confirmation}>
 				<label class="field">
 					<span class="field-label">{m.import_account()}</span>
-					<select name="account_id" class="control">
+					<select
+						name="account_id"
+						class="control"
+						onchange={(event) => (chosenAccountId = event.currentTarget.value)}
+					>
 						<option value="" selected={!selectedAccountId}>{m.import_auto_account()}</option>
 						{#each data.accounts as account (account.id)}<option
 								value={account.id}
@@ -51,6 +75,18 @@
 					</select>
 					<span class="text-xs text-stone-600">{m.import_auto_account_help()}</span>
 				</label>
+				{#if showCcpDateFormat}
+					<label class="field">
+						<span class="field-label">{m.import_ccp_date_format()}</span>
+						<select name="ccp_date_format" class="control">
+							<option value="">{m.import_auto_account()}</option>
+							{#each CCP_DATE_FORMATS as format (format)}
+								<option value={format}>{dateFormatLabel(format)}</option>
+							{/each}
+						</select>
+						<span class="text-xs text-stone-600">{m.import_ccp_date_format_help()}</span>
+					</label>
+				{/if}
 				<label class="field">
 					<span class="field-label">{m.import_file()}</span>
 					<input type="file" name="file" accept=".csv,text/csv" required class="file-input" />

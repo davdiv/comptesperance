@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import type { BalanceCheckpoint } from '#lib/types.ts';
+import type { BalanceCheckpoint, CcpDateFormat } from '#lib/types.ts';
 import {
 	detectCsvFormat,
 	parseCsvStatement,
@@ -20,8 +20,12 @@ export function listCsvStatements(accountDir: string): Promise<string[]> {
 	);
 }
 
-export function parseCcpStatement(content: string): ParsedCsvStatement | undefined {
-	if (detectCsvFormat(content) === 'ccp') return parseCsvStatement(content, 'ccp');
+export function parseCcpStatement(
+	content: string,
+	ccpDateFormat?: CcpDateFormat
+): ParsedCsvStatement | undefined {
+	if (detectCsvFormat(content) === 'ccp')
+		return parseCsvStatement(content, 'ccp', { ccpDateFormat });
 }
 
 export function getStatementCheckpoint(parsed?: ParsedCsvStatement) {

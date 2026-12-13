@@ -245,7 +245,9 @@ async function rebuildDatabase(root: string, dbPath: string, fingerprint: string
 					insertIssue.run(account.id, relativeFile, 'Unsupported CSV format.');
 					continue;
 				}
-				const parsed = parseCsvStatement(content, format);
+				const parsed = parseCsvStatement(content, format, {
+					ccpDateFormat: accountFile.statement_date_formats?.[relativeFile]
+				});
 				const checkpoint = toStatementBalanceCheckpoint(
 					parsed,
 					relativeFile,

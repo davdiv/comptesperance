@@ -121,7 +121,9 @@ async function isUsed(
 				const content = await readTextFile(path.join(dir, 'statements', statement));
 				const format = detectCsvFormat(content);
 				if (!format) continue;
-				for (const transaction of parseCsvStatement(content, format).transactions) {
+				for (const transaction of parseCsvStatement(content, format, {
+					ccpDateFormat: file.statement_date_formats?.[statement]
+				}).transactions) {
 					const effectiveValue =
 						annotations[transaction.id]?.[field] ??
 						(field === 'payment_mode_id'
