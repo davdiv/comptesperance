@@ -1,7 +1,11 @@
 import { expect, it, vi } from 'vitest';
 import { parseTransactionFilters, transactionWhere, visiblePage } from './transaction-filters';
 import { filterHref, NO_CATEGORY, resetFilterHref } from '#lib/transaction-filters.ts';
-import { thirdPartyPerspective, transactionFilterState } from './transaction-list';
+import {
+	thirdPartyPerspective,
+	thirdPartyQueryFilters,
+	transactionFilterState
+} from './transaction-list';
 vi.mock('./queries', () => ({
 	listAccountsWithTotals: vi.fn().mockResolvedValue([]),
 	listThirdPartiesWithCounts: vi.fn().mockResolvedValue([]),
@@ -103,6 +107,47 @@ it('filters visible rows before pagination without changing the underlying match
 		hidden_transfer_count: 1
 	});
 	expect(items).toHaveLength(3);
+});
+it('parses and validates min/max amount filters and generates inclusive signed SQL bounds', () => {
+	expect(
+		parseTransactionFilters(new URL('http://localhost/?amount_min=-100,50&amount_max=0'))
+	).toMatchObject({
+		amount_min: '-100,50',
+		amount_max: '0'
+	});
+	expect(
+		parseTransactionFilters(new URL('http://localhost/?amount_min=bad&amount_max=12.345'))
+	).toEqual({
+		limit: 50,
+		offset: 0
+	});
+	expect(transactionWhere({ amount_min: '-100,50', amount_max: '0' })).toEqual({
+		where: ['t.amount_cents >= ?', 't.amount_cents <= ?'],
+		params: [-10050, 0]
+	});
+	expect(transactionWhere({ amount_min: '0' })).toEqual({
+		where: ['t.amount_cents >= ?'],
+		params: [0]
+	});
+	expect(transactionWhere({ amount_min: 'invalid' })).toEqual({ where: [], params: [] });
+	expect(resetFilterHref('/transactions?amount_min=-10&amount_max=50&mode=custom')).toBe(
+		'/transactions?mode=custom'
+	);
+});
+it('inverts signed amount bounds for third-party perspective queries', () => {
+	expect(thirdPartyQueryFilters({ amount_min: '10', amount_max: '50.25' })).toEqual({
+		amount_min: '-50.25',
+		amount_max: '-10.00'
+	});
+	expect(thirdPartyQueryFilters({ amount_min: '0' })).toEqual({
+		amount_min: undefined,
+		amount_max: '0'
+	});
+	expect(thirdPartyQueryFilters({ search: 'cake' })).toEqual({
+		search: 'cake',
+		amount_min: undefined,
+		amount_max: undefined
+	});
 });
 it('negates third-party transactions, allocations and total, swapping incoming/outgoing without mutation', () => {
 	const result = {

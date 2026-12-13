@@ -669,6 +669,35 @@ describe('transaction date filters', () => {
 		expect((await listTransactions({ date_to: '2026-10-03' })).total).toBe(0);
 	});
 });
+describe('transaction amount filters', () => {
+	it('filters signed amounts inclusively by min and max', async () => {
+		for (const [id, cents] of [
+			['neg-big', -10050],
+			['neg-small', -500],
+			['zero', 0],
+			['pos-small', 1250],
+			['pos-big', 5000]
+		] as const) {
+			db.prepare('INSERT INTO transactions (account_id, id, amount_cents) VALUES (?, ?, ?)').run(
+				'cash',
+				id,
+				cents
+			);
+		}
+		expect(
+			(await listTransactions({ amount_min: '0' })).transactions.map((t) => t.id).sort()
+		).toEqual(['pos-big', 'pos-small', 'zero']);
+		expect(
+			(await listTransactions({ amount_max: '0' })).transactions.map((t) => t.id).sort()
+		).toEqual(['neg-big', 'neg-small', 'zero']);
+		expect(
+			(await listTransactions({ amount_min: '-100,50', amount_max: '12.50' })).transactions
+				.map((t) => t.id)
+				.sort()
+		).toEqual(['neg-big', 'neg-small', 'pos-small', 'zero']);
+		expect((await listTransactions({ amount_min: '100', amount_max: '50' })).total).toBe(0);
+	});
+});
 it('lists linked transactions for each document including shared files', async () => {
 	vi.mocked(listDocuments).mockResolvedValue([
 		{ path: 'documents/shared.pdf', name: 'shared.pdf', size: 1, modified_at: '' },

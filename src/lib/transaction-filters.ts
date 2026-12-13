@@ -4,6 +4,8 @@ export const filterFields = [
 	'third_party_id',
 	'date_from',
 	'date_to',
+	'amount_min',
+	'amount_max',
 	'category_id',
 	'payment_mode_id',
 	'project_id',
@@ -20,6 +22,8 @@ export interface TransactionFilters {
 	third_party_id?: string;
 	date_from?: string;
 	date_to?: string;
+	amount_min?: string;
+	amount_max?: string;
 	category_id?: string;
 	payment_mode_id?: string;
 	project_id?: string;

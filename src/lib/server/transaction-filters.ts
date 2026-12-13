@@ -1,5 +1,6 @@
 import { filterFields, NO_CATEGORY, type TransactionFilters } from '#lib/transaction-filters.ts';
 import { PAGE_SIZE, paginate } from '#lib/pagination.ts';
+import { parseDecimalToCents } from './money';
 export function parseTransactionFilters(
 	url: URL,
 	fixed: Partial<TransactionFilters> = {},
@@ -21,6 +22,10 @@ export function parseTransactionFilters(
 				new Date(value).toISOString().slice(0, 10) !== value)
 		)
 			delete filters[field];
+	}
+	for (const field of ['amount_min', 'amount_max'] as const) {
+		const value = filters[field];
+		if (value && parseDecimalToCents(value) === null) delete filters[field];
 	}
 	if (!['allocated', 'unallocated', 'partial'].includes(filters.allocation_status ?? ''))
 		delete filters.allocation_status;
@@ -59,6 +64,16 @@ export function transactionWhere(filters: TransactionFilters) {
 	if (filters.date_to) {
 		where.push("t.date < date(?, '+1 day')");
 		params.push(filters.date_to);
+	}
+	const amountMin = parseDecimalToCents(filters.amount_min);
+	if (amountMin !== null) {
+		where.push('t.amount_cents >= ?');
+		params.push(amountMin);
+	}
+	const amountMax = parseDecimalToCents(filters.amount_max);
+	if (amountMax !== null) {
+		where.push('t.amount_cents <= ?');
+		params.push(amountMax);
 	}
 	if (filters.project_id) {
 		where.push(

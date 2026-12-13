@@ -1,4 +1,5 @@
 import { parseTransactionFilters } from './transaction-filters';
+import { parseDecimalToCents } from './money';
 import {
 	listAccountsWithTotals,
 	listThirdPartiesWithCounts,
@@ -23,6 +24,18 @@ export async function transactionFilterState(
 		filterUrl: url.pathname + url.search,
 		filterOptions: { accounts, thirdParties, projects },
 		includeTransfers: !!filters.include_transfers
+	};
+}
+export function thirdPartyQueryFilters(filters: TransactionFilters): TransactionFilters {
+	const negate = (value?: string) => {
+		const cents = parseDecimalToCents(value);
+		if (cents === null) return undefined;
+		return cents === 0 ? '0' : (-cents / 100).toFixed(2);
+	};
+	return {
+		...filters,
+		amount_min: negate(filters.amount_max),
+		amount_max: negate(filters.amount_min)
 	};
 }
 export function thirdPartyPerspective(result: Awaited<ReturnType<typeof listTransactions>>) {
