@@ -26,8 +26,10 @@
 		</span>
 	{/snippet}
 	{#snippet actions()}
-		{#if account.source === 'csv' && data.canUploadStatements}
-			<a href="/import" class="btn-secondary">{m.nav_import()}</a>
+		{#if data.canUploadCsv}
+			<a href="/import?account={encodeURIComponent(account.account_id)}" class="btn-secondary">
+				{m.nav_import()}
+			</a>
 		{/if}
 	{/snippet}
 </PageHeader>

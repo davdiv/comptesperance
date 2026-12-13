@@ -4,16 +4,15 @@ import { m } from '#lib/paraglide/messages.js';
 import { canUploadCsv } from '#lib/server/auth.ts';
 import { ImportConfirmationRequired, importCsvFile } from '#lib/server/importer.ts';
 import { listStoredAccounts } from '#lib/server/repository.ts';
-import { isCsvFormat } from '#lib/server/csv-accounts.ts';
 
-export const load: PageServerLoad = async ({ locals }) => {
-	const accounts = await listStoredAccounts();
+export const load: PageServerLoad = async ({ locals, url }) => {
+	const accounts = (await listStoredAccounts())
+		.filter(({ account }) => canUploadCsv(locals.user, account))
+		.map(({ account }) => ({ id: account.id, name: account.name, format: account.csv_format }));
+	const requested = url.searchParams.get('account');
 	return {
-		accounts: accounts
-			.filter(
-				({ account }) => canUploadCsv(locals.user, account) && isCsvFormat(account.csv_format)
-			)
-			.map(({ account }) => ({ id: account.id, name: account.name, format: account.csv_format }))
+		accounts,
+		selectedAccountId: accounts.some((account) => account.id === requested) ? requested : ''
 	};
 };
 

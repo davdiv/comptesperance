@@ -2,9 +2,10 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { render } from 'svelte/server';
 import { m } from '#lib/paraglide/messages.js';
 import type { CsvAccountSettings, CsvFormat } from '#lib/types.ts';
-import { getSessionUser } from '#lib/server/auth.ts';
+import { canUploadCsv, getSessionUser } from '#lib/server/auth.ts';
 import { commitAll, git } from '#lib/server/git.ts';
 import { ImportConfirmationRequired, importCsvFile } from '#lib/server/importer.ts';
 import {
@@ -15,12 +16,17 @@ import {
 	updateAccount
 } from '#lib/server/repository.ts';
 import { readTextFile } from '#lib/server/store.ts';
+import { load as loadLayout } from '../../routes/+layout.server';
+import { load as loadAccount } from '../../routes/accounts/[account_id]/+page.server';
 import { actions, load } from '../../routes/import/+page.server';
+import ImportPage from '../../routes/import/+page.svelte';
+import AccountPage from '../../routes/accounts/[account_id]/+page.svelte';
 
 vi.mock('#lib/server/git.ts', () => ({
 	commitAll: vi.fn().mockResolvedValue(true),
 	git: vi.fn().mockResolvedValue({ stdout: '', stderr: '' }),
-	ensureGitRepo: vi.fn()
+	ensureGitRepo: vi.fn(),
+	statusFingerprint: vi.fn(async (dir: string) => dir)
 }));
 vi.mock(import('#lib/server/store.ts'), async (importOriginal) => {
 	const store = await importOriginal();
@@ -34,6 +40,7 @@ let root: string;
 beforeEach(async () => {
 	root = await mkdtemp(path.join(tmpdir(), 'comptesperance-import-'));
 	vi.stubEnv('DATA_REPO_PATH', root);
+	vi.stubEnv('CACHE_DB_PATH', path.join(root, 'cache.sqlite'));
 	vi.stubEnv('AUTH_DISABLED', 'false');
 	vi.stubEnv('AUTH_READONLY_GROUP', 'comptes-readonly');
 	vi.stubEnv('AUTH_READWRITE_GROUP', 'comptes-readwrite');
@@ -272,8 +279,12 @@ it('lists eligible accounts and enforces scoped upload access for explicit and A
 	await updateAccount(blocked.id, { ccp_account_number: '****1234' }, root);
 
 	const user = session('comptes-readonly, uploaders');
-	const accounts = await load({ locals: { user } } as Parameters<typeof load>[0]);
+	const accounts = await load({
+		locals: { user },
+		url: new URL('http://localhost/import')
+	} as Parameters<typeof load>[0]);
 	expect(accounts?.accounts).toEqual([{ id: allowed.id, name: 'Allowed', format: 'sumup' }]);
+	expect(accounts?.selectedAccountId).toBe('');
 	const before = vi.mocked(commitAll).mock.calls.length;
 	for (const [id, content, uploader] of [
 		[blocked.id, ccp, user],
@@ -319,6 +330,60 @@ it('denies unauthorized uploads before inspecting unsupported CSV content', asyn
 	expect((await post('', unsupported, reader))?.status).toBe(403);
 	expect((await post(blocked.id, unsupported, user))?.status).toBe(403);
 	expect((await post('', unsupported, user))?.status).toBe(400);
+});
+
+it('scopes account-page import links, preselects requested accounts, and requires a CSV format', async () => {
+	const allowed = await csvAccount('sumup', 'Allowed', { upload_groups: ['uploaders'] });
+	const blocked = await csvAccount('ccp', 'Blocked');
+	const user = session('comptes-readonly, uploaders');
+
+	const allowedData = await loadAccount({
+		locals: { user },
+		params: { account_id: allowed.id },
+		url: new URL(`http://localhost/accounts/${allowed.id}`)
+	} as Parameters<typeof loadAccount>[0]);
+	const blockedData = await loadAccount({
+		locals: { user },
+		params: { account_id: blocked.id },
+		url: new URL(`http://localhost/accounts/${blocked.id}`)
+	} as Parameters<typeof loadAccount>[0]);
+	expect(allowedData?.canUploadCsv).toBe(true);
+	expect(blockedData?.canUploadCsv).toBe(false);
+
+	const layout = await loadLayout({
+		locals: { user },
+		url: new URL('http://localhost/')
+	} as Parameters<typeof loadLayout>[0]);
+	expect(layout?.canUploadStatements).toBe(true);
+
+	const allowedHtml = render(AccountPage, {
+		props: { data: { ...layout, ...allowedData }, form: null } as never
+	}).body;
+	const blockedHtml = render(AccountPage, {
+		props: { data: { ...layout, ...blockedData }, form: null } as never
+	}).body;
+	expect(allowedHtml).toContain(`href="/import?account=${encodeURIComponent(allowed.id)}"`);
+	expect(blockedHtml).not.toContain('href="/import');
+
+	const preselected = await load({
+		locals: { user },
+		url: new URL(`http://localhost/import?account=${encodeURIComponent(allowed.id)}`)
+	} as Parameters<typeof load>[0]);
+	expect(preselected?.selectedAccountId).toBe(allowed.id);
+	const importHtml = render(ImportPage, {
+		props: { data: { ...layout, ...preselected }, form: null } as never
+	}).body;
+	expect(importHtml).toContain(`value="${allowed.id}" selected`);
+
+	for (const query of [`account=${encodeURIComponent(blocked.id)}`, 'account=missing']) {
+		const fallback = await load({
+			locals: { user },
+			url: new URL(`http://localhost/import?${query}`)
+		} as Parameters<typeof load>[0]);
+		expect(fallback?.selectedAccountId).toBe('');
+	}
+
+	expect(canUploadCsv(writer(), { ...allowed, csv_format: undefined })).toBe(false);
 });
 
 function session(groups: string, cookie?: string) {
