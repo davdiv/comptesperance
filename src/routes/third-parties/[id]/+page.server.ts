@@ -1,4 +1,8 @@
-import { transactionFilterState, thirdPartyPerspective } from '#lib/server/transaction-list.ts';
+import {
+	transactionFilterState,
+	thirdPartyPerspective,
+	thirdPartyQueryFilters
+} from '#lib/server/transaction-list.ts';
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { requireWrite } from '#lib/server/auth.ts';
@@ -9,7 +13,7 @@ export const load: PageServerLoad = async ({ params, url }) => {
 	const state = await transactionFilterState(url, { third_party_id: params.id });
 	const [party, result] = await Promise.all([
 		readThirdParty(params.id),
-		listTransactions(state.filters)
+		listTransactions(thirdPartyQueryFilters(state.filters))
 	]);
 	if (!party) error(404, 'Third party not found');
 	return {

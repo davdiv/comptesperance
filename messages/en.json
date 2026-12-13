@@ -82,6 +82,8 @@
 	"common_reset": "Reset",
 	"date_from": "From date",
 	"date_to": "To date",
+	"amount_min": "Min amount",
+	"amount_max": "Max amount",
 	"transaction_details": "Details",
 	"raw_csv": "Raw CSV",
 	"danger_zone": "Danger zone",

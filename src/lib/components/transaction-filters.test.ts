@@ -16,7 +16,18 @@ it('collapses empty filters, opens active ones and hides fixed fields', () => {
 	expect(html).toContain(' open');
 	expect(html).not.toContain('name="third_party_id"');
 	expect(html).toContain('name="search"');
+	expect(html).toContain('name="amount_min"');
+	expect(html).toContain('name="amount_max"');
 	expect(html).toContain('name="mode" value="custom"');
+	const withAmount = render(TransactionFilters, {
+		props: {
+			current: '/transactions?amount_min=-10&amount_max=50',
+			filters: { amount_min: '-10', amount_max: '50' }
+		}
+	}).body;
+	expect(withAmount).toContain(' open');
+	expect(withAmount).toContain('value="-10"');
+	expect(withAmount).toContain('value="50"');
 });
 it('adds a filter while retaining navigation and renders fixed dimensions as text', () => {
 	const props = {

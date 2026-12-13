@@ -96,6 +96,24 @@
 			value={filters.date_to ?? ''}
 		/>
 	</label>
+	{#if !hidden.has('amount_min')}<label class="field">
+			<span class="field-label">{m.amount_min()}</span><input
+				class="control"
+				inputmode="decimal"
+				name="amount_min"
+				placeholder="-100.00"
+				value={filters.amount_min ?? ''}
+			/>
+		</label>{/if}
+	{#if !hidden.has('amount_max')}<label class="field">
+			<span class="field-label">{m.amount_max()}</span><input
+				class="control"
+				inputmode="decimal"
+				name="amount_max"
+				placeholder="100.00"
+				value={filters.amount_max ?? ''}
+			/>
+		</label>{/if}
 	<ReferenceFields
 		categories={config.categories}
 		paymentModes={config.paymentModes}

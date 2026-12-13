@@ -82,6 +82,8 @@
 	"common_reset": "Réinitialiser",
 	"date_from": "Du",
 	"date_to": "Au",
+	"amount_min": "Montant min",
+	"amount_max": "Montant max",
 	"transaction_details": "Détails",
 	"raw_csv": "CSV brut",
 	"danger_zone": "Zone de danger",
