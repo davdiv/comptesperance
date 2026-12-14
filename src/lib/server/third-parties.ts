@@ -28,7 +28,7 @@ type EmailSource = Pick<ParsedTransaction, 'record_type' | 'attributes'>;
 /** Customer e-mail of a transaction; fee rows have none, refunds inherit it from their sale. */
 export function transactionEmail(transaction: EmailSource, parent?: EmailSource): string | null {
 	if (transaction.record_type === 'fee') return null;
-	const email = transaction.attributes?.customer_email || transaction.attributes?.email;
+	const email = transaction.attributes?.customer_email;
 	if (email) return email.trim().toLowerCase();
 	return parent ? transactionEmail(parent) : null;
 }
