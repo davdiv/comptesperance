@@ -31,11 +31,11 @@
 			/>
 		</label>
 		<label class="field sm:col-span-2">
-			<span class="field-label">{m.third_party_emails()}</span><input
+			<span class="field-label">{m.third_party_emails()}</span><textarea
 				name="emails"
+				rows="2"
 				value={emails}
-				class="control"
-			/>
+				class="control"></textarea>
 			<span class="text-xs text-stone-600">{m.third_party_emails_help()}</span>
 		</label>
 	{/if}
