@@ -239,7 +239,7 @@ describe('Stripe payments export', () => {
 		expect(transactions.find((item) => item.id === 'someId1')).toMatchObject({
 			excluded: true,
 			status: 'Failed',
-			attributes: { decline_reason: 'expired_card', fee_cents: '0' }
+			attributes: { decline_reason: 'expired_card', fee_cents: '0', payout_cents: '0' }
 		});
 		expect(transactions.some((item) => item.id.startsWith('someId1:'))).toBe(false);
 		const sale = transactions.find((item) => item.id === 'someId2')!;

@@ -145,7 +145,7 @@ export function parseStripeReport(
 			total_amount_cents: String(amount),
 			fee_cents: String(fee),
 			refunded_cents: String(refunded),
-			payout_cents: String(amount - fee - refunded)
+			payout_cents: String(captured ? amount - fee - refunded : 0)
 		};
 		for (const field of TEXT_ATTRIBUTES) {
 			const value = row.get(field);
