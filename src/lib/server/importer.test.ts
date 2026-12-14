@@ -576,3 +576,17 @@ it('counts new, updated and unchanged transactions when importing overlapping St
 		unchanged: 3
 	});
 });
+
+it('counts a changed SumUp sale as updated', async () => {
+	const account = await csvAccount('sumup', 'SumUp counts');
+	await updateAccount(account.id, { sumup_emails: ['t.duval@example.com'] }, root);
+	expect(await importCsvFile(account.id, sumup, { root })).toMatchObject({ added: 4 });
+	const changed = sumup
+		.replace('TZZZ90001,Vente,Accepté', 'TZZZ90001,Vente,Annulé')
+		.replace('2026-09-28,SUMUP PID9000007', '2026-09-29,SUMUP PID9000008');
+	expect(await importCsvFile(account.id, changed, { root })).toMatchObject({
+		added: 0,
+		updated: 2,
+		unchanged: 1
+	});
+});
