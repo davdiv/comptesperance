@@ -155,7 +155,7 @@
 	"import_account": "Compte",
 	"import_file": "Fichier CSV",
 	"import_submit": "Importer",
-	"import_success": "Import terminé.",
+	"import_success": "Import terminé. {added} nouvelles transactions, {updated} mises à jour et {unchanged} inchangées.",
 	"import_already_imported": "Ce relevé a déjà été importé. Rien n’a changé.",
 	"import_auto_account": "Auto",
 	"import_auto_account_help": "Le mode Auto utilise le numéro de compte CCP, les adresses e-mail SumUp ou les libellés de relevé Stripe connus. Sélectionnez le compte pour un premier import.",

@@ -2,7 +2,7 @@ import path from 'node:path';
 import { createHmac, randomBytes } from 'node:crypto';
 import { error } from '@sveltejs/kit';
 import { m } from '#lib/paraglide/messages.js';
-import type { Account, BalanceCheckpoint, DateFormat } from '#lib/types.ts';
+import type { Account, BalanceCheckpoint, DateFormat, ParsedTransaction } from '#lib/types.ts';
 import {
 	detectCsvFormat,
 	parseCsvStatement,
@@ -22,7 +22,9 @@ import {
 } from '#lib/server/repository.ts';
 import {
 	listCsvStatements,
+	mergeStatementTransactions,
 	parseCcpStatement,
+	readStatementTransactions,
 	statementCheckpointKey,
 	toStatementBalanceCheckpoint
 } from '#lib/server/statement-checkpoints.ts';
@@ -119,7 +121,16 @@ async function importStatement(
 		) {
 			await commitWithProjectOutputs(repo, commitMessage);
 		}
-		return { path: relative, format, transactions: 0, errors: [], duplicate: true };
+		return {
+			path: relative,
+			format,
+			transactions: 0,
+			added: 0,
+			updated: 0,
+			unchanged: 0,
+			errors: [],
+			duplicate: true
+		};
 	};
 	for (const file of await listCsvStatements(dir))
 		if (hash === importContentHash(await readTextFile(path.join(statementsDir, file))))
@@ -127,6 +138,7 @@ async function importStatement(
 
 	const name = `${date}-${hash.slice(0, 16)}.csv`;
 	const target = path.join(statementsDir, name);
+	const counts = await importCounts(accountFile, name, format, parsed);
 	let created = false;
 	await updateAccountFile(repo, account.id, async (file) => {
 		const { account: current } = file;
@@ -178,9 +190,33 @@ async function importStatement(
 		path: path.relative(repo, target),
 		format,
 		transactions: parsed.transactions.length,
+		...counts,
 		errors: parsed.errors,
 		duplicate: false
 	};
+}
+
+async function importCounts(
+	{ dir, statement_date_formats }: StoredAccountFile,
+	file: string,
+	format: CsvFormat,
+	parsed: ParsedCsvStatement
+) {
+	const byId = await readStatementTransactions(dir, statement_date_formats);
+	const previous = new Map([...byId].map(([id, { transaction }]) => [id, transaction]));
+	mergeStatementTransactions(byId, file, format, parsed.transactions);
+	const comparable = (transaction: ParsedTransaction) =>
+		JSON.stringify({ ...transaction, raw: undefined });
+	const counts = { added: 0, updated: 0, unchanged: 0 };
+	for (const transaction of parsed.transactions) {
+		const before = previous.get(transaction.id);
+		const after = byId.get(transaction.id)?.transaction;
+		if (!before) counts.added++;
+		else if (after === transaction && comparable(before) !== comparable(transaction))
+			counts.updated++;
+		else counts.unchanged++;
+	}
+	return counts;
 }
 
 async function referenceForImport(

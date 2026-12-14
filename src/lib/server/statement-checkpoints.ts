@@ -1,12 +1,13 @@
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import type { BalanceCheckpoint, DateFormat } from '#lib/types.ts';
+import type { BalanceCheckpoint, DateFormat, ParsedTransaction } from '#lib/types.ts';
 import {
 	detectCsvFormat,
 	parseCsvStatement,
+	type CsvFormat,
 	type ParsedCsvStatement
 } from '#lib/server/csv/index.ts';
-import { listFilesRecursive } from '#lib/server/store.ts';
+import { listFilesRecursive, readTextFile } from '#lib/server/store.ts';
 
 export const STATEMENT_CHECKPOINT_PREFIX = 'statement:';
 
@@ -18,6 +19,57 @@ export function listCsvStatements(accountDir: string): Promise<string[]> {
 	return listFilesRecursive(path.join(accountDir, 'statements'), (name) =>
 		name.toLowerCase().endsWith('.csv')
 	);
+}
+
+export interface StatementTransaction {
+	transaction: ParsedTransaction;
+	sourceFiles: Set<string>;
+	fileDate: string;
+}
+
+export function statementFileDate(file: string): string {
+	return /^\d{4}-\d{2}-\d{2}/.exec(path.basename(file))?.[0] ?? '';
+}
+
+/** The first version of an id wins, except Stripe rows, where the latest-dated file wins. */
+export function mergeStatementTransactions(
+	byId: Map<string, StatementTransaction>,
+	file: string,
+	format: CsvFormat,
+	transactions: ParsedTransaction[]
+): void {
+	const fileDate = statementFileDate(file);
+	for (const transaction of transactions) {
+		const existing = byId.get(transaction.id);
+		if (!existing) {
+			byId.set(transaction.id, { transaction, sourceFiles: new Set([file]), fileDate });
+			continue;
+		}
+		existing.sourceFiles.add(file);
+		if (format === 'stripe' && fileDate > existing.fileDate) {
+			existing.transaction = transaction;
+			existing.fileDate = fileDate;
+		}
+	}
+}
+
+export async function readStatementTransactions(
+	accountDir: string,
+	dateFormats: Record<string, DateFormat> = {}
+): Promise<Map<string, StatementTransaction>> {
+	const byId = new Map<string, StatementTransaction>();
+	for (const file of await listCsvStatements(accountDir)) {
+		try {
+			const content = await readTextFile(path.join(accountDir, 'statements', file));
+			const format = detectCsvFormat(content);
+			if (!format) continue;
+			const parsed = parseCsvStatement(content, format, { dateFormat: dateFormats[file] });
+			mergeStatementTransactions(byId, file, format, parsed.transactions);
+		} catch {
+			// Unreadable statements are reported by the cache rebuild.
+		}
+	}
+	return byId;
 }
 
 export function parseCcpStatement(

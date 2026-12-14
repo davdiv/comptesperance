@@ -535,3 +535,30 @@ async function post(
 		locals: { user }
 	} as Parameters<typeof actions.default>[0]);
 }
+
+it('counts new, updated and unchanged transactions when importing overlapping Stripe exports', async () => {
+	const account = await csvAccount('stripe', 'Stripe counts');
+	await updateAccount(account.id, { stripe_descriptors: ['MYASSOCIATION'] }, root);
+	const [header, ...rows] = stripe.trim().split('\n');
+	const paid = rows.find((row) => row.startsWith('someLongId,'))!;
+	const charge = (refunded: string, date: string) =>
+		`someId2,20/11/2026 18:23,400,${refunded},eur,TRUE,400,${refunded},eur,,,"11,45",${date},MYASSOCIATION,Refunded,Payment complete.,0,otherId2,,,c@d.com,,`;
+	const older = [header, charge('100', '21/11/2026 09:58')].join('\n');
+	const newer = [header, paid, charge('400', '22/11/2026 09:58')].join('\n');
+	expect(await importCsvFile(account.id, older, { root })).toMatchObject({
+		added: 3,
+		updated: 0,
+		unchanged: 0
+	});
+	expect(await importCsvFile(account.id, newer, { root })).toMatchObject({
+		added: 2,
+		updated: 2,
+		unchanged: 1
+	});
+	expect(await importCsvFile(account.id, `${older}\n`, { root })).toMatchObject({
+		duplicate: false,
+		added: 0,
+		updated: 0,
+		unchanged: 3
+	});
+});
