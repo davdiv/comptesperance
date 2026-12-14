@@ -26,6 +26,10 @@
 	>
 		{#snippet meta()}{#each data.party.aliases as alias, i (i)}<span class="badge badge-neutral">
 					{alias}
+				</span>{/each}{#each data.party.emails ?? [] as email (email)}<span
+					class="badge badge-neutral"
+				>
+					{email}
 				</span>{/each}{/snippet}
 	</PageHeader>
 	{#if form?.error}<Alert tone="error">{form.error}</Alert>{/if}
@@ -86,6 +90,14 @@
 						value={data.party.aliases.join(', ')}
 						class="control md:col-span-2"
 					/>
+				</label>
+				<label class="field sm:col-span-2">
+					<span class="field-label">{m.third_party_emails()}</span><input
+						name="emails"
+						value={data.party.emails?.join(', ') ?? ''}
+						class="control"
+					/>
+					<span class="text-xs text-stone-600">{m.third_party_emails_help()}</span>
 				</label>
 				<button class="btn sm:col-span-2 sm:w-fit">{m.common_save()}</button>
 			</form>

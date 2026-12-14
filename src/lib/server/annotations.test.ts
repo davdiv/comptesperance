@@ -36,7 +36,7 @@ it('keeps unchanged defaults dynamic but persists changed, cleared or existing e
 		const form = new FormData();
 		form.set('category_id', category);
 		form.set('payment_mode_id', mode);
-		expect(editedClassification(transaction, form)).toEqual(expected);
+		expect(editedClassification(transaction, form)).toMatchObject(expected);
 	}
 	const form = new FormData();
 	form.set('category_id', 'frais-bancaires');
@@ -46,5 +46,22 @@ it('keeps unchanged defaults dynamic but persists changed, cleared or existing e
 			{ ...transaction, category_is_guessed: false, payment_mode_is_guessed: false },
 			form
 		)
-	).toEqual({ category_id: 'frais-bancaires', payment_mode_id: 'carte' });
+	).toMatchObject({ category_id: 'frais-bancaires', payment_mode_id: 'carte' });
+});
+it('keeps an unchanged e-mail match computed but persists a changed, cleared or explicit third party', () => {
+	const matched = { ...transaction, third_party_id: 'jane', third_party_is_guessed: true };
+	const edited = (party: string, base = matched) => {
+		const form = new FormData();
+		form.set('third_party_id', party);
+		return editedClassification(base, form).third_party_id;
+	};
+	expect(edited('jane')).toBeUndefined();
+	expect(edited('john')).toBe('john');
+	expect(edited('')).toBeNull();
+	expect(edited('jane', { ...matched, third_party_is_guessed: false })).toBe('jane');
+	expect(annotationFromTransaction(matched).third_party_id).toBeUndefined();
+	expect(
+		annotationFromTransaction({ ...matched, third_party_id: null, third_party_is_guessed: false })
+			.third_party_id
+	).toBeNull();
 });

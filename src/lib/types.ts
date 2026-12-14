@@ -101,6 +101,7 @@ export interface ThirdParty {
 	id: string;
 	name: string;
 	aliases: string[];
+	emails?: string[];
 }
 
 export interface ParsedTransaction {
@@ -122,6 +123,8 @@ export interface CachedTransaction extends ParsedTransaction {
 	source: AccountSource;
 	source_files: string[];
 	third_party_id: string | null;
+	third_party_is_guessed: boolean;
+	email: string | null;
 	notes: string;
 	category_id: string;
 	payment_mode_id: string;

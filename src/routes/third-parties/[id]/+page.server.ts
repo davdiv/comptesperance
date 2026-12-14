@@ -8,6 +8,7 @@ import type { Actions, PageServerLoad } from './$types';
 import { requireWrite } from '#lib/server/auth.ts';
 import { listTransactions } from '#lib/server/queries.ts';
 import { deleteThirdParty, readThirdParty, updateThirdParty } from '#lib/server/repository.ts';
+import { readThirdPartyFields } from '#lib/server/third-parties.ts';
 
 export const load: PageServerLoad = async ({ params, url }) => {
 	const state = await transactionFilterState(url, { third_party_id: params.id });
@@ -27,20 +28,9 @@ export const load: PageServerLoad = async ({ params, url }) => {
 export const actions: Actions = {
 	update: async ({ request, locals, params }) => {
 		requireWrite(locals.user);
-		const form = await request.formData();
-		const aliases = [
-			...new Set(
-				String(form.get('aliases') ?? '')
-					.split(/[\n,]/)
-					.map((alias) => alias.trim())
-					.filter(Boolean)
-			)
-		];
+		const { name, aliases, emails } = readThirdPartyFields(await request.formData());
 		try {
-			await updateThirdParty(params.id, {
-				name: String(form.get('name') ?? '').trim() || undefined,
-				aliases
-			});
+			await updateThirdParty(params.id, { name: name || undefined, aliases, emails });
 		} catch (e) {
 			return fail(400, { error: e instanceof Error ? e.message : 'Update failed' });
 		}

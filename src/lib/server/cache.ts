@@ -188,6 +188,8 @@ async function fillDatabase(db: DatabaseSync, root: string, fingerprint: string)
 			source TEXT NOT NULL,
 			source_files_json TEXT NOT NULL,
 			third_party_id TEXT,
+			third_party_is_guessed INTEGER NOT NULL,
+			email TEXT,
 			notes TEXT NOT NULL,
 			category_id TEXT NOT NULL,
 			payment_mode_id TEXT NOT NULL,
@@ -220,7 +222,12 @@ async function fillDatabase(db: DatabaseSync, root: string, fingerprint: string)
 		CREATE TABLE third_parties (
 			id TEXT PRIMARY KEY,
 			name TEXT NOT NULL,
-			aliases_json TEXT NOT NULL
+			aliases_json TEXT NOT NULL,
+			emails_json TEXT NOT NULL
+		);
+		CREATE TABLE third_party_emails (
+			email TEXT PRIMARY KEY,
+			third_party_id TEXT NOT NULL
 		);
 		CREATE TABLE documents (
 			path TEXT PRIMARY KEY,
@@ -253,8 +260,8 @@ async function fillDatabase(db: DatabaseSync, root: string, fingerprint: string)
 			account_id, id, date, value_date, amount_cents, label, description,
 			record_type, status, raw_json, attributes_json, source, source_files_json,
 			third_party_id, notes, category_id, payment_mode_id, allocations_json, transfer_id, evidence_json, excluded,
-			category_is_guessed, payment_mode_is_guessed
-		 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			category_is_guessed, payment_mode_is_guessed, third_party_is_guessed, email
+		 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`);
 	const insertCheckpoint = db.prepare(
 		'INSERT INTO balance_checkpoints (account_id, id, date, balance_cents, source, note, statement_file, ignored) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
@@ -263,6 +270,10 @@ async function fillDatabase(db: DatabaseSync, root: string, fingerprint: string)
 		'INSERT INTO issues (account_id, source_file, message) VALUES (?, ?, ?)'
 	);
 
+	const thirdParties = await listThirdPartiesInRoot(root);
+	const emailParties = new Map(
+		thirdParties.flatMap((party) => (party.emails ?? []).map((email) => [email, party.id]))
+	);
 	const accounts = await listStoredAccountsInRoot(root);
 	for (const accountFile of accounts) {
 		const account = accountFile.account;
@@ -274,7 +285,10 @@ async function fillDatabase(db: DatabaseSync, root: string, fingerprint: string)
 			accountFile.reference_checkpoint ?? null
 		);
 
-		const { checkpoints, transactions, issues } = await loadAccountData(accountFile, config);
+		const { checkpoints, transactions, issues } = await loadAccountData(accountFile, {
+			...config,
+			emailParties
+		});
 		for (const checkpoint of checkpoints) {
 			insertCheckpoint.run(
 				account.id,
@@ -325,11 +339,20 @@ async function fillDatabase(db: DatabaseSync, root: string, fingerprint: string)
 	}
 	insertMeta.run('config', JSON.stringify(config));
 	const insertThirdParty = db.prepare(
-		'INSERT INTO third_parties (id, name, aliases_json) VALUES (?, ?, ?)'
+		'INSERT INTO third_parties (id, name, aliases_json, emails_json) VALUES (?, ?, ?, ?)'
 	);
-	for (const party of await listThirdPartiesInRoot(root)) {
-		insertThirdParty.run(party.id, party.name, JSON.stringify(party.aliases));
+	for (const party of thirdParties) {
+		insertThirdParty.run(
+			party.id,
+			party.name,
+			JSON.stringify(party.aliases),
+			JSON.stringify(party.emails ?? [])
+		);
 	}
+	const insertThirdPartyEmail = db.prepare(
+		'INSERT OR IGNORE INTO third_party_emails (email, third_party_id) VALUES (?, ?)'
+	);
+	for (const [email, id] of emailParties) insertThirdPartyEmail.run(email, id);
 
 	const insertDocument = db.prepare('INSERT INTO documents (path, name, size) VALUES (?, ?, ?)');
 	for (const document of await listDocumentsInRoot(root)) {
@@ -361,6 +384,8 @@ function transactionValues(transaction: ResolvedTransaction): (string | number |
 		JSON.stringify(transaction.evidence),
 		transaction.excluded ? 1 : 0,
 		transaction.category_is_guessed ? 1 : 0,
-		transaction.payment_mode_is_guessed ? 1 : 0
+		transaction.payment_mode_is_guessed ? 1 : 0,
+		transaction.third_party_is_guessed ? 1 : 0,
+		transaction.email
 	];
 }
