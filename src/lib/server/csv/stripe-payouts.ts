@@ -100,7 +100,6 @@ export function parseStripePayouts(
 
 	const errors: string[] = [];
 	const transactions: ParsedTransaction[] = [];
-	const descriptors = new Set<string>();
 	for (const row of rows) {
 		const { line, record: raw } = row;
 		const id = row.get('id');
@@ -112,8 +111,6 @@ export function parseStripePayouts(
 		else if (amount === null) errors.push(`Payout (line ${line}): unparseable amount.`);
 		if (!id || !created || amount === null) continue;
 
-		const descriptor = row.get('statement_descriptor');
-		if (descriptor) descriptors.add(descriptor.toUpperCase());
 		const arrival = parseDate(row.get('arrival_date'), dates.format);
 		const attributes: Record<string, string> = { payout_id: id };
 		for (const field of TEXT_ATTRIBUTES) {
@@ -135,5 +132,5 @@ export function parseStripePayouts(
 			excluded: FAILED.has(row.get('status').toLowerCase())
 		});
 	}
-	return { transactions, errors, identifiers: [...descriptors], dateFormat: dates.format };
+	return { transactions, errors, identifiers: [], dateFormat: dates.format };
 }
