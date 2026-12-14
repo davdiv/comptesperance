@@ -12,9 +12,12 @@ export function formatMoney(cents: number): string {
 
 export function formatDate(value: string | null | undefined): string {
 	if (!value) return '—';
-	const match = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}(?::\d{2})?))?/.exec(value);
+	const match =
+		/^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}(?::\d{2})?)(?:\.\d+)?(Z|[+-]\d{2}:?\d{2})?)?/.exec(
+			value
+		);
 	if (!match) return value;
-	const date = new Date(`${match[1]}T${match[2] ?? '00:00:00'}`);
+	const date = new Date(`${match[1]}T${match[2] ?? '00:00:00'}${match[3] ?? ''}`);
 	if (Number.isNaN(date.getTime())) return value;
 	return new Intl.DateTimeFormat(locale(), {
 		dateStyle: 'medium',

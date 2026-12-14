@@ -26,6 +26,7 @@ vi.mock('#lib/server/git.ts', () => ({
 	commitAll: vi.fn().mockResolvedValue(true),
 	git: vi.fn().mockResolvedValue({ stdout: '', stderr: '' }),
 	ensureGitRepo: vi.fn(),
+	latestCommitDate: vi.fn().mockResolvedValue(null),
 	statusFingerprint: vi.fn(async (dir: string) => dir)
 }));
 vi.mock(import('#lib/server/store.ts'), async (importOriginal) => {

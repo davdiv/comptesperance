@@ -321,5 +321,6 @@
 	"warnings_difference": "Recorded − computed",
 	"warnings_empty": "No warnings found.",
 	"checkpoint_history": "Earlier checkpoints ({count})",
-	"checkpoint_other_history": "Other checkpoints ({count})"
+	"checkpoint_other_history": "Other checkpoints ({count})",
+	"last_change": "Last change"
 }

@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale, setLocale } from '#lib/paraglide/runtime.js';
+	import { formatDate } from '#lib/format.ts';
 	import Icon, { type IconName } from '#lib/components/Icon.svelte';
 	import type { LayoutProps } from './$types';
 
@@ -144,6 +145,14 @@
 			{#if data.logoutUrl}<a class="link block text-center text-xs" href={data.logoutUrl}>
 					{m.auth_sign_out()}
 				</a>{/if}
+			{#if data.lastCommitDate}
+				<div class="border-t border-stone-100 pt-2.5 text-center text-xs">
+					<span class="block text-[11px] text-stone-400">{m.last_change()}</span>
+					<time datetime={data.lastCommitDate} class="font-medium text-stone-600 tabular-nums">
+						{formatDate(data.lastCommitDate)}
+					</time>
+				</div>
+			{/if}
 		</div>
 	</aside>
 

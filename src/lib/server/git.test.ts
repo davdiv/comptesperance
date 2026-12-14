@@ -2,7 +2,7 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
-import { commitAll, ensureGitRepo, git } from './git';
+import { commitAll, ensureGitRepo, git, latestCommitDate } from './git';
 import { withCommitAuthor } from './commit-author';
 
 const roots: string[] = [];
@@ -54,4 +54,35 @@ it('allows initialization to be retried after failure', async () => {
 	await rm(target);
 	await ensureGitRepo(target);
 	expect((await git(target, ['symbolic-ref', 'HEAD'])).stdout).toBe('refs/heads/main');
+});
+
+it('returns the ISO 8601 committer date of the latest commit or null when unborn', async () => {
+	const root = await mkdtemp(path.join(tmpdir(), 'comptes-git-date-'));
+	roots.push(root);
+	await ensureGitRepo(root);
+	expect(await latestCommitDate(root)).toBeNull();
+
+	await writeFile(path.join(root, 'data.json'), '{"v":1}');
+	await git(root, ['add', '-A']);
+	await git(root, ['commit', '-m', 'first'], {
+		GIT_AUTHOR_NAME: 'App',
+		GIT_AUTHOR_EMAIL: 'app@example.local',
+		GIT_COMMITTER_NAME: 'App',
+		GIT_COMMITTER_EMAIL: 'app@example.local',
+		GIT_AUTHOR_DATE: '2026-05-01T10:00:00+02:00',
+		GIT_COMMITTER_DATE: '2026-05-01T10:00:00+02:00'
+	});
+	expect(await latestCommitDate(root)).toBe('2026-05-01T10:00:00+02:00');
+
+	await writeFile(path.join(root, 'data.json'), '{"v":2}');
+	await git(root, ['add', '-A']);
+	await git(root, ['commit', '-m', 'second'], {
+		GIT_AUTHOR_NAME: 'App',
+		GIT_AUTHOR_EMAIL: 'app@example.local',
+		GIT_COMMITTER_NAME: 'App',
+		GIT_COMMITTER_EMAIL: 'app@example.local',
+		GIT_AUTHOR_DATE: '2026-05-02T14:30:00+02:00',
+		GIT_COMMITTER_DATE: '2026-05-02T14:30:00+02:00'
+	});
+	expect(await latestCommitDate(root)).toBe('2026-05-02T14:30:00+02:00');
 });

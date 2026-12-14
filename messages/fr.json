@@ -321,5 +321,6 @@
 	"warnings_difference": "Solde enregistré − calculé",
 	"warnings_empty": "Aucun avertissement détecté.",
 	"checkpoint_history": "Soldes de contrôle antérieurs ({count})",
-	"checkpoint_other_history": "Autres soldes de contrôle ({count})"
+	"checkpoint_other_history": "Autres soldes de contrôle ({count})",
+	"last_change": "Dernière modification"
 }
