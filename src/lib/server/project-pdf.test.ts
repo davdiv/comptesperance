@@ -19,8 +19,6 @@ const details: ProjectDetails = {
 		id: 'p',
 		name: 'Été solidaire — Łódź Žižek',
 		description: 'Description',
-		created_at: '',
-		updated_at: '',
 		budgets: {}
 	},
 	total_cents: 123456,
