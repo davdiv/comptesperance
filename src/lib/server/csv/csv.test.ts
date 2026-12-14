@@ -17,6 +17,13 @@ it('separates gross SumUp sales, fees and dated net payouts with stable ids', ()
 	const sale = transactions.find((item) => item.status === 'Accepté')!;
 	const fee = transactions.find((item) => item.id === sale.id + ':fee')!;
 	const payout = transactions.find((item) => item.record_type === 'virement')!;
+	expect([sale.id, fee.id, payout.id]).toEqual([
+		'TZZZ90001:vente',
+		'TZZZ90001:vente:fee',
+		'TZZZ90001:virement'
+	]);
+	expect(sale.attributes?.payout_transaction_id).toBe(payout.id);
+	expect(fee.attributes?.parent_id).toBe(sale.id);
 	expect([sale.amount_cents, fee.amount_cents, payout.amount_cents]).toEqual([2300, -44, -2256]);
 	expect(sale.amount_cents + fee.amount_cents + payout.amount_cents).toBe(0);
 	expect(payout.date).toBe('2026-09-28');
@@ -27,6 +34,34 @@ it('separates gross SumUp sales, fees and dated net payouts with stable ids', ()
 	expect(parseCsvStatement(sumupSample, 'sumup').transactions.map((item) => item.id)).toEqual(
 		transactions.map((item) => item.id)
 	);
+
+	const updated = sumupSample
+		.replace('TZZZ90001,Vente,Accepté', 'TZZZ90001,Vente,Remboursé')
+		.replace('PID9000007', 'PID9000008');
+	const updatedTransactions = parseCsvStatement(updated, 'sumup').transactions;
+	expect(updatedTransactions.find((item) => item.id === sale.id)).toMatchObject({
+		status: 'Remboursé',
+		attributes: { payout_id: 'SUMUP PID9000008 PAYOUT 280926', payout_transaction_id: payout.id }
+	});
+	expect(updatedTransactions.find((item) => item.id === payout.id)?.description).toContain(
+		'PID9000008'
+	);
+	expect(updatedTransactions.some((item) => item.id === fee.id)).toBe(false);
+
+	const [header, firstRow] = sumupSample.trim().split('\n');
+	const repeated = parseCsvStatement([header, firstRow, firstRow].join('\n'), 'sumup').transactions;
+	expect(repeated.map((item) => item.id)).toEqual([
+		'TZZZ90001:vente',
+		'TZZZ90001:vente:fee',
+		'TZZZ90001:vente-2',
+		'TZZZ90001:vente-2:fee'
+	]);
+	const missingRef = parseCsvStatement(
+		[header, firstRow.replace('TZZZ90001', '')].join('\n'),
+		'sumup'
+	).transactions;
+	expect(missingRef[0].id).toMatch(/^[0-9a-f]{64}$/);
+	expect(missingRef[1].id).toBe(`${missingRef[0].id}:fee`);
 });
 
 describe('csv parsing', () => {

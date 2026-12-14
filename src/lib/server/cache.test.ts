@@ -847,6 +847,47 @@ it('deduplicates SumUp sales and derived fees across statement sets and supports
 	expect((await getAccountWithTotals(account.id))?.current_balance_cents).toBe(44);
 });
 
+it('keeps the SumUp row from the newest overlapping export and drops stale derived fees', async () => {
+	const account = await createAccount(
+		{ name: 'SumUp overlap', source: 'csv', csv_format: 'sumup' },
+		root
+	);
+	const content = await readFile(
+		new URL('./csv/testdata/sumup-sample.csv', import.meta.url),
+		'utf8'
+	);
+	const statements = path.join(root, 'accounts', account.id, 'statements');
+	await writeFile(path.join(statements, '2026-09-27-a.csv'), content);
+	await writeFile(
+		path.join(statements, '2026-09-28-b.csv'),
+		content
+			.replace('TZZZ90001,Vente,Accepté', 'TZZZ90001,Vente,Annulé')
+			.replace('PID9000007', 'PID9000008')
+	);
+	await upsertAnnotation(account.id, 'TZZZ90001:vente', { notes: 'Kept across update' }, root);
+
+	const { transactions } = await listTransactions({ account_id: account.id });
+	expect(transactions.map((item) => item.id).sort()).toEqual([
+		'TZZZ88002:vente',
+		'TZZZ90001:vente',
+		'TZZZ90001:virement'
+	]);
+	expect(transactions.find((item) => item.id === 'TZZZ90001:vente')).toMatchObject({
+		status: 'Annulé',
+		excluded: true,
+		notes: 'Kept across update',
+		source_files: ['2026-09-27-a.csv', '2026-09-28-b.csv'],
+		attributes: {
+			payout_id: 'SUMUP PID9000008 PAYOUT 280926',
+			payout_transaction_id: 'TZZZ90001:virement'
+		}
+	});
+	expect(transactions.find((item) => item.id === 'TZZZ90001:virement')).toMatchObject({
+		description: 'SUMUP PID9000008 PAYOUT 280926',
+		source_files: ['2026-09-27-a.csv', '2026-09-28-b.csv']
+	});
+});
+
 it('keeps the Stripe charge from the newest overlapping export', async () => {
 	const account = await createAccount(
 		{ name: 'Stripe', source: 'csv', csv_format: 'stripe' },
