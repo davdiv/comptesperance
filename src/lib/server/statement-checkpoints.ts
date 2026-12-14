@@ -7,7 +7,7 @@ import {
 	type CsvFormat,
 	type ParsedCsvStatement
 } from '#lib/server/csv/index.ts';
-import { listFilesRecursive, readTextFile } from '#lib/server/store.ts';
+import { listFilesRecursive, readTextFile, safeJoin } from '#lib/server/store.ts';
 
 export const STATEMENT_CHECKPOINT_PREFIX = 'statement:';
 
@@ -53,22 +53,40 @@ export function mergeStatementTransactions(
 	}
 }
 
-export async function readStatementTransactions(
+export interface StatementRows {
+	file: string;
+	format: CsvFormat;
+	transactions: ParsedTransaction[];
+}
+
+export async function readStatementRows(
 	accountDir: string,
 	dateFormats: Record<string, DateFormat> = {}
-): Promise<Map<string, StatementTransaction>> {
-	const byId = new Map<string, StatementTransaction>();
+): Promise<StatementRows[]> {
+	const statements: StatementRows[] = [];
 	for (const file of await listCsvStatements(accountDir)) {
 		try {
-			const content = await readTextFile(path.join(accountDir, 'statements', file));
+			const content = await readTextFile(safeJoin(accountDir, 'statements', file));
 			const format = detectCsvFormat(content);
 			if (!format) continue;
-			const parsed = parseCsvStatement(content, format, { dateFormat: dateFormats[file] });
-			mergeStatementTransactions(byId, file, format, parsed.transactions);
+			const { transactions } = parseCsvStatement(content, format, {
+				dateFormat: dateFormats[file]
+			});
+			statements.push({ file, format, transactions });
 		} catch {
 			// Unreadable statements are reported by the cache rebuild.
 		}
 	}
+	return statements;
+}
+
+/** Merges statements in file name order, like the cache rebuild. */
+export function mergeStatementRows(statements: StatementRows[]): Map<string, StatementTransaction> {
+	const byId = new Map<string, StatementTransaction>();
+	for (const { file, format, transactions } of [...statements].sort((a, b) =>
+		a.file < b.file ? -1 : a.file > b.file ? 1 : 0
+	))
+		mergeStatementTransactions(byId, file, format, transactions);
 	return byId;
 }
 

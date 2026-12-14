@@ -22,9 +22,9 @@ import {
 } from '#lib/server/repository.ts';
 import {
 	listCsvStatements,
-	mergeStatementTransactions,
+	mergeStatementRows,
 	parseCcpStatement,
-	readStatementTransactions,
+	readStatementRows,
 	statementCheckpointKey,
 	toStatementBalanceCheckpoint
 } from '#lib/server/statement-checkpoints.ts';
@@ -202,15 +202,15 @@ async function importCounts(
 	format: CsvFormat,
 	parsed: ParsedCsvStatement
 ) {
-	const byId = await readStatementTransactions(dir, statement_date_formats);
-	const previous = new Map([...byId].map(([id, { transaction }]) => [id, transaction]));
-	mergeStatementTransactions(byId, file, format, parsed.transactions);
+	const stored = await readStatementRows(dir, statement_date_formats);
+	const previous = mergeStatementRows(stored);
+	const next = mergeStatementRows([...stored, { file, format, transactions: parsed.transactions }]);
 	const comparable = (transaction: ParsedTransaction) =>
 		JSON.stringify({ ...transaction, raw: undefined });
 	const counts = { added: 0, updated: 0, unchanged: 0 };
 	for (const transaction of parsed.transactions) {
-		const before = previous.get(transaction.id);
-		const after = byId.get(transaction.id)?.transaction;
+		const before = previous.get(transaction.id)?.transaction;
+		const after = next.get(transaction.id)?.transaction;
 		if (!before) counts.added++;
 		else if (after === transaction && comparable(before) !== comparable(transaction))
 			counts.updated++;
