@@ -1,6 +1,7 @@
 import type { DateFormat, CsvFormat, ParsedTransaction } from '#lib/types.ts';
 import { detectCcp, parseCcpReport, type CcpAccountMeta } from './ccp';
 import { detectStripe, parseStripeReport } from './stripe';
+import { detectStripePayouts, parseStripePayouts } from './stripe-payouts';
 import { detectSumup, parseSumupReport } from './sumup';
 
 export type { DateFormat, CsvFormat } from '#lib/types.ts';
@@ -22,7 +23,7 @@ export interface CsvParseOptions {
 
 export function detectCsvFormat(input: string): CsvFormat | null {
 	if (detectSumup(input)) return 'sumup';
-	if (detectStripe(input)) return 'stripe';
+	if (detectStripe(input) || detectStripePayouts(input)) return 'stripe';
 	if (detectCcp(input)) return 'ccp';
 	return null;
 }
@@ -35,7 +36,10 @@ export function parseCsvStatement(
 	const parsers = {
 		ccp: () => parseCcpReport(input, options),
 		sumup: () => parseSumupReport(input),
-		stripe: () => parseStripeReport(input, options)
+		stripe: () =>
+			detectStripePayouts(input)
+				? parseStripePayouts(input, options)
+				: parseStripeReport(input, options)
 	} satisfies Record<CsvFormat, () => Omit<ParsedCsvStatement, 'format'>>;
 	return { format, ...parsers[format]() };
 }

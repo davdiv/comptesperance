@@ -37,6 +37,10 @@ vi.mock(import('#lib/server/store.ts'), async (importOriginal) => {
 const ccp = await readFile(new URL('./csv/testdata/ccp-sample.csv', import.meta.url), 'utf8');
 const sumup = await readFile(new URL('./csv/testdata/sumup-sample.csv', import.meta.url), 'utf8');
 const stripe = await readFile(new URL('./csv/testdata/stripe-sample.csv', import.meta.url), 'utf8');
+const stripePayouts = await readFile(
+	new URL('./csv/testdata/stripe-payouts-sample.csv', import.meta.url),
+	'utf8'
+);
 
 let root: string;
 beforeEach(async () => {
@@ -284,6 +288,16 @@ it('identifies Stripe accounts by statement descriptors saved only on confirmati
 		duplicate: false,
 		path: expect.stringContaining(`accounts/${first.id}/statements/2026-12-15-`)
 	});
+	await expect(importCsvFile(null, stripePayouts, { root })).rejects.toThrow(
+		m.import_pick_account()
+	);
+	await expect(importCsvFile(first.id, stripePayouts, { root })).resolves.toMatchObject({
+		duplicate: false,
+		path: expect.stringContaining(`accounts/${first.id}/statements/2026-12-09-`)
+	});
+	expect((await readStoredAccountById(first.id, root))?.account.stripe_descriptors).toEqual([
+		'MYASSOCIATION'
+	]);
 	await expect(
 		updateAccount(second.id, { stripe_descriptors: [' myassociation '] }, root)
 	).rejects.toThrow(m.import_stripe_conflict());

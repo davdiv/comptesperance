@@ -108,3 +108,31 @@ it('offers exact ordinary pairs and returns deterministic, disjoint suggestions 
 	expect(suggestTransferGroups(pool)).toEqual(result);
 	expect(suggestTransferGroups([{ ...a, transfer_id: 'g' }, candidate()])).toEqual([]);
 });
+
+it('matches a Stripe payout with the CCP credit quoting its trace id', () => {
+	const payouts = readFileSync(
+		new URL('./csv/testdata/stripe-payouts-sample.csv', import.meta.url),
+		'utf8'
+	);
+	const payout = { ...parseCsvStatement(payouts, 'stripe').transactions[0], account_id: 'stripe' };
+	const credit = (id: string, description: string) =>
+		candidate({
+			id,
+			date: '2026-12-09',
+			amount_cents: 97475,
+			label: 'VIR SEPA RECU',
+			description,
+			record_type: 'bank'
+		});
+	const traced = credit('traced', 'VIR SEPA RECU /FRM STRIPE /EID STRIPE-MYOTHERID /RNF STRIPE');
+	const other = credit('another', 'VIR SEPA RECU /FRM SOMEONE');
+	expect(rankTransferCandidates(payout, [other, traced])).toMatchObject([
+		{ transaction: { id: 'traced' }, strong: true, reference: 'STRIPE-MYOTHERID' },
+		{ transaction: { id: 'another' }, strong: false }
+	]);
+	expect(rankTransferCandidates(traced, [payout])[0]).toMatchObject({ strong: true });
+	expect(suggestTransferGroups([payout, other, traced])[0]).toMatchObject({
+		reference: 'STRIPE-MYOTHERID',
+		members: [{ id: 'myId' }, { id: 'traced' }]
+	});
+});

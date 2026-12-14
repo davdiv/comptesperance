@@ -72,7 +72,7 @@ const TEXT_ATTRIBUTES: Field[] = [
 	'resource_name'
 ];
 
-interface StripeReport extends ParsedStatement {
+export interface StripeReport extends ParsedStatement {
 	identifiers: string[];
 	dateFormat?: DateFormat;
 }

@@ -6,6 +6,10 @@ import { detectCsvFormat, parseCsvStatement } from './index';
 
 const ccpSample = readFileSync(new URL('./testdata/ccp-sample.csv', import.meta.url), 'utf8');
 const sumupSample = readFileSync(new URL('./testdata/sumup-sample.csv', import.meta.url), 'utf8');
+const stripePayouts = readFileSync(
+	new URL('./testdata/stripe-payouts-sample.csv', import.meta.url),
+	'utf8'
+);
 const stripeSample = readFileSync(new URL('./testdata/stripe-sample.csv', import.meta.url), 'utf8');
 
 it('separates gross SumUp sales, fees and dated net payouts with stable ids', () => {
@@ -310,5 +314,31 @@ describe('Stripe payments export', () => {
 		expect(parse([header, second, first, ...rest].join('\n')).errors).toEqual([
 			m.import_date_format_invalid()
 		]);
+	});
+});
+
+describe('Stripe payouts export', () => {
+	it('reads payouts as transfers out of the Stripe balance and excludes failed ones', () => {
+		vi.stubEnv('TZ', 'Europe/Paris');
+		try {
+			expect(detectCsvFormat(stripePayouts)).toBe('stripe');
+			const result = parseCsvStatement(stripePayouts, 'stripe');
+			expect(result).toMatchObject({ errors: [], identifiers: [], dateFormat: 'yyyy-mm-dd' });
+			expect(result.transactions).toMatchObject([
+				{
+					id: 'myId',
+					date: '2026-12-09T01:25:00',
+					value_date: '2026-12-09',
+					amount_cents: -97475,
+					label: 'Virement Stripe - STRIPE-MYOTHERID',
+					record_type: 'virement',
+					excluded: false,
+					attributes: { payout_id: 'myId', trace_id: 'STRIPE-MYOTHERID', destination_last4: '1234' }
+				},
+				{ id: 'myFailedId', amount_cents: -5025, excluded: true, status: 'failed' }
+			]);
+		} finally {
+			vi.unstubAllEnvs();
+		}
 	});
 });
