@@ -7,6 +7,7 @@ export {
 } from './ccp';
 export { parseSumupReport, detectSumup } from './sumup';
 export { parseStripeReport, detectStripe } from './stripe';
+export { parseStripePayouts, detectStripePayouts } from './stripe-payouts';
 export {
 	detectCsvFormat,
 	parseCsvStatement,

@@ -16,17 +16,25 @@ export interface TransferMatch<T extends TransferTransaction = TransferTransacti
 	reference: string | null;
 	days: number;
 }
-function tokens(transaction: TransferTransaction): Set<string> {
-	const text = [
+function textOf(transaction: TransferTransaction): string {
+	return [
 		transaction.label,
 		transaction.description,
 		...Object.values(transaction.attributes ?? {})
 	]
 		.join(' ')
 		.toUpperCase();
+}
+function tokens(transaction: TransferTransaction): Set<string> {
+	const text = textOf(transaction);
 	return new Set(
 		(text.match(/\b[A-Z][A-Z0-9_-]{5,}\b/g) ?? []).filter((token) => /\d/.test(token))
 	);
+}
+/** A payout trace id (e.g. Stripe's `STRIPE-…`) quoted by the other side, whatever its shape. */
+function traceIn(from: TransferTransaction, to: TransferTransaction): string | null {
+	const trace = from.attributes?.trace_id?.trim().toUpperCase();
+	return trace && textOf(to).includes(trace) ? trace : null;
 }
 export function rankTransferCandidates<T extends TransferTransaction>(
 	transaction: TransferTransaction,
@@ -48,7 +56,10 @@ export function rankTransferCandidates<T extends TransferTransaction>(
 					Date.parse(candidate.date.slice(0, 10)) - Date.parse(transaction.date.slice(0, 10))
 				) / 86400000;
 			if (!Number.isFinite(days) || days > 7) return [];
-			const reference = [...tokens(candidate)].find((token) => references.has(token)) ?? null;
+			const reference =
+				[...tokens(candidate)].find((token) => references.has(token)) ??
+				traceIn(transaction, candidate) ??
+				traceIn(candidate, transaction);
 			return [{ transaction: candidate, strong: reference !== null, reference, days }];
 		})
 		.sort(
