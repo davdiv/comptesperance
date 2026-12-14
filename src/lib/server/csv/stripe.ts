@@ -55,14 +55,7 @@ const REQUIRED: Field[] = [
 const OPTIONAL = (Object.keys(HEADER_NAMES) as Field[]).filter(
 	(field) => !REQUIRED.includes(field)
 );
-const AMOUNT_FIELDS: Field[] = [
-	'amount',
-	'amount_refunded',
-	'converted_amount',
-	'converted_amount_refunded',
-	'fee',
-	'taxes_on_fee'
-];
+const AMOUNT_FIELDS: Field[] = ['converted_amount', 'converted_amount_refunded', 'fee'];
 const TEXT_ATTRIBUTES: Field[] = [
 	'status',
 	'statement_descriptor',
