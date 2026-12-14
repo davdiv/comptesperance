@@ -192,7 +192,7 @@
 	"account_sumup_emails": "SumUp email addresses",
 	"account_sumup_emails_help": "Use one per line or separate with commas.",
 	"account_stripe_descriptors": "Stripe statement descriptors",
-	"account_stripe_descriptors_help": "Use one per line or separate with commas.",
+	"account_stripe_descriptors_help": "Use one per line.",
 	"account_upload_groups": "CSV upload groups",
 	"account_upload_groups_help": "Authelia group names, one per line or separated with commas. Members with read access can import without edit mode.",
 	"import_duplicate_note": "Duplicate transactions are deduplicated automatically.",
