@@ -71,8 +71,6 @@ export interface ThirdPartyWithCounts {
 	id: string;
 	name: string;
 	aliases: string[];
-	created_at: string;
-	updated_at: string;
 	transaction_count: number;
 	total_cents: number;
 }
@@ -358,8 +356,6 @@ export async function listProjectsWithTotals(
 		id: String(row.id),
 		name: String(row.name),
 		description: stringOrNull(row.description) ?? undefined,
-		created_at: String(row.created_at),
-		updated_at: String(row.updated_at),
 		total_cents: Number(row.total_cents),
 		allocation_count: Number(row.allocation_count)
 	}));
@@ -480,7 +476,7 @@ export async function listThirdPartiesWithCounts(): Promise<ThirdPartyWithCounts
 	const db = await getDatabase();
 	const rows = db
 		.prepare(
-			`SELECT tp.id, tp.name, tp.aliases_json, tp.created_at, tp.updated_at,
+			`SELECT tp.id, tp.name, tp.aliases_json,
 				COUNT(t.id) AS transaction_count,
 				COALESCE(SUM(CASE WHEN t.excluded = 0 THEN t.amount_cents ELSE 0 END), 0) AS total_cents
 			FROM third_parties tp
@@ -493,8 +489,6 @@ export async function listThirdPartiesWithCounts(): Promise<ThirdPartyWithCounts
 		id: String(row.id),
 		name: String(row.name),
 		aliases: parseJsonArray<string>(row.aliases_json),
-		created_at: String(row.created_at),
-		updated_at: String(row.updated_at),
 		transaction_count: Number(row.transaction_count),
 		total_cents: -Number(row.total_cents) || 0
 	}));

@@ -23,7 +23,7 @@ beforeEach(() => {
 	db = new DatabaseSync(':memory:');
 	vi.mocked(getDatabase).mockResolvedValue(db);
 	db.exec(`
-		CREATE TABLE projects (id TEXT, name TEXT, description TEXT, budgets_json TEXT, created_at TEXT, updated_at TEXT);
+		CREATE TABLE projects (id TEXT, name TEXT, description TEXT, budgets_json TEXT);
  CREATE TABLE categories (id TEXT, name TEXT, kind TEXT DEFAULT 'income', archived INTEGER DEFAULT 0);
  CREATE TABLE payment_modes (id TEXT, name TEXT);
 		CREATE TABLE accounts (id TEXT, name TEXT, source TEXT DEFAULT 'manual', reference_checkpoint TEXT);
@@ -36,7 +36,7 @@ beforeEach(() => {
 			source TEXT, source_files_json TEXT, raw_json TEXT, attributes_json TEXT,
 			category_is_guessed INTEGER NOT NULL DEFAULT 0, payment_mode_is_guessed INTEGER NOT NULL DEFAULT 0
 		);
-		INSERT INTO projects VALUES ('project', 'Project', NULL, '{}', '', '');
+		INSERT INTO projects VALUES ('project', 'Project', NULL, '{}');
 		INSERT INTO accounts (id, name) VALUES ('cash', 'Cash');
 		INSERT INTO third_parties VALUES ('party', 'Party');
 	`);
@@ -624,8 +624,6 @@ it('includes transfer members in account and third-party summaries', async () =>
   ALTER TABLE accounts ADD COLUMN notes TEXT;
   CREATE TABLE balance_checkpoints (account_id TEXT);
   ALTER TABLE third_parties ADD COLUMN aliases_json TEXT DEFAULT '[]';
-  ALTER TABLE third_parties ADD COLUMN created_at TEXT DEFAULT '';
-  ALTER TABLE third_parties ADD COLUMN updated_at TEXT DEFAULT '';
  `);
 	for (const [id, amount, transfer] of [
 		['sale', 2500, null],
@@ -700,8 +698,8 @@ describe('transaction amount filters', () => {
 });
 it('lists linked transactions for each document including shared files', async () => {
 	vi.mocked(listDocuments).mockResolvedValue([
-		{ path: 'documents/shared.pdf', name: 'shared.pdf', size: 1, modified_at: '' },
-		{ path: 'documents/unused.pdf', name: 'unused.pdf', size: 1, modified_at: '' }
+		{ path: 'documents/shared.pdf', name: 'shared.pdf', size: 1 },
+		{ path: 'documents/unused.pdf', name: 'unused.pdf', size: 1 }
 	]);
 	for (const id of ['first', 'second']) {
 		db.prepare(
@@ -746,7 +744,7 @@ describe('transaction allocation names and filters', () => {
 			);
 	}
 	beforeEach(() => {
-		db.exec("INSERT INTO projects VALUES ('second', 'Second project', NULL, '{}', '', '')");
+		db.exec("INSERT INTO projects VALUES ('second', 'Second project', NULL, '{}')");
 		insert('full', 1000, [['project', 1000]]);
 		insert('partial', -1000, [
 			['project', -200],

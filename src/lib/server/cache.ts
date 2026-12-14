@@ -85,9 +85,7 @@ async function rebuildDatabase(root: string, dbPath: string, fingerprint: string
 			name TEXT NOT NULL,
 			notes TEXT,
 			source TEXT NOT NULL,
-			reference_checkpoint TEXT,
-			created_at TEXT NOT NULL,
-			updated_at TEXT NOT NULL
+			reference_checkpoint TEXT
 		);
 		CREATE TABLE balance_checkpoints (
    account_id TEXT NOT NULL,
@@ -133,9 +131,7 @@ async function rebuildDatabase(root: string, dbPath: string, fingerprint: string
 			id TEXT PRIMARY KEY,
 			name TEXT NOT NULL,
 			description TEXT,
-			budgets_json TEXT NOT NULL,
-			created_at TEXT NOT NULL,
-			updated_at TEXT NOT NULL
+			budgets_json TEXT NOT NULL
 		);
 		CREATE TABLE project_allocations (
 			project_id TEXT NOT NULL,
@@ -148,15 +144,12 @@ async function rebuildDatabase(root: string, dbPath: string, fingerprint: string
 		CREATE TABLE third_parties (
 			id TEXT PRIMARY KEY,
 			name TEXT NOT NULL,
-			aliases_json TEXT NOT NULL,
-			created_at TEXT NOT NULL,
-			updated_at TEXT NOT NULL
+			aliases_json TEXT NOT NULL
 		);
 		CREATE TABLE documents (
 			path TEXT PRIMARY KEY,
 			name TEXT NOT NULL,
-			size INTEGER NOT NULL,
-			modified_at TEXT NOT NULL
+			size INTEGER NOT NULL
 		);
 		CREATE TABLE issues (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -181,11 +174,10 @@ async function rebuildDatabase(root: string, dbPath: string, fingerprint: string
 		);
 	const insertMeta = db.prepare('INSERT INTO meta (key, value) VALUES (?, ?)');
 	insertMeta.run('fingerprint', fingerprint);
-	insertMeta.run('built_at', new Date().toISOString());
 
 	const insertAccount = db.prepare(`
-		INSERT INTO accounts (id, name, notes, source, reference_checkpoint, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO accounts (id, name, notes, source, reference_checkpoint)
+		VALUES (?, ?, ?, ?, ?)
 	`);
 	const insertTransaction = db.prepare(`
 		INSERT INTO transactions (
@@ -210,9 +202,7 @@ async function rebuildDatabase(root: string, dbPath: string, fingerprint: string
 			account.name,
 			account.notes ?? null,
 			account.source,
-			accountFile.reference_checkpoint ?? null,
-			account.created_at,
-			account.updated_at
+			accountFile.reference_checkpoint ?? null
 		);
 
 		for (const checkpoint of accountFile.checkpoints ?? []) {
@@ -323,8 +313,8 @@ async function rebuildDatabase(root: string, dbPath: string, fingerprint: string
 	}
 
 	const insertProject = db.prepare(`
-		INSERT INTO projects (id, name, description, budgets_json, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?)
+		INSERT INTO projects (id, name, description, budgets_json)
+		VALUES (?, ?, ?, ?)
 	`);
 	const insertAllocation = db.prepare(`
 		INSERT INTO project_allocations (project_id, account_id, transaction_id, amount_cents, note)
@@ -335,9 +325,7 @@ async function rebuildDatabase(root: string, dbPath: string, fingerprint: string
 			project.id,
 			project.name,
 			project.description ?? null,
-			JSON.stringify(project.budgets ?? {}),
-			project.created_at,
-			project.updated_at
+			JSON.stringify(project.budgets ?? {})
 		);
 	}
 
@@ -354,23 +342,15 @@ async function rebuildDatabase(root: string, dbPath: string, fingerprint: string
 	}
 	insertMeta.run('config', JSON.stringify(config));
 	const insertThirdParty = db.prepare(
-		'INSERT INTO third_parties (id, name, aliases_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?)'
+		'INSERT INTO third_parties (id, name, aliases_json) VALUES (?, ?, ?)'
 	);
 	for (const party of await listThirdParties(root)) {
-		insertThirdParty.run(
-			party.id,
-			party.name,
-			JSON.stringify(party.aliases),
-			party.created_at,
-			party.updated_at
-		);
+		insertThirdParty.run(party.id, party.name, JSON.stringify(party.aliases));
 	}
 
-	const insertDocument = db.prepare(
-		'INSERT INTO documents (path, name, size, modified_at) VALUES (?, ?, ?, ?)'
-	);
+	const insertDocument = db.prepare('INSERT INTO documents (path, name, size) VALUES (?, ?, ?)');
 	for (const document of await listDocuments(root)) {
-		insertDocument.run(document.path, document.name, document.size, document.modified_at);
+		insertDocument.run(document.path, document.name, document.size);
 	}
 
 	database = db;

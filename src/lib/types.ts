@@ -26,8 +26,6 @@ export interface Account extends CsvAccountSettings {
 	name: string;
 	source: AccountSource;
 	notes?: string;
-	created_at: string;
-	updated_at: string;
 }
 
 export interface ManualTransaction {
@@ -47,8 +45,6 @@ export interface ManualTransaction {
 	payment_mode_id?: string;
 	allocations?: ProjectAllocation[];
 	excluded?: boolean;
-	created_at?: string;
-	updated_at?: string;
 }
 
 export interface TransactionAnnotation {
@@ -96,16 +92,12 @@ export interface Project {
 	name: string;
 	description?: string;
 	budgets?: Record<string, number>;
-	created_at: string;
-	updated_at: string;
 }
 
 export interface ThirdParty {
 	id: string;
 	name: string;
 	aliases: string[];
-	created_at: string;
-	updated_at: string;
 }
 
 export interface ParsedTransaction {

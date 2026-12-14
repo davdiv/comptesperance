@@ -164,8 +164,7 @@ async function importStatement(
 		if (saveDateFormat)
 			file.statement_date_formats = { ...file.statement_date_formats, [name]: ccpDateFormat };
 		const saveIdentity = confirm === 'save' && identity;
-		if (saveIdentity)
-			file.account = { ...current, ...saveIdentity, updated_at: new Date().toISOString() };
+		if (saveIdentity) file.account = { ...current, ...saveIdentity };
 		return !!reference || !!saveIdentity || saveDateFormat;
 	}).catch(async (err) => {
 		if (created) await removeFile(target);

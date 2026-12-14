@@ -50,7 +50,6 @@ export interface DocumentInfo {
 	path: string;
 	name: string;
 	size: number;
-	modified_at: string;
 }
 
 export interface TransactionRef {
@@ -70,10 +69,6 @@ async function withAccountWrite<T>(root: string, write: () => Promise<T>): Promi
 	} finally {
 		if (accountWrites.get(key) === pending) accountWrites.delete(key);
 	}
-}
-
-function now(): string {
-	return new Date().toISOString();
 }
 
 async function repoRoot(root?: string): Promise<string> {
@@ -257,14 +252,11 @@ export async function createAccount(
 	if (!ACCOUNT_SOURCES.includes(input.source)) throw new Error('Invalid account source');
 	if (input.initial_checkpoint) validateCheckpoint(input.initial_checkpoint);
 	const id = await uniqueAccountId(repo, input.name);
-	const timestamp = now();
 	const account: Account = {
 		id,
 		name: input.name.trim(),
 		notes: input.notes?.trim() || undefined,
-		source: input.source,
-		created_at: timestamp,
-		updated_at: timestamp
+		source: input.source
 	};
 	if (account.source === 'csv') Object.assign(account, normalizeCsvAccountSettings(input));
 	const file: StoredAccountFile = {
@@ -297,7 +289,6 @@ export async function updateAccount(
 		}
 		account.name = patch.name ?? account.name;
 		if ('notes' in patch) account.notes = patch.notes;
-		account.updated_at = now();
 		return true;
 	});
 	await commitData(repo, `data: update account ${id}`);
@@ -329,18 +320,15 @@ function cleanManualTransaction(transaction: ManualTransaction): ManualTransacti
 
 export async function createManualTransaction(
 	accountId: string,
-	input: Omit<ManualTransaction, 'id' | 'created_at' | 'updated_at'>,
+	input: Omit<ManualTransaction, 'id'>,
 	root?: string
 ): Promise<ManualTransaction> {
 	const repo = await repoRoot(root);
 	const file = await readStoredAccount(repo, accountId);
 	if (!file) throw new Error('Account not found');
-	const timestamp = now();
 	const transaction: ManualTransaction = cleanManualTransaction({
 		...input,
-		id: randomUUID(),
-		created_at: timestamp,
-		updated_at: timestamp
+		id: randomUUID()
 	});
 	file.transactions = [...(file.transactions ?? []), transaction];
 	await writeStoredAccount(repo, file);
@@ -351,7 +339,7 @@ export async function createManualTransaction(
 export async function updateManualTransaction(
 	accountId: string,
 	transactionId: string,
-	patch: Partial<Omit<ManualTransaction, 'id' | 'created_at'>>,
+	patch: Partial<Omit<ManualTransaction, 'id'>>,
 	root?: string
 ): Promise<ManualTransaction> {
 	const repo = await repoRoot(root);
@@ -364,9 +352,7 @@ export async function updateManualTransaction(
 	const next = cleanManualTransaction({
 		...current,
 		...patch,
-		id: current.id,
-		created_at: current.created_at,
-		updated_at: now()
+		id: current.id
 	});
 	transactions[index] = next;
 	file.transactions = transactions;
@@ -616,13 +602,10 @@ export async function createProject(
 ): Promise<Project> {
 	const repo = await repoRoot(root);
 	const id = await uniqueProjectId(repo, input.name);
-	const timestamp = now();
 	const project: Project = {
 		id,
 		name: input.name.trim(),
-		description: input.description?.trim() || undefined,
-		created_at: timestamp,
-		updated_at: timestamp
+		description: input.description?.trim() || undefined
 	};
 	await writeJsonFile(entityFilePath(repo, 'projects', id), project);
 	await commitData(repo, `data: create project ${id}`);
@@ -654,9 +637,7 @@ export async function updateProject(
 		name: patch.name?.trim() || project.name,
 		description:
 			patch.description === undefined ? project.description : patch.description.trim() || undefined,
-		budgets:
-			patch.budgets === undefined ? project.budgets : await validBudgets(repo, patch.budgets),
-		updated_at: now()
+		budgets: patch.budgets === undefined ? project.budgets : await validBudgets(repo, patch.budgets)
 	};
 	await writeJsonFile(entityFilePath(repo, 'projects', id), next);
 	await commitData(repo, `data: update project ${id}`);
@@ -723,13 +704,10 @@ export async function createThirdParty(
 ): Promise<ThirdParty> {
 	const repo = await repoRoot(root);
 	const id = await uniqueThirdPartyId(repo, input.name);
-	const timestamp = now();
 	const party: ThirdParty = {
 		id,
 		name: input.name.trim(),
-		aliases: input.aliases?.map((alias) => alias.trim()).filter(Boolean) ?? [],
-		created_at: timestamp,
-		updated_at: timestamp
+		aliases: input.aliases?.map((alias) => alias.trim()).filter(Boolean) ?? []
 	};
 	await writeJsonFile(entityFilePath(repo, 'third-parties', id), party);
 	await commitData(repo, `data: create third party ${id}`);
@@ -750,8 +728,7 @@ export async function updateThirdParty(
 		aliases:
 			patch.aliases === undefined
 				? party.aliases
-				: patch.aliases.map((alias) => alias.trim()).filter(Boolean),
-		updated_at: now()
+				: patch.aliases.map((alias) => alias.trim()).filter(Boolean)
 	};
 	await writeJsonFile(entityFilePath(repo, 'third-parties', id), next);
 	await commitData(repo, `data: update third party ${id}`);
@@ -815,7 +792,6 @@ async function appendEvidence(root: string, ref: TransactionRef, paths: string[]
 	const evidence = [...new Set([...(metadata.data.evidence ?? []), ...paths])];
 	if (metadata.source === 'manual') {
 		metadata.data.evidence = evidence;
-		metadata.data.updated_at = now();
 	} else {
 		storeAnnotation(file, ref.transaction_id, {
 			...metadata.data,
@@ -890,7 +866,6 @@ export async function deleteDocument(documentPath: string, root?: string): Promi
 		for (const [, item] of storedTransactionMetadata(file)) {
 			if (item.evidence?.includes(normalizedPath)) {
 				item.evidence = item.evidence.filter((evidence) => evidence !== normalizedPath);
-				if ('id' in item) item.updated_at = now();
 				changed = true;
 			}
 		}
@@ -910,8 +885,7 @@ export async function listDocuments(root?: string): Promise<DocumentInfo[]> {
 			return {
 				path: `documents/${file.split(path.sep).join('/')}`,
 				name: path.basename(file),
-				size: info.size,
-				modified_at: info.mtime.toISOString()
+				size: info.size
 			};
 		})
 	);

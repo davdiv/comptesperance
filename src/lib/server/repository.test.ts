@@ -12,6 +12,7 @@ import {
 	deleteManualCheckpoint,
 	setReferenceCheckpoint,
 	readStoredAccountById,
+	createProject,
 	deleteProject,
 	readProject,
 	updateProject,
@@ -79,9 +80,7 @@ beforeEach(async () => {
 		path.join(root, 'projects', 'project.json'),
 		JSON.stringify({
 			id: 'project',
-			name: 'Project',
-			created_at: '',
-			updated_at: ''
+			name: 'Project'
 		})
 	);
 });
@@ -560,4 +559,19 @@ it('stores positive category budgets, dropping zero entries and rejecting invali
 	expect((await readProject('project', root))?.budgets).toEqual({ grants: 50000 });
 	await updateProject('project', { budgets: { grants: 0 } }, root);
 	expect((await readProject('project', root))?.budgets).toBeUndefined();
+});
+
+it('omits created_at and updated_at from stored entity JSON', async () => {
+	const account = await createAccount({ name: 'Savings', source: 'manual' }, root);
+	const tx = await createManualTransaction(
+		account.id,
+		{ date: '2026-12-14', amount_cents: 1000, label: 'Deposit' },
+		root
+	);
+	const project = await createProject({ name: 'Clean' }, root);
+	const party = await createThirdParty({ name: 'Clean Party' }, root);
+	for (const entity of [account, tx, project, party]) {
+		expect(entity).not.toHaveProperty('created_at');
+		expect(entity).not.toHaveProperty('updated_at');
+	}
 });
