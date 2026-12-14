@@ -58,10 +58,11 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 			locals.user?.canWrite && transaction.is_pending
 				? await listPendingReplacementCandidates(transaction)
 				: [],
-		sumupLinks:
+		saleLinks:
 			transaction.record_type === 'vente'
 				? {
 						fee: await getTransaction(transaction.account_id, transaction.id + ':fee'),
+						refund: await getTransaction(transaction.account_id, transaction.id + ':refund'),
 						payout: transaction.attributes?.payout_transaction_id
 							? await getTransaction(
 									transaction.account_id,

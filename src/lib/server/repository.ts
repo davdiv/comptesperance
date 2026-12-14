@@ -855,7 +855,7 @@ async function findCsvTransaction(file: StoredAccountFile, id: string) {
 		const format = detectCsvFormat(content);
 		if (!format) continue;
 		const transaction = parseCsvStatement(content, format, {
-			ccpDateFormat: file.statement_date_formats?.[relative]
+			dateFormat: file.statement_date_formats?.[relative]
 		}).transactions.find((item) => item.id === id);
 		if (transaction) return transaction;
 	}

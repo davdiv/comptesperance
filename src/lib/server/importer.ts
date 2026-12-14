@@ -2,7 +2,7 @@ import path from 'node:path';
 import { createHmac, randomBytes } from 'node:crypto';
 import { error } from '@sveltejs/kit';
 import { m } from '#lib/paraglide/messages.js';
-import type { Account, BalanceCheckpoint, CcpDateFormat } from '#lib/types.ts';
+import type { Account, BalanceCheckpoint, DateFormat } from '#lib/types.ts';
 import {
 	detectCsvFormat,
 	parseCsvStatement,
@@ -11,7 +11,7 @@ import {
 } from '#lib/server/csv/index.ts';
 import { canUploadCsv, requireWrite, type SessionUser } from '#lib/server/auth.ts';
 import { selectBalanceAnchor } from '#lib/server/balances.ts';
-import { autoCsvAccount, importIdentity } from '#lib/server/csv-accounts.ts';
+import { addedIdentifiers, autoCsvAccount, importIdentity } from '#lib/server/csv-accounts.ts';
 import { git } from '#lib/server/git.ts';
 import { commitWithProjectOutputs } from '#lib/server/project-outputs.ts';
 import {
@@ -33,7 +33,7 @@ interface ImportOptions {
 	user?: SessionUser;
 	confirm?: 'save' | 'import';
 	confirmationKey?: string;
-	ccpDateFormat?: CcpDateFormat;
+	dateFormat?: DateFormat;
 }
 
 export class ImportConfirmationRequired extends Error {
@@ -74,7 +74,7 @@ async function importStatement(
 	repo: string,
 	accountId: string | null,
 	content: string,
-	{ user, confirm, confirmationKey, ccpDateFormat }: ImportOptions
+	{ user, confirm, confirmationKey, dateFormat }: ImportOptions
 ) {
 	if (confirm === 'save') requireWrite(user ?? null);
 	const accounts = (await listStoredAccounts(repo)).filter(
@@ -92,7 +92,7 @@ async function importStatement(
 	const format = detectCsvFormat(content);
 	if (!format) throw new Error(m.import_unsupported());
 	if (selected) requireAccountFormat(selected.account, format);
-	const parsed = parseCsvStatement(content, format, { ccpDateFormat });
+	const parsed = parseCsvStatement(content, format, { dateFormat });
 	if (parsed.transactions.length === 0 && parsed.errors.length > 0) {
 		throw new Error(parsed.errors.join(' '));
 	}
@@ -143,9 +143,7 @@ async function importStatement(
 					accountId: current.id,
 					accountName: current.name,
 					format,
-					identifiers: identity.sumup_emails
-						? identity.sumup_emails.filter((email) => !current.sumup_emails?.includes(email))
-						: [identity.ccp_account_number]
+					identifiers: addedIdentifiers(current, identity)
 				});
 			}
 		}
@@ -162,11 +160,11 @@ async function importStatement(
 		}
 		if (reference) file.reference_checkpoint = reference;
 		const saveDateFormat =
-			format === 'ccp' &&
-			!!ccpDateFormat &&
-			parseCsvStatement(content, 'ccp').dateFormat !== ccpDateFormat;
+			!!parsed.dateFormat &&
+			!!dateFormat &&
+			parseCsvStatement(content, format).dateFormat !== dateFormat;
 		if (saveDateFormat)
-			file.statement_date_formats = { ...file.statement_date_formats, [name]: ccpDateFormat };
+			file.statement_date_formats = { ...file.statement_date_formats, [name]: dateFormat };
 		const saveIdentity = confirm === 'save' && identity;
 		if (saveIdentity) file.account = { ...current, ...saveIdentity };
 		return !!reference || !!saveIdentity || saveDateFormat;

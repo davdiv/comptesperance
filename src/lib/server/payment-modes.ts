@@ -17,7 +17,7 @@ export function guessPaymentMode(
 			.trim()
 			.toUpperCase();
 	const id =
-		transaction.record_type === 'vente'
+		transaction.record_type === 'vente' || transaction.record_type === 'refund'
 			? 'carte'
 			: transaction.record_type === 'virement'
 				? 'virement'

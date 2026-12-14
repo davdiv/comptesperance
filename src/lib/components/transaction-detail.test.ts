@@ -24,7 +24,7 @@ it('titles grouped transactions Transfer rather than Link transfer', () => {
 		user: { canWrite: false },
 		groupSuggestions: [],
 		suggestion: null,
-		sumupLinks: null
+		saleLinks: null
 	};
 	for (const group of [
 		null,
@@ -79,7 +79,7 @@ it('ignores orphan allocations in the add-form remainder and exposes removal onl
 					groupSuggestions: [],
 					suggestion: null,
 					group: null,
-					sumupLinks: null
+					saleLinks: null
 				},
 				form: null
 			} as never

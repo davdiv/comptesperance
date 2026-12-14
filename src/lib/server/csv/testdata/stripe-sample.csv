@@ -1,0 +1,6 @@
+id,Created date (UTC),Amount,Amount Refunded,Currency,Captured,Converted Amount,Converted Amount Refunded,Converted Currency,Decline Reason,Description,Fee,Refunded date (UTC),Statement Descriptor,Status,Seller Message,Taxes On Fee,Card ID,Customer ID,Customer Description,Customer Email,Invoice ID,Transfer
+someLongId,14/12/2026 12:14,100,0,eur,TRUE,100,0,eur,,,"1,75",,MYASSOCIATION,Paid,Payment complete.,0,someOtherLongId,,,someaddress@example.com,,
+someOtherId,13/12/2026 10:32,10,0,eur,TRUE,10,0,eur,,,"0,4",,MYASSOCIATION,Paid,Payment complete.,0,myOtherId,,,someotheraddress@example.com,,
+someId3,11/12/2026 14:43,100,0,eur,TRUE,100,0,eur,,,"1,75",,MYASSOCIATION,Paid,Payment complete.,0,stillAnotherId,,,thirdAddress@example.com,,
+someId1,21/11/2026 14:25,10,0,eur,FALSE,10,0,eur,expired_card,,0,,MYASSOCIATION,Failed,The bank returned the decline code `expired_card`.,0,otherId1,,,a@b.com,,
+someId2,20/11/2026 18:23,400,400,eur,TRUE,400,400,eur,,,"11,45",22/11/2026 09:58,MYASSOCIATION,Refunded,Payment complete.,0,otherId2,,,c@d.com,,

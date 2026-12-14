@@ -1,13 +1,18 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
-	import type { CsvAccountSettings, CsvFormat } from '#lib/types.ts';
+	import { CSV_FORMATS, type CsvAccountSettings, type CsvFormat } from '#lib/types.ts';
+	import { CSV_FORMAT_LABELS } from '#lib/labels.ts';
 
 	const { settings }: { settings?: CsvAccountSettings } = $props();
 	const initialFormat = () => settings?.csv_format ?? '';
 	let format = $state<CsvFormat | ''>(initialFormat());
 </script>
 
-{#snippet listField(name: 'sumup_emails' | 'upload_groups', label: string, help: string)}
+{#snippet listField(
+	name: 'sumup_emails' | 'stripe_descriptors' | 'upload_groups',
+	label: string,
+	help: string
+)}
 	<label class="field" class:sm:col-span-2={name === 'upload_groups'}>
 		<span class="field-label">{label}</span>
 		<textarea {name} rows="2" class="control">{settings?.[name]?.join('\n') ?? ''}</textarea>
@@ -21,8 +26,9 @@
 		<span class="field-label">{m.account_csv_format()}</span>
 		<select name="csv_format" bind:value={format} required class="control">
 			<option value="" disabled>{m.account_csv_format_required()}</option>
-			<option value="ccp">CCP</option>
-			<option value="sumup">SumUp</option>
+			{#each CSV_FORMATS as option (option)}
+				<option value={option}>{CSV_FORMAT_LABELS[option]}</option>
+			{/each}
 		</select>
 	</label>
 	{#if format === 'ccp'}
@@ -33,6 +39,12 @@
 		</label>
 	{:else if format === 'sumup'}
 		{@render listField('sumup_emails', m.account_sumup_emails(), m.account_sumup_emails_help())}
+	{:else if format === 'stripe'}
+		{@render listField(
+			'stripe_descriptors',
+			m.account_stripe_descriptors(),
+			m.account_stripe_descriptors_help()
+		)}
 	{/if}
 	{@render listField('upload_groups', m.account_upload_groups(), m.account_upload_groups_help())}
 </fieldset>

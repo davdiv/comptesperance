@@ -1,32 +1,60 @@
-import type { Account, CsvAccountSettings, CsvFormat } from '#lib/types.ts';
+import { CSV_FORMATS, type Account, type CsvAccountSettings, type CsvFormat } from '#lib/types.ts';
 import type { ParsedCsvStatement } from '#lib/server/csv/index.ts';
 import type { StoredAccountFile } from '#lib/server/repository.ts';
 import { m } from '#lib/paraglide/messages.js';
 
+/** Formats identified by a list of identifiers that no two accounts may share. */
+const IDENTIFIER_LISTS = {
+	sumup: {
+		field: 'sumup_emails',
+		normalize: (value: string) => value.toLowerCase(),
+		conflict: () => m.import_sumup_conflict()
+	},
+	stripe: {
+		field: 'stripe_descriptors',
+		normalize: (value: string) => value.toUpperCase(),
+		conflict: () => m.import_stripe_conflict()
+	}
+} as const;
+type ListFormat = keyof typeof IDENTIFIER_LISTS;
+type IdentityUpdate = Pick<
+	CsvAccountSettings,
+	'ccp_account_number' | 'sumup_emails' | 'stripe_descriptors'
+>;
+
+function isListFormat(format: unknown): format is ListFormat {
+	return typeof format === 'string' && Object.hasOwn(IDENTIFIER_LISTS, format);
+}
+
 export function normalizeCsvAccountSettings(settings: CsvAccountSettings): CsvAccountSettings {
 	const format = settings.csv_format;
 	if (!isCsvFormat(format)) throw new Error(m.account_csv_format_required());
-	return {
+	const normalized: CsvAccountSettings = {
 		csv_format: format,
 		ccp_account_number:
 			format === 'ccp' ? settings.ccp_account_number?.trim() || undefined : undefined,
-		sumup_emails: format === 'sumup' ? sumupEmails(settings) : undefined,
 		upload_groups: uniqueValues(settings.upload_groups)
 	};
+	for (const [listFormat, { field }] of Object.entries(IDENTIFIER_LISTS))
+		normalized[field] =
+			format === listFormat ? savedIdentifiers(settings, listFormat as ListFormat) : undefined;
+	return normalized;
 }
 
 export function isCsvFormat(value: unknown): value is CsvFormat {
-	return value === 'ccp' || value === 'sumup';
+	return (CSV_FORMATS as readonly unknown[]).includes(value);
 }
 
 export function readCsvAccountFields(form: FormData): CsvAccountSettings {
 	const format = form.get('csv_format');
 	if (!isCsvFormat(format)) throw new Error(m.account_csv_format_required());
+	const list = (name: string) => String(form.get(name) ?? '').split(/[,\n]/);
 	return {
 		csv_format: format,
 		ccp_account_number: String(form.get('ccp_account_number') ?? ''),
-		sumup_emails: String(form.get('sumup_emails') ?? '').split(/[,\n]/),
-		upload_groups: String(form.get('upload_groups') ?? '').split(/[,\n]/)
+		sumup_emails: list('sumup_emails'),
+		stripe_descriptors: list('stripe_descriptors'),
+		upload_groups: list('upload_groups')
 	};
 }
 
@@ -35,50 +63,63 @@ function uniqueValues(values?: string[]): string[] | undefined {
 	return unique.length ? unique : undefined;
 }
 
-function sumupEmails(settings: CsvAccountSettings) {
-	return uniqueValues(settings.sumup_emails?.map((email) => email.toLowerCase()));
+function savedIdentifiers(settings: CsvAccountSettings, format: ListFormat) {
+	const { field, normalize } = IDENTIFIER_LISTS[format];
+	return uniqueValues(settings[field]?.map(normalize));
 }
 
-function sumupMatches(accounts: StoredAccountFile[], emails: string[], except?: string) {
+function listMatches(
+	accounts: StoredAccountFile[],
+	format: ListFormat,
+	identifiers: string[],
+	except?: string
+) {
 	return accounts.filter(({ account }) => {
-		if (account.source !== 'csv' || account.csv_format !== 'sumup' || account.id === except)
+		if (account.source !== 'csv' || account.csv_format !== format || account.id === except)
 			return false;
-		const known = sumupEmails(account);
-		return emails.some((email) => known?.includes(email));
+		const known = savedIdentifiers(account, format);
+		return identifiers.some((identifier) => known?.includes(identifier));
 	});
 }
 
 export function validateCsvAccountIdentity(account: Account, accounts: StoredAccountFile[]): void {
+	const format = account.csv_format;
 	if (
-		account.csv_format === 'sumup' &&
-		sumupMatches(accounts, sumupEmails(account) ?? [], account.id).length
+		isListFormat(format) &&
+		listMatches(accounts, format, savedIdentifiers(account, format) ?? [], account.id).length
 	)
-		throw new Error(m.import_sumup_conflict());
+		throw new Error(IDENTIFIER_LISTS[format].conflict());
 }
 
 export function autoCsvAccount(statement: ParsedCsvStatement, accounts: StoredAccountFile[]) {
-	const number = statement.account?.account_number;
-	const emails = statement.emails ?? [];
-	const ccp = statement.format === 'ccp';
-	const [match, another] = ccp
-		? accounts.filter(
-				({ account }) =>
-					account.csv_format === 'ccp' && number && account.ccp_account_number?.trim() === number
-			)
-		: sumupMatches(accounts, emails);
-	if (another) throw new Error(ccp ? m.import_ccp_ambiguous() : m.import_sumup_conflict());
-	const known = !ccp && match ? sumupEmails(match.account) : undefined;
-	if (!match || (!ccp && !emails.every((email) => known?.includes(email))))
+	const format = statement.format;
+	if (!isListFormat(format)) {
+		const number = statement.account?.account_number;
+		const [match, another] = accounts.filter(
+			({ account }) =>
+				account.csv_format === 'ccp' && number && account.ccp_account_number?.trim() === number
+		);
+		if (another) throw new Error(m.import_ccp_ambiguous());
+		if (!match) throw new Error(m.import_pick_account());
+		return match;
+	}
+	const identifiers = statement.identifiers ?? [];
+	const [match, another] = listMatches(accounts, format, identifiers);
+	if (another) throw new Error(IDENTIFIER_LISTS[format].conflict());
+	const known = match && savedIdentifiers(match.account, format);
+	if (!match || !identifiers.every((identifier) => known?.includes(identifier)))
 		throw new Error(m.import_pick_account());
 	return match;
 }
 
+/** Account settings the statement would add, or undefined when it adds none. */
 export function importIdentity(
 	account: Account,
 	statement: ParsedCsvStatement,
 	accounts: StoredAccountFile[]
-) {
-	if (statement.format === 'ccp') {
+): IdentityUpdate | undefined {
+	const format = statement.format;
+	if (!isListFormat(format)) {
 		const number = statement.account?.account_number;
 		const saved = account.ccp_account_number?.trim();
 		if (!number) throw new Error(m.import_ccp_missing_number());
@@ -86,8 +127,18 @@ export function importIdentity(
 		if (!saved) return { ccp_account_number: number };
 		return;
 	}
-	const saved = sumupEmails(account) ?? [];
-	const emails = [...new Set([...saved, ...(statement.emails ?? [])])];
-	if (sumupMatches(accounts, emails, account.id).length) throw new Error(m.import_sumup_conflict());
-	if (emails.length !== saved.length) return { sumup_emails: emails };
+	const saved = savedIdentifiers(account, format) ?? [];
+	const identifiers = [...new Set([...saved, ...(statement.identifiers ?? [])])];
+	if (listMatches(accounts, format, identifiers, account.id).length)
+		throw new Error(IDENTIFIER_LISTS[format].conflict());
+	if (identifiers.length !== saved.length) return { [IDENTIFIER_LISTS[format].field]: identifiers };
+}
+
+/** Identifiers that saving the identity update would add to the account. */
+export function addedIdentifiers(account: Account, identity: IdentityUpdate): string[] {
+	if (identity.ccp_account_number) return [identity.ccp_account_number];
+	const format = account.csv_format;
+	if (!isListFormat(format)) return [];
+	const saved = savedIdentifiers(account, format) ?? [];
+	return (identity[IDENTIFIER_LISTS[format].field] ?? []).filter((item) => !saved.includes(item));
 }

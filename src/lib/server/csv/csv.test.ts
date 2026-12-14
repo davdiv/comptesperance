@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
-import { CCP_DATE_FORMATS, type CcpDateFormat } from '#lib/types.ts';
+import { DATE_FORMATS, type DateFormat } from '#lib/types.ts';
 import { detectCsvFormat, parseCsvStatement } from './index';
 
 const ccpSample = readFileSync(new URL('./testdata/ccp-sample.csv', import.meta.url), 'utf8');
 const sumupSample = readFileSync(new URL('./testdata/sumup-sample.csv', import.meta.url), 'utf8');
+const stripeSample = readFileSync(new URL('./testdata/stripe-sample.csv', import.meta.url), 'utf8');
 
 it('separates gross SumUp sales, fees and dated net payouts with stable ids', () => {
 	const transactions = parseCsvStatement(sumupSample, 'sumup').transactions;
@@ -61,33 +62,24 @@ it('defaults cancelled SumUp transactions to excluded without discarding their a
 	expect(cancelled).not.toHaveProperty('currency');
 });
 
-function formatCcpDate(ddmmyyyy: string, format: CcpDateFormat): string {
-	const [dd, mm, yyyy] = ddmmyyyy.split('/');
-	const yy = yyyy.slice(2);
-	switch (format) {
-		case 'dd/mm/yyyy':
-			return `${dd}/${mm}/${yyyy}`;
-		case 'mm/dd/yyyy':
-			return `${mm}/${dd}/${yyyy}`;
-		case 'yyyy/mm/dd':
-			return `${yyyy}/${mm}/${dd}`;
-		case 'dd/mm/yy':
-			return `${dd}/${mm}/${yy}`;
-		case 'mm/dd/yy':
-			return `${mm}/${dd}/${yy}`;
-		case 'yy/mm/dd':
-			return `${yy}/${mm}/${dd}`;
-	}
+function formatCcpDate(ddmmyyyy: string, format: DateFormat): string {
+	const [d, mo, y] = ddmmyyyy.split('/');
+	const separator = format.includes('-') ? '-' : '/';
+	const values: Record<string, string> = { dd: d, mm: mo, yyyy: y, yy: y.slice(2) };
+	return format
+		.split(separator)
+		.map((token) => values[token])
+		.join(separator);
 }
 
-function convertCcpDates(csv: string, format: CcpDateFormat): string {
+function convertCcpDates(csv: string, format: DateFormat): string {
 	return csv.replace(/\b(\d{2}\/\d{2}\/\d{4})\b/g, (date) => formatCcpDate(date, format));
 }
 
 describe('CCP date format and decimal separator detection', () => {
-	it('auto-detects all six CCP date formats and produces identical ISO dates', () => {
+	it('auto-detects every CCP date format and produces identical ISO dates', () => {
 		const baseline = parseCsvStatement(ccpSample, 'ccp');
-		for (const format of CCP_DATE_FORMATS) {
+		for (const format of DATE_FORMATS) {
 			const converted = convertCcpDates(ccpSample, format);
 			const parsed = parseCsvStatement(converted, 'ccp');
 			expect(parsed.errors, format).toEqual([]);
@@ -104,11 +96,9 @@ describe('CCP date format and decimal separator detection', () => {
 			'"Compte";"Compte";****1234;05/06/2026;;100,00',
 			'03/04/2026;VIREMENT;VIR;TEST;03/04/2026;100,00'
 		].join('\n');
-		expect(parseCsvStatement(ambiguous4, 'ccp').errors).toEqual([
-			m.import_ccp_date_format_ambiguous()
-		]);
-		const ddmm = parseCsvStatement(ambiguous4, 'ccp', { ccpDateFormat: 'dd/mm/yyyy' });
-		const mmdd = parseCsvStatement(ambiguous4, 'ccp', { ccpDateFormat: 'mm/dd/yyyy' });
+		expect(parseCsvStatement(ambiguous4, 'ccp').errors).toEqual([m.import_date_format_ambiguous()]);
+		const ddmm = parseCsvStatement(ambiguous4, 'ccp', { dateFormat: 'dd/mm/yyyy' });
+		const mmdd = parseCsvStatement(ambiguous4, 'ccp', { dateFormat: 'mm/dd/yyyy' });
 		expect(ddmm).toMatchObject({
 			errors: [],
 			account: { statement_date: '2026-06-05' },
@@ -125,10 +115,8 @@ describe('CCP date format and decimal separator detection', () => {
 			'"Compte";"Compte";****1234;05/06/26;;100,00',
 			'03/04/26;VIREMENT;VIR;TEST;03/04/26;100,00'
 		].join('\n');
-		expect(parseCsvStatement(ambiguous2, 'ccp').errors).toEqual([
-			m.import_ccp_date_format_ambiguous()
-		]);
-		expect(parseCsvStatement(ambiguous2, 'ccp', { ccpDateFormat: 'yy/mm/dd' })).toMatchObject({
+		expect(parseCsvStatement(ambiguous2, 'ccp').errors).toEqual([m.import_date_format_ambiguous()]);
+		expect(parseCsvStatement(ambiguous2, 'ccp', { dateFormat: 'yy/mm/dd' })).toMatchObject({
 			errors: [],
 			account: { statement_date: '2005-06-26' },
 			transactions: [{ date: '2003-04-26' }]
@@ -154,9 +142,7 @@ describe('CCP date format and decimal separator detection', () => {
 			'"Compte";"Compte";****1234;28/09/2026;;100,00',
 			'28/09/2026;VIREMENT;VIR;TEST;28/09/2026;50.25'
 		].join('\n');
-		expect(parseCsvStatement(mixed, 'ccp').errors).toEqual([
-			m.import_ccp_decimal_separator_mixed()
-		]);
+		expect(parseCsvStatement(mixed, 'ccp').errors).toEqual([m.import_decimal_separator_mixed()]);
 	});
 
 	it('uses oldest-to-newest row order for detection and enforces booking <= statement_date and row order on manual override', () => {
@@ -172,25 +158,115 @@ describe('CCP date format and decimal separator detection', () => {
 			transactions: [{ date: '2026-02-05' }, { date: '2026-03-01' }]
 		});
 
-		expect(
-			parseCsvStatement(orderedByMonth, 'ccp', { ccpDateFormat: 'mm/dd/yyyy' }).errors
-		).toEqual([m.import_ccp_date_format_invalid()]);
+		expect(parseCsvStatement(orderedByMonth, 'ccp', { dateFormat: 'mm/dd/yyyy' }).errors).toEqual([
+			m.import_date_format_invalid()
+		]);
 
 		const bookingAfterStatement = [
 			'"Compte";"Compte";****1234;01/03/2026;;100,00',
 			'05/03/2026;VIREMENT;VIR;LATE;05/03/2026;100,00'
 		].join('\n');
 		expect(
-			parseCsvStatement(bookingAfterStatement, 'ccp', { ccpDateFormat: 'dd/mm/yyyy' }).errors
-		).toEqual([m.import_ccp_date_format_invalid()]);
+			parseCsvStatement(bookingAfterStatement, 'ccp', { dateFormat: 'dd/mm/yyyy' }).errors
+		).toEqual([m.import_date_format_invalid()]);
 
 		const reversedRows = [
 			'"Compte";"Compte";****1234;10/03/2026;;150,00',
 			'08/03/2026;VIREMENT;VIR;LATER;08/03/2026;50,00',
 			'02/03/2026;VIREMENT;VIR;EARLIER;02/03/2026;100,00'
 		].join('\n');
-		expect(parseCsvStatement(reversedRows, 'ccp', { ccpDateFormat: 'dd/mm/yyyy' }).errors).toEqual([
-			m.import_ccp_date_format_invalid()
+		expect(parseCsvStatement(reversedRows, 'ccp', { dateFormat: 'dd/mm/yyyy' }).errors).toEqual([
+			m.import_date_format_invalid()
+		]);
+	});
+});
+
+describe('Stripe payments export', () => {
+	const parse = (content = stripeSample, timeZone = 'Europe/Paris') => {
+		vi.stubEnv('TZ', timeZone);
+		try {
+			return parseCsvStatement(content, 'stripe');
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	};
+
+	it('detects the export and reads descriptors, local dates and comma amounts', () => {
+		expect(detectCsvFormat(stripeSample)).toBe('stripe');
+		const result = parse();
+		expect(result).toMatchObject({ errors: [], identifiers: ['MYASSOCIATION'] });
+		expect(result.dateFormat).toBe('dd/mm/yyyy');
+		expect(
+			result.transactions.map(({ id, date, amount_cents }) => [id, date, amount_cents])
+		).toEqual([
+			['someLongId', '2026-12-14T13:14:00', 10000],
+			['someLongId:fee', '2026-12-14T13:14:00', -175],
+			['someOtherId', '2026-12-13T11:32:00', 1000],
+			['someOtherId:fee', '2026-12-13T11:32:00', -40],
+			['someId3', '2026-12-11T15:43:00', 10000],
+			['someId3:fee', '2026-12-11T15:43:00', -175],
+			['someId1', '2026-11-21T15:25:00', 1000],
+			['someId2', '2026-11-20T19:23:00', 40000],
+			['someId2:fee', '2026-11-20T19:23:00', -1145],
+			['someId2:refund', '2026-11-22T10:58:00', -40000]
+		]);
+	});
+
+	it('labels sales with the customer email and keeps the Stripe details', () => {
+		const sale = parse().transactions[0];
+		expect(sale).toMatchObject({
+			label: 'Stripe - someaddress@example.com',
+			record_type: 'vente',
+			status: 'Paid',
+			excluded: false,
+			attributes: {
+				total_amount_cents: '10000',
+				fee_cents: '175',
+				refunded_cents: '0',
+				payout_cents: '9825',
+				statement_descriptor: 'MYASSOCIATION',
+				customer_email: 'someaddress@example.com'
+			}
+		});
+		expect(sale.description).toBeUndefined();
+		const described = parse(stripeSample.replace(',,someaddress@', ',Jane Doe,someaddress@'))
+			.transactions[0];
+		expect(described.description).toBe('Jane Doe');
+	});
+
+	it('excludes failed charges without fees and refunds fully refunded charges', () => {
+		const transactions = parse().transactions;
+		expect(transactions.find((item) => item.id === 'someId1')).toMatchObject({
+			excluded: true,
+			status: 'Failed',
+			attributes: { decline_reason: 'expired_card', fee_cents: '0' }
+		});
+		expect(transactions.some((item) => item.id.startsWith('someId1:'))).toBe(false);
+		const sale = transactions.find((item) => item.id === 'someId2')!;
+		const children = transactions.filter((item) => item.id.startsWith('someId2:'));
+		expect(children.map((item) => [item.record_type, item.label])).toEqual([
+			['fee', 'Frais Stripe - someId2'],
+			['refund', 'Remboursement Stripe - c@d.com']
+		]);
+		expect(sale.amount_cents + children.reduce((sum, item) => sum + item.amount_cents, 0)).toBe(
+			-1145
+		);
+		expect(sale.attributes?.payout_cents).toBe('-1145');
+	});
+
+	it('moves dates across midnight in the server time zone', () => {
+		const late = stripeSample.replace('14/12/2026 12:14', '14/12/2026 23:30');
+		expect(parse(late).transactions[0].date).toBe('2026-12-15T00:30:00');
+		expect(parse(late, 'UTC').transactions[0].date).toBe('2026-12-14T23:30:00');
+	});
+
+	it('rejects non-EUR converted amounts and rows out of date order', () => {
+		expect(parse(stripeSample.replace('100,0,eur,,,"1,75"', '100,0,usd,,,"1,75"')).errors).toEqual([
+			m.import_stripe_currency({ currency: 'USD' })
+		]);
+		const [header, first, second, ...rest] = stripeSample.trim().split('\n');
+		expect(parse([header, second, first, ...rest].join('\n')).errors).toEqual([
+			m.import_date_format_invalid()
 		]);
 	});
 });

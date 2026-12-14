@@ -1,8 +1,8 @@
-import { parse } from 'csv-parse/sync';
 import type { ParsedStatement } from './types';
 import type { ParsedTransaction } from '#lib/types.ts';
 import { fingerprint } from './fingerprint';
-import { parseAmountToCents, parseIsoDate, text } from './values';
+import { hasHeaderColumns, parseHeaderedCsv } from './table';
+import { parseAmountToCents, parseIsoDate } from './values';
 
 /** Maps canonical English field names onto SumUp French CSV headers. */
 const HEADER_NAMES = {
@@ -30,54 +30,23 @@ const HEADER_NAMES = {
 } as const satisfies Record<string, string>;
 
 type Field = keyof typeof HEADER_NAMES;
-const FIELDS = Object.keys(HEADER_NAMES) as Field[];
-const RAW_FIELDS: Field[] = FIELDS;
 
 interface SumupReport extends ParsedStatement {
-	emails: string[];
+	identifiers: string[];
 }
 
 /** Parses sales, their fees and settlements without changing raw fingerprints. */
 export function parseSumupReport(input: string): SumupReport {
+	const table = parseHeaderedCsv(input, HEADER_NAMES);
+	if ('error' in table) return { transactions: [], errors: [table.error], identifiers: [] };
+
 	const errors: string[] = [];
-	const raw = parse(input, {
-		delimiter: ',',
-		bom: true,
-		skip_empty_lines: true,
-		relax_quotes: true,
-		relax_column_count: true
-	}) as string[][];
-
-	if (raw.length === 0) {
-		return { transactions: [], errors: ['File is empty.'], emails: [] };
-	}
-
-	const header = raw[0].map((name) => text(name).replaceAll(' ', ' '));
-	const indices = {} as Record<Field, number>;
-	const missing: string[] = [];
-	for (const field of FIELDS) {
-		const index = header.indexOf(HEADER_NAMES[field]);
-		if (index === -1) missing.push(HEADER_NAMES[field]);
-		else indices[field] = index;
-	}
-	if (missing.length > 0) {
-		return {
-			transactions: [],
-			errors: [`Missing expected column(s): ${missing.join(', ')}.`],
-			emails: []
-		};
-	}
-
-	const cell = (record: string[], field: Field): string => text(record[indices[field]]);
 	const transactions: ParsedTransaction[] = [];
 	const emails = new Set<string>();
 
-	for (const [offset, record] of raw.slice(1).entries()) {
-		const rawFields = RAW_FIELDS.map((field) => cell(record, field));
-		const value = (field: Field): string => rawFields[RAW_FIELDS.indexOf(field)];
+	for (const { line, raw: rawFields, get: value } of table.rows) {
 		const email = value('email');
 		if (email) emails.add(email.toLowerCase());
-		const line = offset + 2;
 		const recordType = normalizeRecordType(value('transaction_type'));
 		const date =
 			(recordType === 'virement' ? parseIsoDate(value('payout_date')) : null) ??
@@ -124,7 +93,7 @@ export function parseSumupReport(input: string): SumupReport {
 	}
 
 	enrichSumupSales(transactions);
-	return { transactions, errors, emails: [...emails] };
+	return { transactions, errors, identifiers: [...emails] };
 }
 
 export function enrichSumupSales(transactions: ParsedTransaction[]): void {
@@ -149,10 +118,7 @@ export function enrichSumupSales(transactions: ParsedTransaction[]): void {
 
 /** Whether the contents look like a SumUp report. */
 export function detectSumup(input: string): boolean {
-	const line = (input.split(/\r?\n/, 1)[0] ?? '').trim();
-	return (
-		line.includes(',') && line.includes('Type de transaction') && line.includes('Réf. transaction')
-	);
+	return hasHeaderColumns(input, [HEADER_NAMES.transaction_type, HEADER_NAMES.transaction_ref]);
 }
 
 function normalizeRecordType(value: string): string {
