@@ -225,7 +225,7 @@ export async function loadAccountData(
 				continue;
 			}
 			const parsed = parseCsvStatement(content, format, {
-				ccpDateFormat: accountFile.statement_date_formats?.[relativeFile]
+				dateFormat: accountFile.statement_date_formats?.[relativeFile]
 			});
 			const checkpoint = toStatementBalanceCheckpoint(
 				parsed,

@@ -427,25 +427,30 @@
 					</form>
 				{:else}<EmptyState message={m.empty_state()} />{/if}
 			</section>
-			{#if data.sumupLinks}<section class="card">
-					<div class="card-header"><h2 class="card-title">SumUp</h2></div>
+			{#if data.saleLinks}<section class="card">
+					<div class="card-header"><h2 class="card-title">{m.sale_breakdown()}</h2></div>
 					<div class="card-body space-y-3 text-sm">
 						<div class="flex justify-between">
-							<span>{m.sumup_gross()}</span><Amount
+							<span>{m.sale_gross()}</span><Amount
 								cents={Number(transaction.attributes?.total_amount_cents)}
 							/>
 						</div>
 						<div class="flex justify-between">
-							<span>{m.sumup_fee()}</span><Amount
+							<span>{m.sale_fee()}</span><Amount
 								cents={-Number(transaction.attributes?.fee_cents)}
 							/>
 						</div>
+						{#if Number(transaction.attributes?.refunded_cents)}<div class="flex justify-between">
+								<span>{m.sale_refunded()}</span><Amount
+									cents={-Number(transaction.attributes?.refunded_cents)}
+								/>
+							</div>{/if}
 						<div class="flex justify-between">
-							<span>{m.sumup_net()}</span><Amount
+							<span>{m.sale_net()}</span><Amount
 								cents={Number(transaction.attributes?.payout_cents)}
 							/>
 						</div>
-						{#each [data.sumupLinks.fee, data.sumupLinks.payout] as item}{#if item}<a
+						{#each [data.saleLinks.fee, data.saleLinks.refund, data.saleLinks.payout] as item}{#if item}<a
 									class="row-link block"
 									href="/transactions/{item.account_id}/{item.id}"
 								>

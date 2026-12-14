@@ -2,7 +2,8 @@
 	import { enhance } from '$app/forms';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
-	import { CCP_DATE_FORMATS, type CcpDateFormat } from '#lib/types.ts';
+	import { DATE_FORMATS, type DateFormat } from '#lib/types.ts';
+	import { CSV_FORMAT_LABELS, DATED_CSV_FORMATS, csvIdentifierLabel } from '#lib/labels.ts';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Alert from '#lib/components/Alert.svelte';
 	import type { PageProps } from './$types';
@@ -17,13 +18,13 @@
 	const selectedAccount = $derived(
 		data.accounts.find((account) => account.id === selectedAccountId)
 	);
-	const showCcpDateFormat = $derived(
-		selectedAccount
-			? selectedAccount.format === 'ccp'
-			: data.accounts.some((account) => account.format === 'ccp')
+	const showDateFormat = $derived(
+		(selectedAccount ? [selectedAccount] : data.accounts).some(
+			(account) => account.format && DATED_CSV_FORMATS.includes(account.format)
+		)
 	);
 	const locale = $derived(getLocale());
-	function dateFormatLabel(format: CcpDateFormat): string {
+	function dateFormatLabel(format: DateFormat): string {
 		const upper = format.toUpperCase();
 		return locale === 'fr' ? upper.replaceAll('D', 'J').replaceAll('Y', 'A') : upper;
 	}
@@ -70,21 +71,21 @@
 								value={account.id}
 								selected={selectedAccountId === account.id}
 							>
-								{account.name} ({account.format === 'ccp' ? 'CCP' : 'SumUp'})
+								{account.name}{account.format ? ` (${CSV_FORMAT_LABELS[account.format]})` : ''}
 							</option>{/each}
 					</select>
 					<span class="text-xs text-stone-600">{m.import_auto_account_help()}</span>
 				</label>
-				{#if showCcpDateFormat}
+				{#if showDateFormat}
 					<label class="field">
-						<span class="field-label">{m.import_ccp_date_format()}</span>
-						<select name="ccp_date_format" class="control">
+						<span class="field-label">{m.import_date_format()}</span>
+						<select name="date_format" class="control">
 							<option value="">{m.import_auto_account()}</option>
-							{#each CCP_DATE_FORMATS as format (format)}
+							{#each DATE_FORMATS as format (format)}
 								<option value={format}>{dateFormatLabel(format)}</option>
 							{/each}
 						</select>
-						<span class="text-xs text-stone-600">{m.import_ccp_date_format_help()}</span>
+						<span class="text-xs text-stone-600">{m.import_date_format_help()}</span>
 					</label>
 				{/if}
 				<label class="field">
@@ -103,7 +104,7 @@
 					</p>
 					<dl class="rounded-md bg-stone-50 p-3 text-sm">
 						<dt class="font-medium">
-							{confirmation.format === 'ccp' ? m.account_ccp_number() : m.account_sumup_emails()}
+							{csvIdentifierLabel(confirmation.format)}
 						</dt>
 						{#each confirmation.identifiers as identifier (identifier)}
 							<dd class="break-all">{identifier}</dd>

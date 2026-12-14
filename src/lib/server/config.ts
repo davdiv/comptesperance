@@ -127,7 +127,7 @@ async function isUsed(
 				const format = detectCsvFormat(content);
 				if (!format) continue;
 				for (const transaction of parseCsvStatement(content, format, {
-					ccpDateFormat: file.statement_date_formats?.[statement]
+					dateFormat: file.statement_date_formats?.[statement]
 				}).transactions) {
 					const effectiveValue =
 						annotations[transaction.id]?.[field] ??

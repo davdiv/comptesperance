@@ -6,10 +6,11 @@ export {
 	type CcpParseResult
 } from './ccp';
 export { parseSumupReport, detectSumup } from './sumup';
+export { parseStripeReport, detectStripe } from './stripe';
 export {
 	detectCsvFormat,
 	parseCsvStatement,
-	type CcpDateFormat,
+	type DateFormat,
 	type CsvFormat,
 	type CsvParseOptions,
 	type ParsedCsvStatement

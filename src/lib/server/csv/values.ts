@@ -1,5 +1,6 @@
 import { decode } from 'he';
-import type { CcpDateFormat } from '#lib/types.ts';
+import { m } from '#lib/paraglide/messages.js';
+import { DATE_FORMATS, type DateFormat } from '#lib/types.ts';
 
 export function text(value: unknown): string {
 	if (value === null || value === undefined) return '';
@@ -16,44 +17,80 @@ export function decodeHtmlEntities(value: string, maxPasses = 5): string {
 	return current;
 }
 
-const CCP_DATE_PATTERNS: Record<CcpDateFormat, RegExp> = {
-	'dd/mm/yyyy': /^(\d{2})\/(\d{2})\/(\d{4})$/,
-	'mm/dd/yyyy': /^(\d{2})\/(\d{2})\/(\d{4})$/,
-	'yyyy/mm/dd': /^(\d{4})\/(\d{2})\/(\d{2})$/,
-	'dd/mm/yy': /^(\d{2})\/(\d{2})\/(\d{2})$/,
-	'mm/dd/yy': /^(\d{2})\/(\d{2})\/(\d{2})$/,
-	'yy/mm/dd': /^(\d{2})\/(\d{2})\/(\d{2})$/
-};
+export function parseDate(value: string, format: DateFormat): string | null {
+	const [, date, time] = /^(\S+)(?:[ T](\d{2}:\d{2}(?::\d{2})?))?$/.exec(value.trim()) ?? [];
+	if (!date) return null;
+	const separator = format.includes('-') ? '-' : '/';
+	const tokens = format.split(separator);
+	const parts = date.split(separator);
+	if (
+		parts.length !== tokens.length ||
+		parts.some((part, index) => part.length !== tokens[index].length || !/^\d+$/.test(part))
+	)
+		return null;
+	const part = (token: string) => parts[tokens.findIndex((item) => item.startsWith(token))];
+	const year = part('y');
+	const iso = `${year.length === 2 ? `20${year}` : year}-${part('m')}-${part('d')}`;
+	if (!isValidDateOnly(iso)) return null;
+	if (!time) return iso;
+	const dateTime = `${iso}T${time.length === 5 ? `${time}:00` : time}`;
+	return isValidDateTime(dateTime) ? dateTime : null;
+}
 
-export function parseCcpDate(value: string, format: CcpDateFormat): string | null {
-	const match = CCP_DATE_PATTERNS[format].exec(value.trim());
-	if (!match) return null;
-	const [, first, second, third] = match;
-	let year: string;
-	let month: string;
-	let day: string;
-	switch (format) {
-		case 'dd/mm/yyyy':
-			[day, month, year] = [first, second, third];
-			break;
-		case 'mm/dd/yyyy':
-			[month, day, year] = [first, second, third];
-			break;
-		case 'yyyy/mm/dd':
-			[year, month, day] = [first, second, third];
-			break;
-		case 'dd/mm/yy':
-			[day, month, year] = [first, second, `20${third}`];
-			break;
-		case 'mm/dd/yy':
-			[month, day, year] = [first, second, `20${third}`];
-			break;
-		case 'yy/mm/dd':
-			[year, month, day] = [`20${first}`, second, third];
-			break;
+export interface DateSample {
+	/** Every date of the file, in any order. */
+	dates: string[];
+	/** Dates that must be sorted (empty values are skipped). */
+	sorted: string[];
+	descending?: boolean;
+	/** Date that no sorted date may exceed. */
+	upperBound?: string;
+}
+
+export type DateFormatResult =
+	{ ok: true; format: DateFormat } | { ok: false; reason: 'ambiguous' | 'invalid' };
+
+/** Validates the requested date format, or detects the only one consistent with the sample. */
+export function resolveDateFormat(sample: DateSample, requested?: DateFormat): DateFormatResult {
+	const dates = sample.dates.filter(Boolean);
+	if (requested)
+		return dates.length === 0 || matchesDateFormat(sample, requested)
+			? { ok: true, format: requested }
+			: { ok: false, reason: 'invalid' };
+	if (dates.length === 0) return { ok: false, reason: 'invalid' };
+	const matches = DATE_FORMATS.filter((format) => matchesDateFormat(sample, format));
+	if (matches.length === 1) return { ok: true, format: matches[0] };
+	return { ok: false, reason: matches.length > 1 ? 'ambiguous' : 'invalid' };
+}
+
+export function dateFormatError(reason: 'ambiguous' | 'invalid'): string {
+	return reason === 'ambiguous' ? m.import_date_format_ambiguous() : m.import_date_format_invalid();
+}
+
+function matchesDateFormat(sample: DateSample, format: DateFormat): boolean {
+	const parse = (raw: string) => parseDate(raw, format);
+	if (!sample.dates.every((raw) => !raw || parse(raw))) return false;
+	const bound = sample.upperBound ? parse(sample.upperBound) : null;
+	let previous: string | null = null;
+	for (const raw of sample.sorted) {
+		const parsed = raw ? parse(raw) : null;
+		if (!parsed) continue;
+		if (bound && parsed.slice(0, 10) > bound.slice(0, 10)) return false;
+		if (previous && (sample.descending ? parsed > previous : parsed < previous)) return false;
+		previous = parsed;
 	}
-	const iso = `${year}-${month}-${day}`;
-	return isValidDateOnly(iso) ? iso : null;
+	return true;
+}
+
+/** Converts a naive UTC date-time to the server's local time (TZ). */
+export function utcToLocal(isoDateTime: string): string {
+	if (isoDateTime.length === 10) return isoDateTime;
+	const date = new Date(`${isoDateTime}Z`);
+	const pad = (value: number) => String(value).padStart(2, '0');
+	return (
+		`${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
+		`T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
+	);
 }
 
 export function detectDecimalSeparator(values: string[]): ',' | '.' | null {
@@ -92,17 +129,7 @@ function inferAmountDecimalSeparator(value: string): ',' | '.' | null {
 }
 
 export function parseIsoDate(value: string): string | null {
-	const trimmed = value.trim();
-	const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
-	if (dateOnly) {
-		const iso = `${dateOnly[1]}-${dateOnly[2]}-${dateOnly[3]}`;
-		return isValidDateOnly(iso) ? iso : null;
-	}
-	const dateTime = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?$/.exec(trimmed);
-	if (!dateTime) return null;
-	const [, year, month, day, hour, minute, second = '00'] = dateTime;
-	const iso = `${year}-${month}-${day}T${hour}:${minute}:${second}`;
-	return isValidDateTime(iso) ? iso : null;
+	return parseDate(value, 'yyyy-mm-dd');
 }
 
 export function parseAmountToCents(value: string, decimalSeparator: ',' | '.'): number | null {

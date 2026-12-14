@@ -1,6 +1,8 @@
 export type AccountSource = 'csv' | 'manual';
-export type CsvFormat = 'ccp' | 'sumup';
-export const CCP_DATE_FORMATS = [
+export const CSV_FORMATS = ['ccp', 'sumup', 'stripe'] as const;
+export type CsvFormat = (typeof CSV_FORMATS)[number];
+export const DATE_FORMATS = [
+	'yyyy-mm-dd',
 	'dd/mm/yyyy',
 	'mm/dd/yyyy',
 	'yyyy/mm/dd',
@@ -8,16 +10,17 @@ export const CCP_DATE_FORMATS = [
 	'mm/dd/yy',
 	'yy/mm/dd'
 ] as const;
-export type CcpDateFormat = (typeof CCP_DATE_FORMATS)[number];
+export type DateFormat = (typeof DATE_FORMATS)[number];
 
-export function isCcpDateFormat(value: unknown): value is CcpDateFormat {
-	return typeof value === 'string' && (CCP_DATE_FORMATS as readonly string[]).includes(value);
+export function isDateFormat(value: unknown): value is DateFormat {
+	return typeof value === 'string' && (DATE_FORMATS as readonly string[]).includes(value);
 }
 
 export interface CsvAccountSettings {
 	csv_format?: CsvFormat;
 	ccp_account_number?: string;
 	sumup_emails?: string[];
+	stripe_descriptors?: string[];
 	upload_groups?: string[];
 }
 
@@ -76,7 +79,7 @@ export interface AccountFile {
 	checkpoints?: ManualCheckpoint[];
 	reference_checkpoint?: string;
 	ignored_statement_checkpoints?: string[];
-	statement_date_formats?: Record<string, CcpDateFormat>;
+	statement_date_formats?: Record<string, DateFormat>;
 	transactions?: ManualTransaction[];
 	annotations?: Record<string, TransactionAnnotation>;
 }

@@ -1,24 +1,28 @@
-import type { CcpDateFormat, CsvFormat, ParsedTransaction } from '#lib/types.ts';
+import type { DateFormat, CsvFormat, ParsedTransaction } from '#lib/types.ts';
 import { detectCcp, parseCcpReport, type CcpAccountMeta } from './ccp';
+import { detectStripe, parseStripeReport } from './stripe';
 import { detectSumup, parseSumupReport } from './sumup';
 
-export type { CcpDateFormat, CsvFormat } from '#lib/types.ts';
+export type { DateFormat, CsvFormat } from '#lib/types.ts';
 
 export interface ParsedCsvStatement {
 	format: CsvFormat;
 	transactions: ParsedTransaction[];
 	errors: string[];
 	account?: CcpAccountMeta | null;
-	dateFormat?: CcpDateFormat;
-	emails?: string[];
+	/** Set when the format has a configurable date format. */
+	dateFormat?: DateFormat;
+	/** Account identifiers found in list-identified formats (SumUp emails, Stripe descriptors). */
+	identifiers?: string[];
 }
 
 export interface CsvParseOptions {
-	ccpDateFormat?: CcpDateFormat;
+	dateFormat?: DateFormat;
 }
 
 export function detectCsvFormat(input: string): CsvFormat | null {
 	if (detectSumup(input)) return 'sumup';
+	if (detectStripe(input)) return 'stripe';
 	if (detectCcp(input)) return 'ccp';
 	return null;
 }
@@ -28,10 +32,10 @@ export function parseCsvStatement(
 	format: CsvFormat,
 	options: CsvParseOptions = {}
 ): ParsedCsvStatement {
-	return {
-		format,
-		...(format === 'sumup'
-			? parseSumupReport(input)
-			: parseCcpReport(input, { dateFormat: options.ccpDateFormat }))
-	};
+	const parsers = {
+		ccp: () => parseCcpReport(input, options),
+		sumup: () => parseSumupReport(input),
+		stripe: () => parseStripeReport(input, options)
+	} satisfies Record<CsvFormat, () => Omit<ParsedCsvStatement, 'format'>>;
+	return { format, ...parsers[format]() };
 }

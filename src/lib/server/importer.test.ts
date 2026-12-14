@@ -36,6 +36,7 @@ vi.mock(import('#lib/server/store.ts'), async (importOriginal) => {
 
 const ccp = await readFile(new URL('./csv/testdata/ccp-sample.csv', import.meta.url), 'utf8');
 const sumup = await readFile(new URL('./csv/testdata/sumup-sample.csv', import.meta.url), 'utf8');
+const stripe = await readFile(new URL('./csv/testdata/stripe-sample.csv', import.meta.url), 'utf8');
 
 let root: string;
 beforeEach(async () => {
@@ -253,6 +254,44 @@ it('can import without updating SumUp settings and routes Auto only when all add
 	).rejects.toThrow(m.import_sumup_conflict());
 });
 
+it('identifies Stripe accounts by statement descriptors saved only on confirmation', async () => {
+	const first = await csvAccount('stripe', 'Stripe first');
+	const second = await csvAccount('stripe', 'Stripe second');
+	await expect(importCsvFile(null, stripe, { root })).rejects.toThrow(m.import_pick_account());
+
+	const user = writer();
+	const { key, identifiers } = await preview(first.id, stripe, user);
+	expect(identifiers).toEqual(['MYASSOCIATION']);
+	const imported = await importCsvFile(first.id, stripe, {
+		root,
+		user,
+		confirm: 'save',
+		confirmationKey: key
+	});
+	expect(imported.path).toMatch(
+		/^accounts\/stripe-first\/statements\/2026-12-14-[a-f0-9]{16}\.csv$/
+	);
+	expect((await readStoredAccountById(first.id, root))?.account.stripe_descriptors).toEqual([
+		'MYASSOCIATION'
+	]);
+	const [header, ...rows] = stripe.trim().split('\n');
+	const newer = [
+		header,
+		'newId,15/12/2026 08:00,20,0,eur,TRUE,20,0,eur,,,"0,55",,MYASSOCIATION,Paid,Payment complete.,0,card,,,new@example.com,,',
+		...rows.slice(0, 2)
+	].join('\n');
+	await expect(importCsvFile(null, newer, { root })).resolves.toMatchObject({
+		duplicate: false,
+		path: expect.stringContaining(`accounts/${first.id}/statements/2026-12-15-`)
+	});
+	await expect(
+		updateAccount(second.id, { stripe_descriptors: [' myassociation '] }, root)
+	).rejects.toThrow(m.import_stripe_conflict());
+	await expect(importCsvFile(second.id, stripe, { root })).rejects.toThrow(
+		m.import_stripe_conflict()
+	);
+});
+
 it('rejects an otherwise valid statement with neither a statement date nor transactions', async () => {
 	const { id } = await csvAccount('sumup', 'SumUp');
 	const [header] = sumup.split('\n');
@@ -266,7 +305,9 @@ it('requires a configured CSV format and rejects the wrong format in either dire
 	);
 	for (const [csv_format, content] of [
 		['ccp', sumup],
-		['sumup', ccp]
+		['sumup', ccp],
+		['stripe', sumup],
+		['ccp', stripe]
 	] as const) {
 		const { id } = await csvAccount(csv_format);
 		await expect(importCsvFile(id, content, { root })).rejects.toThrow(m.import_wrong_format());
@@ -397,14 +438,14 @@ it('rejects ambiguous CCP dates on Auto, accepts an explicit date format, and pe
 
 	expect(await post(bank.id, ambiguous, user)).toMatchObject({
 		status: 400,
-		data: { error: m.import_ccp_date_format_ambiguous() }
+		data: { error: m.import_date_format_ambiguous() }
 	});
-	expect(await post(bank.id, ambiguous, user, { ccp_date_format: 'invalid' })).toMatchObject({
+	expect(await post(bank.id, ambiguous, user, { date_format: 'invalid' })).toMatchObject({
 		status: 400,
-		data: { error: m.import_ccp_date_format_invalid() }
+		data: { error: m.import_date_format_invalid() }
 	});
 
-	const imported = await post(bank.id, ambiguous, user, { ccp_date_format: 'mm/dd/yyyy' });
+	const imported = await post(bank.id, ambiguous, user, { date_format: 'mm/dd/yyyy' });
 	expect(imported).toMatchObject({ ok: true, result: { transactions: 1, duplicate: false } });
 	const fileName = path.basename((imported as { result: { path: string } }).result.path);
 	expect((await readStoredAccountById(bank.id, root))?.statement_date_formats).toEqual({
@@ -428,7 +469,7 @@ it('uses auto-detection by default and omits statement_date_formats when auto-de
 		'"Compte";"Compte";****1234;2026/09/28;;150.00',
 		'2026/09/25;VIREMENT;VIR;ISO;2026/09/25;150.00'
 	].join('\n');
-	const imported = await post(bank.id, isoExport, user, { ccp_date_format: 'yyyy/mm/dd' });
+	const imported = await post(bank.id, isoExport, user, { date_format: 'yyyy/mm/dd' });
 	expect(imported).toMatchObject({ ok: true, result: { transactions: 1, duplicate: false } });
 	expect((await readStoredAccountById(bank.id, root))?.statement_date_formats).toBeUndefined();
 
@@ -451,9 +492,9 @@ it('rejects a mismatched explicit CCP date format instead of committing partial 
 		'14/09/2026;VIREMENT;VIR;SECOND;14/09/2026;50,00'
 	].join('\n');
 
-	expect(await post(bank.id, partial, user, { ccp_date_format: 'mm/dd/yyyy' })).toMatchObject({
+	expect(await post(bank.id, partial, user, { date_format: 'mm/dd/yyyy' })).toMatchObject({
 		status: 400,
-		data: { error: m.import_ccp_date_format_invalid() }
+		data: { error: m.import_date_format_invalid() }
 	});
 	expect(await readdir(statements(bank.id))).toEqual([]);
 });

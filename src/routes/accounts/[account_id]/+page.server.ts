@@ -41,6 +41,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 						csv_format: stored.account.csv_format,
 						ccp_account_number: stored.account.ccp_account_number,
 						sumup_emails: stored.account.sumup_emails,
+						stripe_descriptors: stored.account.stripe_descriptors,
 						upload_groups: stored.account.upload_groups
 					}
 				: undefined,

@@ -1,13 +1,16 @@
 import { parse } from 'csv-parse/sync';
 import { m } from '#lib/paraglide/messages.js';
-import { CCP_DATE_FORMATS, type CcpDateFormat, type ParsedTransaction } from '#lib/types.ts';
+import type { DateFormat, ParsedTransaction } from '#lib/types.ts';
 import { fingerprint } from './fingerprint';
 import {
+	dateFormatError,
 	decodeHtmlEntities,
 	detectDecimalSeparator,
 	parseAmountToCents,
-	parseCcpDate,
-	text
+	parseDate,
+	resolveDateFormat,
+	text,
+	type DateSample
 } from './values';
 import type { ParsedStatement } from './types';
 
@@ -20,11 +23,11 @@ export interface CcpAccountMeta {
 
 export interface CcpParseResult extends ParsedStatement {
 	account: CcpAccountMeta | null;
-	dateFormat?: CcpDateFormat;
+	dateFormat?: DateFormat;
 }
 
 export interface CcpParseOptions {
-	dateFormat?: CcpDateFormat;
+	dateFormat?: DateFormat;
 }
 
 const ATTRIBUTE_KEYS = [
@@ -64,27 +67,9 @@ export function parseCcpReport(input: string, options: CcpParseOptions = {}): Cc
 		return { account, transactions, errors: ['File is empty.'] };
 	}
 
-	let dateFormat = options.dateFormat;
-	if (dateFormat) {
-		const dates = collectCcpDates(records);
-		if (dates.allDates.length > 0 && !matchesCcpDateFormat(dates, dateFormat)) {
-			return { account, transactions, errors: [m.import_ccp_date_format_invalid()] };
-		}
-	} else {
-		const detected = detectCcpDateFormat(records);
-		if (!detected.ok) {
-			return {
-				account,
-				transactions,
-				errors: [
-					detected.reason === 'ambiguous'
-						? m.import_ccp_date_format_ambiguous()
-						: m.import_ccp_date_format_invalid()
-				]
-			};
-		}
-		dateFormat = detected.format;
-	}
+	const resolved = resolveDateFormat(collectCcpDates(records), options.dateFormat);
+	if (!resolved.ok) return { account, transactions, errors: [dateFormatError(resolved.reason)] };
+	const dateFormat = resolved.format;
 
 	const amounts = [
 		records[0] && records[0].length >= 6 ? text(records[0][5]) : '',
@@ -95,7 +80,7 @@ export function parseCcpReport(input: string, options: CcpParseOptions = {}): Cc
 	];
 	const decimalSeparator = detectDecimalSeparator(amounts);
 	if (!decimalSeparator) {
-		return { account, transactions, errors: [m.import_ccp_decimal_separator_mixed()] };
+		return { account, transactions, errors: [m.import_decimal_separator_mixed()] };
 	}
 
 	records.forEach((record, index) => {
@@ -108,7 +93,7 @@ export function parseCcpReport(input: string, options: CcpParseOptions = {}): Cc
 			account = {
 				account_label: decodeHtmlEntities(text(label1), 4) || decodeHtmlEntities(text(label2), 4),
 				account_number: text(number),
-				statement_date: parseCcpDate(text(date), dateFormat),
+				statement_date: parseDate(text(date), dateFormat),
 				closing_balance_cents: parseAmountToCents(text(balance), decimalSeparator)
 			};
 			return;
@@ -121,8 +106,8 @@ export function parseCcpReport(input: string, options: CcpParseOptions = {}): Cc
 
 		const raw = record.map((cell) => text(cell));
 		const [bookingDate, operationLabel, , description, valueDate, amount] = raw;
-		const booking = parseCcpDate(bookingDate, dateFormat);
-		const value = parseCcpDate(valueDate, dateFormat);
+		const booking = parseDate(bookingDate, dateFormat);
+		const value = parseDate(valueDate, dateFormat);
 		const amountCents = parseAmountToCents(amount, decimalSeparator);
 		const date = booking ?? value;
 
@@ -164,46 +149,17 @@ export function parseCcpReport(input: string, options: CcpParseOptions = {}): Cc
 	return { account, transactions, errors, dateFormat };
 }
 
-function collectCcpDates(records: string[][]) {
-	const headerDate = records[0] && records[0].length >= 6 ? text(records[0][3]) : '';
+function collectCcpDates(records: string[][]): DateSample {
+	const upperBound = records[0] && records[0].length >= 6 ? text(records[0][3]) : '';
 	const rows = records
 		.slice(1)
 		.filter((record) => record.length === 6)
 		.map((record) => ({ booking: text(record[0]), value: text(record[4]) }));
-	const allDates = [headerDate, ...rows.flatMap(({ booking, value }) => [booking, value])].filter(
-		Boolean
-	);
-	return { headerDate, rows, allDates };
-}
-
-function matchesCcpDateFormat(
-	{ headerDate, rows, allDates }: ReturnType<typeof collectCcpDates>,
-	format: CcpDateFormat
-): boolean {
-	if (!allDates.every((raw) => parseCcpDate(raw, format) !== null)) return false;
-	const statementDate = headerDate ? parseCcpDate(headerDate, format) : null;
-	let previousBooking: string | null = null;
-	for (const { booking } of rows) {
-		if (!booking) continue;
-		const parsed = parseCcpDate(booking, format);
-		if (!parsed) return false;
-		if (statementDate && parsed > statementDate) return false;
-		if (previousBooking && parsed < previousBooking) return false;
-		previousBooking = parsed;
-	}
-	return true;
-}
-
-function detectCcpDateFormat(
-	records: string[][]
-): { ok: true; format: CcpDateFormat } | { ok: false; reason: 'ambiguous' | 'invalid' } {
-	const dates = collectCcpDates(records);
-	if (dates.allDates.length === 0) return { ok: false, reason: 'invalid' };
-
-	const matches = CCP_DATE_FORMATS.filter((format) => matchesCcpDateFormat(dates, format));
-
-	if (matches.length === 1) return { ok: true, format: matches[0] };
-	return { ok: false, reason: matches.length > 1 ? 'ambiguous' : 'invalid' };
+	return {
+		dates: [upperBound, ...rows.flatMap(({ booking, value }) => [booking, value])],
+		sorted: rows.map(({ booking }) => booking),
+		upperBound
+	};
 }
 
 /** Whether the contents look like a CCP statement. */
