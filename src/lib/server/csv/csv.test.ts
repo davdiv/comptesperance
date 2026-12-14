@@ -254,6 +254,15 @@ describe('Stripe payments export', () => {
 		expect(sale.attributes?.payout_cents).toBe('-1145');
 	});
 
+	it('detects the decimal separator from converted amounts only', () => {
+		const header = stripeSample.split('\n')[0];
+		const row =
+			'ch_1,14/12/2026 12:14,1.234,0,jpy,TRUE,3.65,0,eur,,,0.3,,MYASSOCIATION,Paid,,0,,,,a@b.com,,';
+		const result = parse(`${header}\n${row}`);
+		expect(result.errors).toEqual([]);
+		expect(result.transactions.map((item) => item.amount_cents)).toEqual([365, -30]);
+	});
+
 	it('moves dates across midnight in the server time zone', () => {
 		const late = stripeSample.replace('14/12/2026 12:14', '14/12/2026 23:30');
 		expect(parse(late).transactions[0].date).toBe('2026-12-15T00:30:00');
