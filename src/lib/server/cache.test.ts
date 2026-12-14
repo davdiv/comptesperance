@@ -629,6 +629,33 @@ it('deduplicates SumUp sales and derived fees across statement sets and supports
 	expect((await getAccountWithTotals(account.id))?.current_balance_cents).toBe(44);
 });
 
+it('keeps the Stripe charge from the newest overlapping export', async () => {
+	const account = await createAccount(
+		{ name: 'Stripe', source: 'csv', csv_format: 'stripe' },
+		root
+	);
+	const header = (
+		await readFile(new URL('./csv/testdata/stripe-sample.csv', import.meta.url), 'utf8')
+	).split('\n')[0];
+	const charge = (refunded: string, date: string, status: string) =>
+		`someId2,20/11/2026 18:23,400,${refunded},eur,TRUE,400,${refunded},eur,,,"11,45",${date},MYASSOCIATION,${status},Payment complete.,0,otherId2,,,c@d.com,,`;
+	const statements = path.join(root, 'accounts', account.id, 'statements');
+	await writeFile(
+		path.join(statements, '2026-11-22-a.csv'),
+		[header, charge('400', '22/11/2026 09:58', 'Refunded')].join('\n')
+	);
+	await writeFile(
+		path.join(statements, '2026-11-21-b.csv'),
+		[header, charge('100', '21/11/2026 09:58', 'Partially refunded')].join('\n')
+	);
+	const { transactions } = await listTransactions({ account_id: account.id });
+	expect(transactions.find((item) => item.id === 'someId2:refund')).toMatchObject({
+		amount_cents: -40000,
+		source_files: ['2026-11-21-b.csv', '2026-11-22-a.csv']
+	});
+	expect((await getAccountWithTotals(account.id))?.current_balance_cents).toBe(-1145);
+});
+
 it('keeps CSV classification defaults dynamic across unrelated annotation saves and preserves explicit clears', async () => {
 	const account = await createAccount(
 		{ name: 'Dynamic defaults', source: 'csv', csv_format: 'sumup' },

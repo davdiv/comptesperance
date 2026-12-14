@@ -208,7 +208,10 @@ export async function loadAccountData(
 	}
 
 	const statementFiles = await listCsvStatements(accountFile.dir);
-	const byId = new Map<string, { transaction: ParsedTransaction; sourceFiles: Set<string> }>();
+	const byId = new Map<
+		string,
+		{ transaction: ParsedTransaction; sourceFiles: Set<string>; fileDate: string }
+	>();
 	const statementCheckpointKeys = new Set<string>();
 
 	for (const relativeFile of statementFiles) {
@@ -244,14 +247,21 @@ export async function loadAccountData(
 					message: error
 				});
 			}
+			const fileDate = statementFileDate(relativeFile);
 			for (const transaction of parsed.transactions) {
 				const existing = byId.get(transaction.id);
-				if (existing) existing.sourceFiles.add(relativeFile);
-				else {
+				if (!existing) {
 					byId.set(transaction.id, {
 						transaction,
-						sourceFiles: new Set([relativeFile])
+						sourceFiles: new Set([relativeFile]),
+						fileDate
 					});
+					continue;
+				}
+				existing.sourceFiles.add(relativeFile);
+				if (format === 'stripe' && fileDate > existing.fileDate) {
+					existing.transaction = transaction;
+					existing.fileDate = fileDate;
 				}
 			}
 		} catch (error) {
@@ -296,6 +306,10 @@ export async function loadAccountData(
 	}
 
 	return { checkpoints, transactions, issues };
+}
+
+function statementFileDate(file: string): string {
+	return /^\d{4}-\d{2}-\d{2}/.exec(path.basename(file))?.[0] ?? '';
 }
 
 function resolveCsvTransaction(
