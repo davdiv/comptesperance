@@ -6,9 +6,12 @@ vi.mock('./repository', () => ({
 	listStoredAccounts: vi.fn().mockResolvedValue([])
 }));
 vi.mock('./config', () => ({ readConfig: vi.fn().mockResolvedValue({}) }));
+vi.mock('./git', () => ({
+	latestCommitDate: vi.fn().mockResolvedValue('2026-12-14T12:20:00+01:00')
+}));
 afterEach(() => vi.unstubAllEnvs());
 
-it('exposes the configured Authelia settings link for readers and writers independently of edit mode', async () => {
+it('exposes the configured Authelia settings link and latest commit date for readers and writers independently of edit mode', async () => {
 	vi.stubEnv('AUTH_DISABLED', 'false');
 	vi.stubEnv('AUTH_PROFILE_URL', ' https://auth.example.org/settings/security ');
 	for (const canWrite of [false, true]) {
@@ -18,6 +21,7 @@ it('exposes the configured Authelia settings link for readers and writers indepe
 		} as never);
 		expect(data).toMatchObject({
 			profileUrl: 'https://auth.example.org/settings/security',
+			lastCommitDate: '2026-12-14T12:20:00+01:00',
 			user: { canWrite }
 		});
 	}

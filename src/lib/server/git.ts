@@ -73,6 +73,15 @@ export async function currentHead(root: string): Promise<string | null> {
 	}
 }
 
+export async function latestCommitDate(root: string): Promise<string | null> {
+	try {
+		const result = await git(root, ['log', '-1', '--format=%cI']);
+		return result.stdout || null;
+	} catch {
+		return null;
+	}
+}
+
 export async function statusFingerprint(root: string): Promise<string> {
 	const head = await currentHead(root);
 	const [status, diff] = await Promise.all([
