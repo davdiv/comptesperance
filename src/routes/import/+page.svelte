@@ -38,9 +38,11 @@
 			{#if form.result.duplicate}
 				{m.import_already_imported()}
 			{:else}
-				{m.import_success()}
-				{form.result.format}: {form.result.transactions}
-				{m.stat_transactions().toLowerCase()}.
+				{m.import_success({
+					added: form.result.added,
+					updated: form.result.updated,
+					unchanged: form.result.unchanged
+				})}
 			{/if}
 		</Alert>
 	{/if}

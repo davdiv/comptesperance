@@ -20,8 +20,10 @@ import { ensureGitRepo } from '#lib/server/git.ts';
 import { guessPaymentMode } from '#lib/server/payment-modes.ts';
 import {
 	listCsvStatements,
+	mergeStatementTransactions,
 	statementCheckpointKey,
-	toStatementBalanceCheckpoint
+	toStatementBalanceCheckpoint,
+	type StatementTransaction
 } from '#lib/server/statement-checkpoints.ts';
 import {
 	listDirectoryNames,
@@ -208,10 +210,7 @@ export async function loadAccountData(
 	}
 
 	const statementFiles = await listCsvStatements(accountFile.dir);
-	const byId = new Map<
-		string,
-		{ transaction: ParsedTransaction; sourceFiles: Set<string>; fileDate: string }
-	>();
+	const byId = new Map<string, StatementTransaction>();
 	const statementCheckpointKeys = new Set<string>();
 
 	for (const relativeFile of statementFiles) {
@@ -247,23 +246,7 @@ export async function loadAccountData(
 					message: error
 				});
 			}
-			const fileDate = statementFileDate(relativeFile);
-			for (const transaction of parsed.transactions) {
-				const existing = byId.get(transaction.id);
-				if (!existing) {
-					byId.set(transaction.id, {
-						transaction,
-						sourceFiles: new Set([relativeFile]),
-						fileDate
-					});
-					continue;
-				}
-				existing.sourceFiles.add(relativeFile);
-				if (format === 'stripe' && fileDate > existing.fileDate) {
-					existing.transaction = transaction;
-					existing.fileDate = fileDate;
-				}
-			}
+			mergeStatementTransactions(byId, relativeFile, format, parsed.transactions);
 		} catch (error) {
 			issues.push({
 				account_id: account.id,
@@ -306,10 +289,6 @@ export async function loadAccountData(
 	}
 
 	return { checkpoints, transactions, issues };
-}
-
-function statementFileDate(file: string): string {
-	return /^\d{4}-\d{2}-\d{2}/.exec(path.basename(file))?.[0] ?? '';
 }
 
 function resolveCsvTransaction(

@@ -155,7 +155,7 @@
 	"import_account": "Account",
 	"import_file": "CSV file",
 	"import_submit": "Import",
-	"import_success": "Import completed.",
+	"import_success": "Import completed. {added} new, {updated} updated and {unchanged} unchanged transactions.",
 	"import_already_imported": "This statement was already imported. Nothing changed.",
 	"import_auto_account": "Auto",
 	"import_auto_account_help": "Auto matches CCP account numbers, known SumUp email addresses or known Stripe statement descriptors. Select the account for a first import.",
