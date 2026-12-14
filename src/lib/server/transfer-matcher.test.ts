@@ -125,7 +125,7 @@ it('matches a Stripe payout with the CCP credit quoting its trace id', () => {
 			record_type: 'bank'
 		});
 	const traced = credit('traced', 'VIR SEPA RECU /FRM STRIPE /EID STRIPE-MYOTHERID /RNF STRIPE');
-	const other = credit('another', 'VIR SEPA RECU /FRM SOMEONE');
+	const other = credit('another', 'VIR SEPA RECU /FRM STRIPE /EID STRIPE-MYOTHERID2');
 	expect(rankTransferCandidates(payout, [other, traced])).toMatchObject([
 		{ transaction: { id: 'traced' }, strong: true, reference: 'STRIPE-MYOTHERID' },
 		{ transaction: { id: 'another' }, strong: false }

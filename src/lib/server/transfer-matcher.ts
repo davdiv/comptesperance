@@ -34,7 +34,9 @@ function tokens(transaction: TransferTransaction): Set<string> {
 /** A payout trace id (e.g. Stripe's `STRIPE-…`) quoted by the other side, whatever its shape. */
 function traceIn(from: TransferTransaction, to: TransferTransaction): string | null {
 	const trace = from.attributes?.trace_id?.trim().toUpperCase();
-	return trace && textOf(to).includes(trace) ? trace : null;
+	if (!trace) return null;
+	const escaped = trace.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	return new RegExp(`(?<![A-Z0-9_-])${escaped}(?![A-Z0-9_-])`).test(textOf(to)) ? trace : null;
 }
 export function rankTransferCandidates<T extends TransferTransaction>(
 	transaction: TransferTransaction,
