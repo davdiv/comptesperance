@@ -15,6 +15,8 @@
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import ReferenceFields from '#lib/components/ReferenceFields.svelte';
 	import PendingTransactionBadge from '#lib/components/PendingTransactionBadge.svelte';
+	import ThirdPartyCreateForm from '#lib/components/ThirdPartyCreateForm.svelte';
+	import { page } from '$app/state';
 	import type { PageProps } from './$types';
 
 	const { data, form }: PageProps = $props();
@@ -305,6 +307,17 @@
 		</section>
 
 		<section class="space-y-6">
+			{#if data.thirdPartySuggestion}<section class="card space-y-3 p-4">
+					<h2 class="card-title">{m.third_party_suggest_title()}</h2>
+					<p class="text-sm text-stone-500">
+						{m.third_party_suggest_description({ email: data.thirdPartySuggestion.email })}
+					</p>
+					<ThirdPartyCreateForm
+						name={data.thirdPartySuggestion.name}
+						emails={data.thirdPartySuggestion.email}
+						returnTo={page.url.pathname}
+					/>
+				</section>{/if}
 			<div class="card p-4">
 				<h2 class="card-title">{m.common_evidence()}</h2>
 				{#if transaction.evidence.length}

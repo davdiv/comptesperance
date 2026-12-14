@@ -9,6 +9,7 @@ import { importCsvFile } from './importer';
 import { getDatabase } from './cache';
 import {
 	createAccount,
+	createThirdParty,
 	addManualCheckpoint,
 	createManualTransaction,
 	createProject,
@@ -26,6 +27,8 @@ import {
 	getTransaction,
 	listIssues,
 	listProjectsWithTotals,
+	listThirdPartiesWithCounts,
+	listUnmatchedEmails,
 	listTransactions
 } from './queries';
 import { parseCsvStatement } from './csv';
@@ -37,6 +40,7 @@ import {
 	listPendingReplacementCandidates
 } from '#lib/server/queries.ts';
 import { replacePendingTransaction } from '#lib/server/repository.ts';
+import { m } from '#lib/paraglide/messages.js';
 
 vi.mock('./git', () => ({
 	commitAll: vi.fn().mockResolvedValue(true),
@@ -654,6 +658,59 @@ it('keeps the Stripe charge from the newest overlapping export', async () => {
 		source_files: ['2026-11-21-b.csv', '2026-11-22-a.csv']
 	});
 	expect((await getAccountWithTotals(account.id))?.current_balance_cents).toBe(-1145);
+});
+
+it('links customer e-mails to third parties unless a manual choice overrides it', async () => {
+	const account = await createAccount(
+		{ name: 'Stripe', source: 'csv', csv_format: 'stripe' },
+		root
+	);
+	await writeFile(
+		path.join(root, 'accounts', account.id, 'statements', 'payments.csv'),
+		await readFile(new URL('./csv/testdata/stripe-sample.csv', import.meta.url), 'utf8')
+	);
+	const party = await createThirdParty({ name: 'C D', emails: [' C@d.com '] }, root);
+	expect(party.emails).toEqual(['c@d.com']);
+	await expect(createThirdParty({ name: 'Other', emails: ['c@D.com'] }, root)).rejects.toThrow(
+		m.third_party_email_conflict()
+	);
+	const linked = { third_party_id: party.id, third_party_is_guessed: true, email: 'c@d.com' };
+	expect(await getTransaction(account.id, 'someId2')).toMatchObject(linked);
+	expect(await getTransaction(account.id, 'someId2:refund')).toMatchObject(linked);
+	expect(await getTransaction(account.id, 'someId2:fee')).toMatchObject({
+		third_party_id: null,
+		email: null
+	});
+	expect(await listThirdPartiesWithCounts()).toMatchObject([
+		{ id: party.id, emails: ['c@d.com'], transaction_count: 2 }
+	]);
+	expect(await listUnmatchedEmails()).toEqual([
+		{ email: 'a@b.com', name: 'a@b.com', transaction_count: 1 },
+		{ email: 'someaddress@example.com', name: 'someaddress@example.com', transaction_count: 1 },
+		{
+			email: 'someotheraddress@example.com',
+			name: 'someotheraddress@example.com',
+			transaction_count: 1
+		},
+		{ email: 'thirdaddress@example.com', name: 'thirdaddress@example.com', transaction_count: 1 }
+	]);
+
+	await upsertAnnotation(account.id, 'someId2', { third_party_id: null }, root);
+	await upsertAnnotation(account.id, 'someLongId', { third_party_id: party.id }, root);
+	vi.mocked(statusFingerprint).mockResolvedValue('manual-party');
+	expect(await getTransaction(account.id, 'someId2')).toMatchObject({
+		third_party_id: null,
+		third_party_is_guessed: false
+	});
+	expect(await getTransaction(account.id, 'someLongId')).toMatchObject({
+		third_party_id: party.id,
+		third_party_is_guessed: false
+	});
+	expect((await listUnmatchedEmails()).map((item) => item.email)).toEqual([
+		'a@b.com',
+		'someotheraddress@example.com',
+		'thirdaddress@example.com'
+	]);
 });
 
 it('keeps CSV classification defaults dynamic across unrelated annotation saves and preserves explicit clears', async () => {

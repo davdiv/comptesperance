@@ -1,5 +1,6 @@
 import { error, redirect } from '@sveltejs/kit';
 import { EDIT_MODE_COOKIE } from '#lib/server/auth.ts';
+import { safeReturnPath } from '#lib/server/return-to.ts';
 import type { RequestHandler } from './$types';
 
 export const POST: RequestHandler = async ({ request, locals, cookies, url }) => {
@@ -16,12 +17,5 @@ export const POST: RequestHandler = async ({ request, locals, cookies, url }) =>
 			secure: url.protocol === 'https:'
 		});
 	else cookies.delete(EDIT_MODE_COOKIE, { path: '/' });
-	let destination = '/';
-	try {
-		const target = new URL(String(form.get('return_to') ?? '/'), url.origin);
-		if (target.origin === url.origin) destination = target.pathname + target.search;
-	} catch {
-		destination = '/';
-	}
-	redirect(303, destination);
+	redirect(303, safeReturnPath(form.get('return_to'), url));
 };

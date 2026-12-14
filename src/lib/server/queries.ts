@@ -72,6 +72,7 @@ export interface ThirdPartyWithCounts {
 	id: string;
 	name: string;
 	aliases: string[];
+	emails: string[];
 	transaction_count: number;
 	total_cents: number;
 }
@@ -122,6 +123,8 @@ function transactionFromRow(row: Record<string, unknown>): TransactionView {
 		is_pending: row.source === 'manual' && row.account_source === 'csv',
 		source_files: parseJsonArray<string>(row.source_files_json),
 		third_party_id: stringOrNull(row.third_party_id),
+		third_party_is_guessed: Number(row.third_party_is_guessed) === 1,
+		email: stringOrNull(row.email),
 		notes: String(row.notes ?? ''),
 		category_id: String(row.category_id ?? ''),
 		category_is_guessed: Number(row.category_is_guessed) === 1,
@@ -479,7 +482,7 @@ export async function listThirdPartiesWithCounts(): Promise<ThirdPartyWithCounts
 	const db = await getDatabase();
 	const rows = db
 		.prepare(
-			`SELECT tp.id, tp.name, tp.aliases_json,
+			`SELECT tp.id, tp.name, tp.aliases_json, tp.emails_json,
 				COUNT(t.id) AS transaction_count,
 				COALESCE(SUM(CASE WHEN t.excluded = 0 THEN t.amount_cents ELSE 0 END), 0) AS total_cents
 			FROM third_parties tp
@@ -492,8 +495,37 @@ export async function listThirdPartiesWithCounts(): Promise<ThirdPartyWithCounts
 		id: String(row.id),
 		name: String(row.name),
 		aliases: parseJsonArray<string>(row.aliases_json),
+		emails: parseJsonArray<string>(row.emails_json),
 		transaction_count: Number(row.transaction_count),
 		total_cents: -Number(row.total_cents) || 0
+	}));
+}
+
+export interface UnmatchedEmail {
+	email: string;
+	name: string;
+	transaction_count: number;
+}
+
+/** Customer e-mails of transactions without a third party that no third party claims. */
+export async function listUnmatchedEmails(): Promise<UnmatchedEmail[]> {
+	const db = await getDatabase();
+	const rows = db
+		.prepare(
+			`SELECT t.email, COUNT(*) AS transaction_count,
+				MAX(NULLIF(json_extract(t.attributes_json, '$.customer_description'), '')) AS description
+			FROM transactions t
+			LEFT JOIN third_party_emails e ON e.email = t.email
+			WHERE t.email IS NOT NULL AND e.email IS NULL
+				AND t.third_party_id IS NULL AND t.third_party_is_guessed = 1
+			GROUP BY t.email
+			ORDER BY t.email`
+		)
+		.all() as Record<string, unknown>[];
+	return rows.map((row) => ({
+		email: String(row.email),
+		name: stringOrNull(row.description) ?? String(row.email),
+		transaction_count: Number(row.transaction_count)
 	}));
 }
 

@@ -23,6 +23,8 @@ import {
 	type StoredAccountFile
 } from '#lib/server/account-transactions.ts';
 import { commitWithProjectOutputs, withRepoWriteLock } from '#lib/server/project-outputs.ts';
+import { m } from '#lib/paraglide/messages.js';
+import { normalizeEmails } from '#lib/server/third-parties.ts';
 import { pendingReplacementDistance } from '#lib/server/pending-transactions.ts';
 import {
 	normalizeCsvAccountSettings,
@@ -350,7 +352,8 @@ function cleanAnnotation(annotation: TransactionAnnotation): TransactionAnnotati
 	if (annotation.payment_mode_id !== undefined)
 		cleaned.payment_mode_id = annotation.payment_mode_id.trim();
 	if (annotation.allocations) cleaned.allocations = annotation.allocations;
-	if (annotation.third_party_id) cleaned.third_party_id = annotation.third_party_id;
+	if (annotation.third_party_id !== undefined)
+		cleaned.third_party_id = annotation.third_party_id || null;
 	if (annotation.transfer_id) cleaned.transfer_id = annotation.transfer_id;
 	if (annotation.evidence?.length) cleaned.evidence = annotation.evidence.filter(Boolean);
 	if (annotation.excluded !== undefined) cleaned.excluded = annotation.excluded;
@@ -358,7 +361,11 @@ function cleanAnnotation(annotation: TransactionAnnotation): TransactionAnnotati
 }
 
 function isEmptyAnnotation(annotation: TransactionAnnotation): boolean {
-	if (annotation.payment_mode_id !== undefined || annotation.category_id !== undefined)
+	if (
+		annotation.payment_mode_id !== undefined ||
+		annotation.category_id !== undefined ||
+		annotation.third_party_id !== undefined
+	)
 		return false;
 	return Object.values(annotation).every((value) => {
 		if (Array.isArray(value)) return value.length === 0;
@@ -634,16 +641,29 @@ async function uniqueThirdPartyId(root: string, name: string): Promise<string> {
 	return candidate;
 }
 
+async function checkThirdPartyEmails(root: string, emails: string[], except?: string) {
+	const parties = await listThirdParties(root);
+	if (
+		parties.some(
+			(party) => party.id !== except && party.emails?.some((email) => emails.includes(email))
+		)
+	)
+		throw new Error(m.third_party_email_conflict());
+}
+
 export async function createThirdParty(
-	input: { name: string; aliases?: string[] },
+	input: { name: string; aliases?: string[]; emails?: string[] },
 	root?: string
 ): Promise<ThirdParty> {
 	const repo = await repoRoot(root);
+	const emails = normalizeEmails(input.emails);
+	await checkThirdPartyEmails(repo, emails);
 	const id = await uniqueThirdPartyId(repo, input.name);
 	const party: ThirdParty = {
 		id,
 		name: input.name.trim(),
-		aliases: input.aliases?.map((alias) => alias.trim()).filter(Boolean) ?? []
+		aliases: input.aliases?.map((alias) => alias.trim()).filter(Boolean) ?? [],
+		...(emails.length ? { emails } : {})
 	};
 	await withRepoWriteLock(repo, () =>
 		writeJsonFile(entityFilePath(repo, 'third-parties', id), party)
@@ -654,19 +674,22 @@ export async function createThirdParty(
 
 export async function updateThirdParty(
 	id: string,
-	patch: Partial<Pick<ThirdParty, 'name' | 'aliases'>>,
+	patch: Partial<Pick<ThirdParty, 'name' | 'aliases' | 'emails'>>,
 	root?: string
 ): Promise<ThirdParty> {
 	const repo = await repoRoot(root);
 	const party = await readThirdPartyFile(repo, id);
 	if (!party) throw new Error('Third party not found');
+	const emails = patch.emails === undefined ? party.emails : normalizeEmails(patch.emails);
+	await checkThirdPartyEmails(repo, emails ?? [], id);
 	const next: ThirdParty = {
 		...party,
 		name: patch.name?.trim() || party.name,
 		aliases:
 			patch.aliases === undefined
 				? party.aliases
-				: patch.aliases.map((alias) => alias.trim()).filter(Boolean)
+				: patch.aliases.map((alias) => alias.trim()).filter(Boolean),
+		emails: emails?.length ? emails : undefined
 	};
 	await withRepoWriteLock(repo, () =>
 		writeJsonFile(entityFilePath(repo, 'third-parties', id), next)

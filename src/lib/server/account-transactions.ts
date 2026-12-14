@@ -33,6 +33,7 @@ import {
 	readTextFile,
 	safeJoin
 } from '#lib/server/store.ts';
+import { transactionEmail } from '#lib/server/third-parties.ts';
 import { defaultCategory } from '#lib/server/transaction-defaults.ts';
 
 export interface StoredAccountFile extends AccountFile {
@@ -192,7 +193,11 @@ export async function listDocumentsInRoot(root: string): Promise<DocumentInfo[]>
 
 export async function loadAccountData(
 	accountFile: StoredAccountFile,
-	config: { categories: Category[]; paymentModes: PaymentMode[] }
+	config: {
+		categories: Category[];
+		paymentModes: PaymentMode[];
+		emailParties?: Map<string, string>;
+	}
 ): Promise<AccountLoadResult> {
 	const account = accountFile.account;
 	const checkpoints: BalanceCheckpoint[] = (accountFile.checkpoints ?? []).map((checkpoint) => ({
@@ -277,13 +282,20 @@ export async function loadAccountData(
 
 	enrichSumupSales([...byId.values()].map((item) => item.transaction));
 	for (const { transaction, sourceFiles } of byId.values()) {
+		const parentId = transaction.attributes?.parent_id;
+		const email = transactionEmail(
+			transaction,
+			parentId ? byId.get(parentId)?.transaction : undefined
+		);
 		transactions.push(
 			resolveCsvTransaction(
 				accountFile,
 				transaction,
 				[...sourceFiles].sort(),
 				config.paymentModes,
-				defaultCategory(transaction, config.categories)
+				defaultCategory(transaction, config.categories),
+				email,
+				email ? config.emailParties?.get(email) : undefined
 			)
 		);
 	}
@@ -296,7 +308,9 @@ function resolveCsvTransaction(
 	transaction: ParsedTransaction,
 	sourceFiles: string[],
 	modes: PaymentMode[],
-	feeCategory: string
+	feeCategory: string,
+	email?: string | null,
+	emailParty?: string
 ): ResolvedTransaction {
 	const annotation = accountFile.annotations?.[transaction.id];
 	const excluded = annotation?.excluded ?? transaction.excluded;
@@ -314,7 +328,10 @@ function resolveCsvTransaction(
 		attributes: transaction.attributes ?? {},
 		source: 'csv',
 		source_files: sourceFiles,
-		third_party_id: annotation?.third_party_id ?? null,
+		third_party_id:
+			annotation?.third_party_id === undefined ? (emailParty ?? null) : annotation.third_party_id,
+		third_party_is_guessed: annotation?.third_party_id === undefined,
+		email: email ?? null,
 		notes: annotation?.notes ?? '',
 		category_id: annotation?.category_id ?? (transaction.record_type === 'fee' ? feeCategory : ''),
 		payment_mode_id: annotation?.payment_mode_id ?? guessPaymentMode(transaction, modes),
@@ -348,6 +365,8 @@ function resolveManualTransaction(
 		source: 'manual',
 		source_files: [],
 		third_party_id: transaction.third_party_id ?? null,
+		third_party_is_guessed: false,
+		email: null,
 		notes: transaction.notes ?? '',
 		category_id: transaction.category_id ?? '',
 		payment_mode_id: transaction.payment_mode_id ?? '',
