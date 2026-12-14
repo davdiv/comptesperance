@@ -48,12 +48,12 @@ export function isCsvFormat(value: unknown): value is CsvFormat {
 export function readCsvAccountFields(form: FormData): CsvAccountSettings {
 	const format = form.get('csv_format');
 	if (!isCsvFormat(format)) throw new Error(m.account_csv_format_required());
-	const list = (name: string) => String(form.get(name) ?? '').split(/[,\n]/);
+	const list = (name: string, separator = /[,\n]/) => String(form.get(name) ?? '').split(separator);
 	return {
 		csv_format: format,
 		ccp_account_number: String(form.get('ccp_account_number') ?? ''),
 		sumup_emails: list('sumup_emails'),
-		stripe_descriptors: list('stripe_descriptors'),
+		stripe_descriptors: list('stripe_descriptors', /\n/),
 		upload_groups: list('upload_groups')
 	};
 }
