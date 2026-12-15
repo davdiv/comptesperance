@@ -91,8 +91,11 @@ function stripeApi(api: Api) {
 	return { fetch: fetch as unknown as typeof globalThis.fetch, requests };
 }
 
-async function stripeAccount(name = 'Stripe', stripe_key_name: string | undefined = 'main') {
-	return createAccount({ name, source: 'csv', csv_format: 'stripe', stripe_key_name }, root);
+async function stripeAccount(name = 'Stripe', keyName: string | null = 'main') {
+	return createAccount(
+		{ name, source: 'csv', csv_format: 'stripe', stripe_key_name: keyName ?? undefined },
+		root
+	);
 }
 
 async function writeKeys(keys: Record<string, string>) {
@@ -182,7 +185,7 @@ it('fetches from a week before the last sync, with older refunded charges, and s
 it('uses the key named in the account settings and rejects accounts without a key', async () => {
 	const first = await stripeAccount('First', 'association');
 	const second = await stripeAccount('Second', 'shop');
-	const unnamed = await stripeAccount('Unnamed', undefined);
+	const unnamed = await stripeAccount('Unnamed', null);
 	await writeKeys({ association: 'rk_test_1', shop: 'rk_test_2', [unnamed.id]: 'rk_test_3' });
 	for (const [{ id }, key] of [
 		[first, 'rk_test_1'],
