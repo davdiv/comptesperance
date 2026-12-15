@@ -33,13 +33,24 @@ export function transactionEmail(transaction: EmailSource, parent?: EmailSource)
 	return parent ? transactionEmail(parent) : null;
 }
 
-export function suggestedThirdPartyName(
-	transaction: Pick<ParsedTransaction, 'attributes'>,
-	email: string
+const AUTOMATIC_PREFIX = 'email:';
+
+export function automaticThirdPartyId(email: string): string {
+	return AUTOMATIC_PREFIX + email;
+}
+
+/** E-mail of an automatic third party id, or null for a saved third party. */
+export function automaticThirdPartyEmail(id: string): string | null {
+	return id.startsWith(AUTOMATIC_PREFIX) ? id.slice(AUTOMATIC_PREFIX.length) : null;
+}
+
+/** Name of an automatic third party: the latest Stripe payer name, then customer description, then the e-mail. */
+export function automaticThirdPartyName(
+	email: string,
+	transactions: Pick<ParsedTransaction, 'date' | 'attributes'>[]
 ): string {
-	return (
-		transaction.attributes?.resource_name?.trim() ||
-		transaction.attributes?.customer_description?.trim() ||
-		email
-	);
+	const latest = [...transactions].sort((a, b) => b.date.localeCompare(a.date));
+	const find = (field: string) =>
+		latest.map((transaction) => transaction.attributes?.[field]?.trim()).find(Boolean);
+	return find('resource_name') || find('customer_description') || email;
 }

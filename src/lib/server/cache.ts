@@ -14,6 +14,12 @@ import {
 	readConfigInRoot,
 	type ResolvedTransaction
 } from '#lib/server/account-transactions.ts';
+import {
+	automaticThirdPartyEmail,
+	automaticThirdPartyId,
+	automaticThirdPartyName
+} from './third-parties';
+import type { ParsedTransaction } from '#lib/types.ts';
 import { getEnv } from './env';
 import { statusFingerprint } from './git';
 
@@ -223,11 +229,8 @@ async function fillDatabase(db: DatabaseSync, root: string, fingerprint: string)
 			id TEXT PRIMARY KEY,
 			name TEXT NOT NULL,
 			aliases_json TEXT NOT NULL,
-			emails_json TEXT NOT NULL
-		);
-		CREATE TABLE third_party_emails (
-			email TEXT PRIMARY KEY,
-			third_party_id TEXT NOT NULL
+			emails_json TEXT NOT NULL,
+			automatic INTEGER NOT NULL
 		);
 		CREATE TABLE documents (
 			path TEXT PRIMARY KEY,
@@ -274,6 +277,11 @@ async function fillDatabase(db: DatabaseSync, root: string, fingerprint: string)
 	const emailParties = new Map(
 		thirdParties.flatMap((party) => (party.emails ?? []).map((email) => [email, party.id]))
 	);
+	const resolveParty = (id: string | null | undefined): string | null => {
+		const email = id ? automaticThirdPartyEmail(id) : null;
+		return email ? (emailParties.get(email) ?? id!) : (id ?? null);
+	};
+	const emailTransactions = new Map<string, ParsedTransaction[]>();
 	const accounts = await listStoredAccountsInRoot(root);
 	for (const accountFile of accounts) {
 		const account = accountFile.account;
@@ -287,7 +295,8 @@ async function fillDatabase(db: DatabaseSync, root: string, fingerprint: string)
 
 		const { checkpoints, transactions, issues } = await loadAccountData(accountFile, {
 			...config,
-			emailParties
+			emailParties,
+			resolveParty
 		});
 		for (const checkpoint of checkpoints) {
 			insertCheckpoint.run(
@@ -305,6 +314,9 @@ async function fillDatabase(db: DatabaseSync, root: string, fingerprint: string)
 			insertIssue.run(issue.account_id, issue.source_file, issue.message);
 		}
 		for (const transaction of transactions) {
+			const email = transaction.email;
+			if (email)
+				emailTransactions.set(email, [...(emailTransactions.get(email) ?? []), transaction]);
 			insertTransaction.run(...transactionValues(transaction));
 		}
 	}
@@ -339,20 +351,30 @@ async function fillDatabase(db: DatabaseSync, root: string, fingerprint: string)
 	}
 	insertMeta.run('config', JSON.stringify(config));
 	const insertThirdParty = db.prepare(
-		'INSERT INTO third_parties (id, name, aliases_json, emails_json) VALUES (?, ?, ?, ?)'
+		'INSERT INTO third_parties (id, name, aliases_json, emails_json, automatic) VALUES (?, ?, ?, ?, ?)'
 	);
 	for (const party of thirdParties) {
 		insertThirdParty.run(
 			party.id,
 			party.name,
 			JSON.stringify(party.aliases),
-			JSON.stringify(party.emails ?? [])
+			JSON.stringify(party.emails ?? []),
+			0
 		);
 	}
-	const insertThirdPartyEmail = db.prepare(
-		'INSERT OR IGNORE INTO third_party_emails (email, third_party_id) VALUES (?, ?)'
-	);
-	for (const [email, id] of emailParties) insertThirdPartyEmail.run(email, id);
+	const automaticParties = db
+		.prepare('SELECT DISTINCT third_party_id AS id FROM transactions WHERE third_party_id LIKE ?')
+		.all(automaticThirdPartyId('%')) as { id: string }[];
+	for (const { id } of automaticParties) {
+		const email = automaticThirdPartyEmail(id)!;
+		insertThirdParty.run(
+			id,
+			automaticThirdPartyName(email, emailTransactions.get(email) ?? []),
+			'[]',
+			JSON.stringify([email]),
+			1
+		);
+	}
 
 	const insertDocument = db.prepare('INSERT INTO documents (path, name, size) VALUES (?, ?, ?)');
 	for (const document of await listDocumentsInRoot(root)) {

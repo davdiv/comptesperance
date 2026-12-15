@@ -625,6 +625,7 @@ it('includes transfer members in account and third-party summaries', async () =>
   CREATE TABLE balance_checkpoints (account_id TEXT);
   ALTER TABLE third_parties ADD COLUMN aliases_json TEXT DEFAULT '[]';
   ALTER TABLE third_parties ADD COLUMN emails_json TEXT DEFAULT '[]';
+  ALTER TABLE third_parties ADD COLUMN automatic INTEGER DEFAULT 0;
  `);
 	for (const [id, amount, transfer] of [
 		['sale', 2500, null],

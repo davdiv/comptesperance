@@ -28,13 +28,11 @@ import {
 	listIssues,
 	listProjectsWithTotals,
 	listThirdPartiesWithCounts,
-	listUnmatchedEmails,
 	listTransactions
 } from './queries';
 import { parseCsvStatement } from './csv';
 import { mutateConfig } from './config';
 import { listWarnings } from './warnings';
-import { suggestedThirdPartyName } from './third-parties';
 import { annotationFromTransaction, editedClassification } from './annotations';
 import {
 	listOverduePendingTransactions,
@@ -682,19 +680,29 @@ it('links customer e-mails to third parties unless a manual choice overrides it'
 		third_party_id: null,
 		email: null
 	});
-	expect(await listThirdPartiesWithCounts()).toMatchObject([
-		{ id: party.id, emails: ['c@d.com'], transaction_count: 2 }
+	const automatic = (email: string) => ({
+		id: `email:${email}`,
+		name: email,
+		emails: [email],
+		automatic: true,
+		transaction_count: 1
+	});
+	expect(await listThirdPartiesWithCounts()).toEqual([
+		expect.objectContaining({
+			id: party.id,
+			emails: ['c@d.com'],
+			automatic: false,
+			transaction_count: 2
+		}),
+		expect.objectContaining(automatic('a@b.com')),
+		expect.objectContaining(automatic('someaddress@example.com')),
+		expect.objectContaining(automatic('someotheraddress@example.com')),
+		expect.objectContaining(automatic('thirdaddress@example.com'))
 	]);
-	expect(await listUnmatchedEmails()).toEqual([
-		{ email: 'a@b.com', name: 'a@b.com', transaction_count: 1 },
-		{ email: 'someaddress@example.com', name: 'someaddress@example.com', transaction_count: 1 },
-		{
-			email: 'someotheraddress@example.com',
-			name: 'someotheraddress@example.com',
-			transaction_count: 1
-		},
-		{ email: 'thirdaddress@example.com', name: 'thirdaddress@example.com', transaction_count: 1 }
-	]);
+	expect(await getTransaction(account.id, 'someOtherId')).toMatchObject({
+		third_party_id: 'email:someotheraddress@example.com',
+		third_party_is_guessed: true
+	});
 
 	await upsertAnnotation(account.id, 'someId2', { third_party_id: null }, root);
 	await upsertAnnotation(account.id, 'someLongId', { third_party_id: party.id }, root);
@@ -707,14 +715,31 @@ it('links customer e-mails to third parties unless a manual choice overrides it'
 		third_party_id: party.id,
 		third_party_is_guessed: false
 	});
-	expect((await listUnmatchedEmails()).map((item) => item.email)).toEqual([
-		'a@b.com',
-		'someotheraddress@example.com',
-		'thirdaddress@example.com'
+	await upsertAnnotation(
+		account.id,
+		'someOtherId',
+		{ third_party_id: 'email:thirdaddress@example.com' },
+		root
+	);
+	const third = await createThirdParty(
+		{ name: 'Third', emails: ['thirdaddress@example.com'] },
+		root
+	);
+	vi.mocked(statusFingerprint).mockResolvedValue('claimed-automatic');
+	expect(await getTransaction(account.id, 'someOtherId')).toMatchObject({
+		third_party_id: third.id,
+		third_party_is_guessed: false
+	});
+	expect(
+		(await listThirdPartiesWithCounts()).map((item) => [item.id, item.transaction_count])
+	).toEqual([
+		[party.id, 2],
+		[third.id, 2],
+		['email:a@b.com', 1]
 	]);
 });
 
-it('suggests third-party names from the Stripe resource_name metadata', async () => {
+it('names automatic third parties from the Stripe resource_name metadata', async () => {
 	const account = await createAccount(
 		{ name: 'Stripe names', source: 'csv', csv_format: 'stripe' },
 		root
@@ -726,11 +751,14 @@ it('suggests third-party names from the Stripe resource_name metadata', async ()
 		path.join(root, 'accounts', account.id, 'statements', 'payments.csv'),
 		`${header},resource_name (metadata)\n${row.replace(',,,someaddress@', ',,Customer,someaddress@')},Jane Doe\n${row.replace('someLongId', 'otherCharge').replace(',,,someaddress@', ',,Zoe,someaddress@')},\n`
 	);
-	expect(await listUnmatchedEmails()).toEqual([
-		{ email: 'someaddress@example.com', name: 'Jane Doe', transaction_count: 2 }
+	expect(await listThirdPartiesWithCounts()).toEqual([
+		expect.objectContaining({
+			id: 'email:someaddress@example.com',
+			name: 'Jane Doe',
+			automatic: true,
+			transaction_count: 2
+		})
 	]);
-	const sale = await getTransaction(account.id, 'someLongId');
-	expect(suggestedThirdPartyName(sale!, 'someaddress@example.com')).toBe('Jane Doe');
 });
 
 it('keeps CSV classification defaults dynamic across unrelated annotation saves and preserves explicit clears', async () => {

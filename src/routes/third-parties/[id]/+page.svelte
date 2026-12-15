@@ -24,7 +24,9 @@
 		subtitle={m.third_parties_subtitle()}
 		back={{ href: '/third-parties', label: m.third_parties_title() }}
 	>
-		{#snippet meta()}{#each data.party.aliases as alias, i (i)}<span class="badge badge-neutral">
+		{#snippet meta()}{#if data.party.automatic}<span class="badge badge-neutral">
+					{m.third_party_automatic()}
+				</span>{/if}{#each data.party.aliases as alias, i (i)}<span class="badge badge-neutral">
 					{alias}
 				</span>{/each}{#each data.party.emails ?? [] as email (email)}<span
 					class="badge badge-neutral"
@@ -75,6 +77,9 @@
 		hidden={data.hidden_transfer_count}
 	/>
 	{#if data.user.canWrite}<FormPanel label={m.third_party_edit()} open={!!form?.error}>
+			{#if data.party.automatic}<p class="text-sm text-stone-500">
+					{m.third_party_automatic_help()}
+				</p>{/if}
 			<form method="POST" action="?/update" class="grid gap-4 sm:grid-cols-2">
 				<label class="field">
 					<span class="field-label">{m.third_party_name()}</span><input
@@ -101,14 +106,14 @@
 				</label>
 				<button class="btn sm:col-span-2 sm:w-fit">{m.common_save()}</button>
 			</form>
-			<form
-				method="POST"
-				action="?/delete"
-				onsubmit={(event) => {
-					if (!confirm(m.common_confirm_delete())) event.preventDefault();
-				}}
-			>
-				<button class="btn-danger">{m.common_delete()}</button>
-			</form>
+			{#if !data.party.automatic}<form
+					method="POST"
+					action="?/delete"
+					onsubmit={(event) => {
+						if (!confirm(m.common_confirm_delete())) event.preventDefault();
+					}}
+				>
+					<button class="btn-danger">{m.common_delete()}</button>
+				</form>{/if}
 		</FormPanel>{/if}
 </div>
