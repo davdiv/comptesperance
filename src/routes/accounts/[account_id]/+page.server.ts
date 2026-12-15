@@ -44,15 +44,17 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 						ccp_account_number: stored.account.ccp_account_number,
 						sumup_emails: stored.account.sumup_emails,
 						stripe_descriptors: stored.account.stripe_descriptors,
-						stripe_account_id: stored.account.stripe_account_id,
+						stripe_key_name: stored.account.stripe_key_name,
 						upload_groups: stored.account.upload_groups
 					}
 				: undefined,
 		stripeSync:
 			stored && locals.user.canWrite && stored.account.csv_format === 'stripe'
 				? {
-						keyConfigured: await hasStripeApiKey(stored.account.id),
-						stripeAccountId: stored.account.stripe_account_id
+						keyName: stored.account.stripe_key_name,
+						keyConfigured:
+							!!stored.account.stripe_key_name &&
+							(await hasStripeApiKey(stored.account.stripe_key_name))
 					}
 				: undefined,
 		checkpointId: url.searchParams.get('checkpoint')

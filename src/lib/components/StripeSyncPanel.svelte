@@ -5,13 +5,13 @@
 	const {
 		accountId,
 		keyConfigured,
-		stripeAccountId,
+		keyName,
 		result,
 		confirmation
 	}: {
 		accountId: string;
 		keyConfigured: boolean;
-		stripeAccountId?: string;
+		keyName?: string;
 		result?: { path: string | null; added: number; updated: number; unchanged: number };
 		confirmation?: { key: string; accountName: string; identifiers: string[] };
 	} = $props();
@@ -24,8 +24,11 @@
 			<p class="text-sm text-stone-600">
 				{keyConfigured ? m.stripe_key_configured() : m.stripe_key_not_configured()}
 			</p>
-			{#if stripeAccountId}
-				<p class="font-mono text-sm break-all">{stripeAccountId}</p>
+			{#if keyName}
+				<p class="text-sm">
+					<span class="text-stone-600">{m.account_stripe_key_name()}</span>
+					<span class="font-mono break-all">{keyName}</span>
+				</p>
 			{/if}
 		</div>
 		{#if keyConfigured && !confirmation}

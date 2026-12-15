@@ -46,9 +46,9 @@
 			m.account_stripe_descriptors_help()
 		)}
 		<label class="field">
-			<span class="field-label">{m.account_stripe_account_id()}</span>
-			<input name="stripe_account_id" value={settings?.stripe_account_id ?? ''} class="control" />
-			<span class="text-xs text-stone-600">{m.account_stripe_account_id_help()}</span>
+			<span class="field-label">{m.account_stripe_key_name()}</span>
+			<input name="stripe_key_name" value={settings?.stripe_key_name ?? ''} class="control" />
+			<span class="text-xs text-stone-600">{m.account_stripe_key_name_help()}</span>
 		</label>
 	{/if}
 	{@render listField('upload_groups', m.account_upload_groups(), m.account_upload_groups_help())}

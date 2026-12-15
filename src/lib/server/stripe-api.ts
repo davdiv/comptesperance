@@ -52,9 +52,9 @@ export async function readStripeApiKey(
 	return typeof key === 'string' && key.trim() ? key.trim() : null;
 }
 
-/** Whether the keys file has a key for the account; an unreadable file counts as none. */
-export function hasStripeApiKey(accountId: string): Promise<boolean> {
-	return readStripeApiKey(accountId).then(Boolean, () => false);
+/** Whether the keys file has the named key; an unreadable file counts as none. */
+export function hasStripeApiKey(name: string): Promise<boolean> {
+	return readStripeApiKey(name).then(Boolean, () => false);
 }
 
 export class StripeClient {
