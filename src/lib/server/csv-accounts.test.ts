@@ -23,16 +23,16 @@ it('keeps Stripe sync groups on Stripe accounts only', () => {
 	).toBeUndefined();
 });
 
-it('keeps a trimmed Stripe account id on Stripe accounts only', () => {
+it('keeps a trimmed Stripe API key name on Stripe accounts only', () => {
 	const form = new FormData();
 	form.set('csv_format', 'stripe');
-	form.set('stripe_account_id', ' acct_1Example ');
+	form.set('stripe_key_name', ' association ');
 	const settings = readCsvAccountFields(form);
-	expect(normalizeCsvAccountSettings(settings).stripe_account_id).toBe('acct_1Example');
+	expect(normalizeCsvAccountSettings(settings).stripe_key_name).toBe('association');
 	expect(
-		normalizeCsvAccountSettings({ ...settings, csv_format: 'sumup' }).stripe_account_id
+		normalizeCsvAccountSettings({ ...settings, csv_format: 'sumup' }).stripe_key_name
 	).toBeUndefined();
 	expect(
-		normalizeCsvAccountSettings({ ...settings, stripe_account_id: ' ' }).stripe_account_id
+		normalizeCsvAccountSettings({ ...settings, stripe_key_name: ' ' }).stripe_key_name
 	).toBeUndefined();
 });

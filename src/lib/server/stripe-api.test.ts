@@ -331,7 +331,7 @@ it('keeps the ids of rows imported from a payments export', async () => {
 	expect(result.updated + result.unchanged).toBe(10);
 });
 
-it('syncs from the account page after confirming the Stripe account, for writers only', async () => {
+it('syncs from the account page, for writers only', async () => {
 	vi.stubEnv('DATA_REPO_PATH', root);
 	vi.stubEnv('CACHE_DB_PATH', path.join(root, 'cache.sqlite'));
 	vi.stubEnv('AUTH_READONLY_GROUP', 'comptes-readonly');
@@ -339,8 +339,8 @@ it('syncs from the account page after confirming the Stripe account, for writers
 	vi.stubGlobal('fetch', stripeApi({}).fetch);
 	try {
 		const { id } = await stripeAccount();
-		const other = await stripeAccount('Without key');
-		await writeKeys({ [id]: 'rk_test_1' });
+		const other = await stripeAccount('Without key', null);
+		await writeKeys({ main: 'rk_test_1' });
 		const user = writer();
 		const page = async (account = id, form: unknown = null, viewer = user) => {
 			const data = await load({
@@ -371,10 +371,10 @@ it('syncs from the account page after confirming the Stripe account, for writers
 		};
 
 		const initial = await page();
-		expect(initial.data?.stripeSync).toEqual({ keyConfigured: true, stripeAccountId: undefined });
+		expect(initial.data?.stripeSync).toEqual({ keyConfigured: true, keyName: 'main' });
 		expect(initial.html).toContain('action="?/stripe_sync"');
 		const missing = await page(other.id);
-		expect(missing.data?.stripeSync).toEqual({ keyConfigured: false, stripeAccountId: undefined });
+		expect(missing.data?.stripeSync).toEqual({ keyConfigured: false, keyName: undefined });
 		expect(missing.html).toContain(m.stripe_key_not_configured());
 		expect(missing.html).not.toContain('action="?/stripe_sync"');
 		const reader = session('comptes-readonly');
@@ -383,7 +383,7 @@ it('syncs from the account page after confirming the Stripe account, for writers
 
 		const preview = await sync();
 		expect(preview.syncConfirmation).toMatchObject({
-			identifiers: ['acct_1Example', 'MYASSOCIATION']
+			identifiers: ['MYASSOCIATION']
 		});
 		const confirming = await page(id, preview);
 		expect(confirming.html).toContain(preview.syncConfirmation!.key);
@@ -392,7 +392,7 @@ it('syncs from the account page after confirming the Stripe account, for writers
 		const saved = await sync({ confirm: 'save', confirmation_key: preview.syncConfirmation!.key });
 		expect(saved.sync).toMatchObject({ added: 12, updated: 0, unchanged: 0 });
 		const synced = await page(id, saved);
-		expect(synced.data?.stripeSync?.stripeAccountId).toBe('acct_1Example');
+
 		expect(synced.html).toContain(m.import_success({ added: 12, updated: 0, unchanged: 0 }));
 
 		const again = await sync();
