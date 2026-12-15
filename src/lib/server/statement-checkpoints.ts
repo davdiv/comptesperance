@@ -15,9 +15,12 @@ export function statementCheckpointKey(content: string): string {
 	return createHash('sha256').update(content).digest('hex');
 }
 
+/** Exports are stored as `.csv`, Stripe API sync snapshots as `.json`. */
+export const STATEMENT_FILE = /\.(csv|json)$/i;
+
 export function listCsvStatements(accountDir: string): Promise<string[]> {
 	return listFilesRecursive(path.join(accountDir, 'statements'), (name) =>
-		name.toLowerCase().endsWith('.csv')
+		STATEMENT_FILE.test(name)
 	);
 }
 
@@ -28,7 +31,7 @@ export interface StatementTransaction {
 }
 
 export function statementFileDate(file: string): string {
-	return /^\d{4}-\d{2}-\d{2}/.exec(path.basename(file))?.[0] ?? '';
+	return /^\d{4}-\d{2}-\d{2}(T\d{6})?/.exec(path.basename(file))?.[0] ?? '';
 }
 
 /** The first version of an id wins, except Stripe rows, where the latest-dated file wins. */

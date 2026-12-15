@@ -19,7 +19,7 @@ const IDENTIFIER_LISTS = {
 type ListFormat = keyof typeof IDENTIFIER_LISTS;
 type IdentityUpdate = Pick<
 	CsvAccountSettings,
-	'ccp_account_number' | 'sumup_emails' | 'stripe_descriptors'
+	'ccp_account_number' | 'sumup_emails' | 'stripe_descriptors' | 'stripe_account_id'
 >;
 
 function isListFormat(format: unknown): format is ListFormat {
@@ -33,6 +33,8 @@ export function normalizeCsvAccountSettings(settings: CsvAccountSettings): CsvAc
 		csv_format: format,
 		ccp_account_number:
 			format === 'ccp' ? settings.ccp_account_number?.trim() || undefined : undefined,
+		stripe_account_id:
+			format === 'stripe' ? settings.stripe_account_id?.trim() || undefined : undefined,
 		upload_groups: uniqueValues(settings.upload_groups)
 	};
 	for (const [listFormat, { field }] of Object.entries(IDENTIFIER_LISTS))
@@ -82,8 +84,25 @@ function listMatches(
 	});
 }
 
+function stripeAccountOwner(
+	accounts: StoredAccountFile[],
+	stripeAccountId: string,
+	except: string
+) {
+	return accounts.find(
+		({ account }) =>
+			account.source === 'csv' &&
+			account.csv_format === 'stripe' &&
+			account.id !== except &&
+			account.stripe_account_id?.trim() === stripeAccountId
+	);
+}
+
 export function validateCsvAccountIdentity(account: Account, accounts: StoredAccountFile[]): void {
 	const format = account.csv_format;
+	const stripeAccountId = format === 'stripe' ? account.stripe_account_id?.trim() : undefined;
+	if (stripeAccountId && stripeAccountOwner(accounts, stripeAccountId, account.id))
+		throw new Error(m.import_stripe_account_conflict());
 	if (
 		isListFormat(format) &&
 		listMatches(accounts, format, savedIdentifiers(account, format) ?? [], account.id).length
@@ -127,11 +146,22 @@ export function importIdentity(
 		if (!saved) return { ccp_account_number: number };
 		return;
 	}
+	const update: IdentityUpdate = {};
+	const stripeAccountId = statement.stripeAccountId;
+	if (stripeAccountId) {
+		const savedId = account.stripe_account_id?.trim();
+		if (savedId && savedId !== stripeAccountId)
+			throw new Error(m.import_stripe_account_mismatch({ id: stripeAccountId }));
+		if (stripeAccountOwner(accounts, stripeAccountId, account.id))
+			throw new Error(m.import_stripe_account_conflict());
+		if (!savedId) update.stripe_account_id = stripeAccountId;
+	}
 	const saved = savedIdentifiers(account, format) ?? [];
 	const identifiers = [...new Set([...saved, ...(statement.identifiers ?? [])])];
 	if (listMatches(accounts, format, identifiers, account.id).length)
 		throw new Error(IDENTIFIER_LISTS[format].conflict());
-	if (identifiers.length !== saved.length) return { [IDENTIFIER_LISTS[format].field]: identifiers };
+	if (identifiers.length !== saved.length) update[IDENTIFIER_LISTS[format].field] = identifiers;
+	return Object.keys(update).length ? update : undefined;
 }
 
 /** Identifiers that saving the identity update would add to the account. */
@@ -140,5 +170,8 @@ export function addedIdentifiers(account: Account, identity: IdentityUpdate): st
 	const format = account.csv_format;
 	if (!isListFormat(format)) return [];
 	const saved = savedIdentifiers(account, format) ?? [];
-	return (identity[IDENTIFIER_LISTS[format].field] ?? []).filter((item) => !saved.includes(item));
+	return [
+		...(identity.stripe_account_id ? [identity.stripe_account_id] : []),
+		...(identity[IDENTIFIER_LISTS[format].field] ?? []).filter((item) => !saved.includes(item))
+	];
 }

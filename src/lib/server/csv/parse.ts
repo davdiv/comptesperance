@@ -2,6 +2,7 @@ import type { DateFormat, CsvFormat, ParsedTransaction } from '#lib/types.ts';
 import { detectCcp, parseCcpReport, type CcpAccountMeta } from './ccp';
 import { detectStripe, parseStripeReport } from './stripe';
 import { detectStripePayouts, parseStripePayouts } from './stripe-payouts';
+import { detectStripeSnapshot, parseStripeSnapshot } from './stripe-snapshot';
 import { detectSumup, parseSumupReport } from './sumup';
 
 export type { DateFormat, CsvFormat } from '#lib/types.ts';
@@ -15,6 +16,10 @@ export interface ParsedCsvStatement {
 	dateFormat?: DateFormat;
 	/** Account identifiers found in list-identified formats (SumUp emails, Stripe descriptors). */
 	identifiers?: string[];
+	/** Stripe account id of an API sync snapshot. */
+	stripeAccountId?: string;
+	/** Statement file date, when it is not the date of the latest row. */
+	statementDate?: string;
 }
 
 export interface CsvParseOptions {
@@ -23,7 +28,8 @@ export interface CsvParseOptions {
 
 export function detectCsvFormat(input: string): CsvFormat | null {
 	if (detectSumup(input)) return 'sumup';
-	if (detectStripe(input) || detectStripePayouts(input)) return 'stripe';
+	if (detectStripe(input) || detectStripePayouts(input) || detectStripeSnapshot(input))
+		return 'stripe';
 	if (detectCcp(input)) return 'ccp';
 	return null;
 }
@@ -37,9 +43,11 @@ export function parseCsvStatement(
 		ccp: () => parseCcpReport(input, options),
 		sumup: () => parseSumupReport(input),
 		stripe: () =>
-			detectStripePayouts(input)
-				? parseStripePayouts(input, options)
-				: parseStripeReport(input, options)
+			detectStripeSnapshot(input)
+				? parseStripeSnapshot(input)
+				: detectStripePayouts(input)
+					? parseStripePayouts(input, options)
+					: parseStripeReport(input, options)
 	} satisfies Record<CsvFormat, () => Omit<ParsedCsvStatement, 'format'>>;
 	return { format, ...parsers[format]() };
 }

@@ -1,0 +1,315 @@
+{
+	"stripe_snapshot": 1,
+	"fetched_at": 1797370200,
+	"since": null,
+	"account": {
+		"id": "acct_1Example"
+	},
+	"charges": [
+		{
+			"id": "someLongId",
+			"object": "charge",
+			"amount": 10000,
+			"amount_captured": 10000,
+			"amount_refunded": 0,
+			"balance_transaction": {
+				"id": "txn_someLongId",
+				"object": "balance_transaction",
+				"amount": 10000,
+				"fee": 175,
+				"net": 9825,
+				"currency": "eur"
+			},
+			"billing_details": {
+				"email": null,
+				"name": null
+			},
+			"calculated_statement_descriptor": "MYASSOCIATION",
+			"captured": true,
+			"created": 1797250440,
+			"currency": "eur",
+			"customer": null,
+			"description": null,
+			"failure_code": null,
+			"invoice": null,
+			"metadata": {},
+			"outcome": {
+				"reason": null,
+				"seller_message": "Payment complete."
+			},
+			"paid": true,
+			"payment_method": "someOtherLongId",
+			"receipt_email": "someaddress@example.com",
+			"refunded": false,
+			"refunds": {
+				"object": "list",
+				"data": [],
+				"has_more": false,
+				"total_count": 0,
+				"url": "/v1/charges/someLongId/refunds"
+			},
+			"statement_descriptor": null,
+			"status": "succeeded",
+			"transfer": null
+		},
+		{
+			"id": "someOtherId",
+			"object": "charge",
+			"amount": 1000,
+			"amount_captured": 1000,
+			"amount_refunded": 0,
+			"balance_transaction": {
+				"id": "txn_someOtherId",
+				"object": "balance_transaction",
+				"amount": 1000,
+				"fee": 40,
+				"net": 960,
+				"currency": "eur"
+			},
+			"billing_details": {
+				"email": null,
+				"name": null
+			},
+			"calculated_statement_descriptor": "MYASSOCIATION",
+			"captured": true,
+			"created": 1797157920,
+			"currency": "eur",
+			"customer": null,
+			"description": null,
+			"failure_code": null,
+			"invoice": null,
+			"metadata": {},
+			"outcome": {
+				"reason": null,
+				"seller_message": "Payment complete."
+			},
+			"paid": true,
+			"payment_method": "myOtherId",
+			"receipt_email": "someotheraddress@example.com",
+			"refunded": false,
+			"refunds": {
+				"object": "list",
+				"data": [],
+				"has_more": false,
+				"total_count": 0,
+				"url": "/v1/charges/someOtherId/refunds"
+			},
+			"statement_descriptor": null,
+			"status": "succeeded",
+			"transfer": null
+		},
+		{
+			"id": "someId3",
+			"object": "charge",
+			"amount": 10000,
+			"amount_captured": 10000,
+			"amount_refunded": 0,
+			"balance_transaction": {
+				"id": "txn_someId3",
+				"object": "balance_transaction",
+				"amount": 10000,
+				"fee": 175,
+				"net": 9825,
+				"currency": "eur"
+			},
+			"billing_details": {
+				"email": null,
+				"name": null
+			},
+			"calculated_statement_descriptor": "MYASSOCIATION",
+			"captured": true,
+			"created": 1797000180,
+			"currency": "eur",
+			"customer": null,
+			"description": null,
+			"failure_code": null,
+			"invoice": null,
+			"metadata": {},
+			"outcome": {
+				"reason": null,
+				"seller_message": "Payment complete."
+			},
+			"paid": true,
+			"payment_method": "stillAnotherId",
+			"receipt_email": "thirdAddress@example.com",
+			"refunded": false,
+			"refunds": {
+				"object": "list",
+				"data": [],
+				"has_more": false,
+				"total_count": 0,
+				"url": "/v1/charges/someId3/refunds"
+			},
+			"statement_descriptor": null,
+			"status": "succeeded",
+			"transfer": null
+		},
+		{
+			"id": "someId1",
+			"object": "charge",
+			"amount": 1000,
+			"amount_captured": 0,
+			"amount_refunded": 0,
+			"balance_transaction": null,
+			"billing_details": {
+				"email": null,
+				"name": null
+			},
+			"calculated_statement_descriptor": "MYASSOCIATION",
+			"captured": false,
+			"created": 1795271100,
+			"currency": "eur",
+			"customer": null,
+			"description": null,
+			"failure_code": "expired_card",
+			"invoice": null,
+			"metadata": {},
+			"outcome": {
+				"reason": "expired_card",
+				"seller_message": "The bank returned the decline code `expired_card`."
+			},
+			"paid": false,
+			"payment_method": "otherId1",
+			"receipt_email": "a@b.com",
+			"refunded": false,
+			"refunds": {
+				"object": "list",
+				"data": [],
+				"has_more": false,
+				"total_count": 0,
+				"url": "/v1/charges/someId1/refunds"
+			},
+			"statement_descriptor": null,
+			"status": "failed",
+			"transfer": null
+		},
+		{
+			"id": "someId2",
+			"object": "charge",
+			"amount": 40000,
+			"amount_captured": 40000,
+			"amount_refunded": 40000,
+			"balance_transaction": {
+				"id": "txn_someId2",
+				"object": "balance_transaction",
+				"amount": 40000,
+				"fee": 1145,
+				"net": 38855,
+				"currency": "eur"
+			},
+			"billing_details": {
+				"email": null,
+				"name": null
+			},
+			"calculated_statement_descriptor": "MYASSOCIATION",
+			"captured": true,
+			"created": 1795198980,
+			"currency": "eur",
+			"customer": null,
+			"description": null,
+			"failure_code": null,
+			"invoice": null,
+			"metadata": {},
+			"outcome": {
+				"reason": null,
+				"seller_message": "Payment complete."
+			},
+			"paid": true,
+			"payment_method": "otherId2",
+			"receipt_email": "c@d.com",
+			"refunded": true,
+			"refunds": {
+				"object": "list",
+				"data": [
+					{
+						"id": "re_someId2",
+						"object": "refund",
+						"amount": 40000,
+						"charge": "someId2",
+						"created": 1795341480,
+						"currency": "eur",
+						"status": "succeeded",
+						"balance_transaction": {
+							"id": "txn_re_someId2",
+							"object": "balance_transaction",
+							"amount": -40000,
+							"fee": 0,
+							"net": -40000,
+							"currency": "eur"
+						}
+					}
+				],
+				"has_more": false,
+				"total_count": 1,
+				"url": "/v1/charges/someId2/refunds"
+			},
+			"statement_descriptor": null,
+			"status": "succeeded",
+			"transfer": null
+		}
+	],
+	"payouts": [
+		{
+			"id": "myId",
+			"object": "payout",
+			"amount": 97475,
+			"arrival_date": 1796774400,
+			"automatic": true,
+			"balance_transaction": "stillOtherId",
+			"created": 1796775900,
+			"currency": "eur",
+			"description": "STRIPE PAYOUT",
+			"destination": {
+				"id": "otherId",
+				"object": "bank_account",
+				"bank_name": "MYDESTBANK",
+				"country": "FR",
+				"last4": "1234"
+			},
+			"failure_balance_transaction": null,
+			"failure_code": null,
+			"failure_message": null,
+			"livemode": true,
+			"method": "standard",
+			"source_type": "card",
+			"statement_descriptor": null,
+			"status": "paid",
+			"trace_id": {
+				"status": "supported",
+				"value": "STRIPE-MYOTHERID"
+			},
+			"type": "bank_account"
+		},
+		{
+			"id": "myFailedId",
+			"object": "payout",
+			"amount": 5025,
+			"arrival_date": 1796256000,
+			"automatic": true,
+			"balance_transaction": "failedBalanceId",
+			"created": 1796254800,
+			"currency": "eur",
+			"description": "STRIPE PAYOUT",
+			"destination": {
+				"id": "otherId",
+				"object": "bank_account",
+				"bank_name": "MYDESTBANK",
+				"country": "FR",
+				"last4": "1234"
+			},
+			"failure_balance_transaction": "failureBalanceId",
+			"failure_code": "account_closed",
+			"failure_message": "The bank account has been closed.",
+			"livemode": true,
+			"method": "standard",
+			"source_type": "card",
+			"statement_descriptor": null,
+			"status": "failed",
+			"trace_id": {
+				"status": "unsupported",
+				"value": null
+			},
+			"type": "bank_account"
+		}
+	]
+}

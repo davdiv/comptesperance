@@ -111,26 +111,52 @@ export function parseStripePayouts(
 		else if (amount === null) errors.push(`Payout (line ${line}): unparseable amount.`);
 		if (!id || !created || amount === null) continue;
 
-		const arrival = parseDate(row.get('arrival_date'), dates.format);
-		const attributes: Record<string, string> = { payout_id: id };
+		const attributes: Record<string, string> = {};
 		for (const field of TEXT_ATTRIBUTES) {
 			const value = row.get(field);
 			if (value) attributes[field] = value;
 		}
-		const traceId = row.get('trace_id');
-		transactions.push({
-			id,
-			raw,
-			date: created,
-			value_date: arrival?.slice(0, 10),
-			amount_cents: -amount,
-			label: ['Virement Stripe', traceId].filter(Boolean).join(' - '),
-			description: row.get('description') || undefined,
-			record_type: 'virement',
-			status: row.get('status') || undefined,
-			attributes,
-			excluded: FAILED.has(row.get('status').toLowerCase())
-		});
+		transactions.push(
+			stripePayoutTransaction({
+				id,
+				raw,
+				created,
+				arrivalDate: parseDate(row.get('arrival_date'), dates.format)?.slice(0, 10),
+				amount,
+				description: row.get('description') || undefined,
+				attributes
+			})
+		);
 	}
 	return { transactions, errors, identifiers: [], dateFormat: dates.format };
+}
+
+export interface StripePayout {
+	id: string;
+	raw: string[];
+	created: string;
+	arrivalDate?: string;
+	/** Amount in EUR cents. */
+	amount: number;
+	description?: string;
+	/** Text attributes, with the CSV column keys (status, trace_id…). */
+	attributes: Record<string, string>;
+}
+
+/** A payout as a negative transfer out of the Stripe balance; failed or canceled payouts are excluded. */
+export function stripePayoutTransaction(payout: StripePayout): ParsedTransaction {
+	const { id, raw, created, amount, attributes } = payout;
+	return {
+		id,
+		raw,
+		date: created,
+		value_date: payout.arrivalDate,
+		amount_cents: -amount,
+		label: ['Virement Stripe', attributes.trace_id].filter(Boolean).join(' - '),
+		description: payout.description,
+		record_type: 'virement',
+		status: attributes.status,
+		attributes: { payout_id: id, ...attributes },
+		excluded: FAILED.has(attributes.status?.toLowerCase() ?? '')
+	};
 }

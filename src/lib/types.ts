@@ -21,6 +21,8 @@ export interface CsvAccountSettings {
 	ccp_account_number?: string;
 	sumup_emails?: string[];
 	stripe_descriptors?: string[];
+	/** Stripe account (`acct_…`) the API sync key must belong to. */
+	stripe_account_id?: string;
 	upload_groups?: string[];
 }
 
