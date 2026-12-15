@@ -724,10 +724,10 @@ it('suggests third-party names from the Stripe resource_name metadata', async ()
 	).split('\n');
 	await writeFile(
 		path.join(root, 'accounts', account.id, 'statements', 'payments.csv'),
-		`${header},resource_name (metadata)\n${row.replace(',,,someaddress@', ',,Customer,someaddress@')},Jane Doe\n`
+		`${header},resource_name (metadata)\n${row.replace(',,,someaddress@', ',,Customer,someaddress@')},Jane Doe\n${row.replace('someLongId', 'otherCharge').replace(',,,someaddress@', ',,Zoe,someaddress@')},\n`
 	);
 	expect(await listUnmatchedEmails()).toEqual([
-		{ email: 'someaddress@example.com', name: 'Jane Doe', transaction_count: 1 }
+		{ email: 'someaddress@example.com', name: 'Jane Doe', transaction_count: 2 }
 	]);
 	const sale = await getTransaction(account.id, 'someLongId');
 	expect(suggestedThirdPartyName(sale!, 'someaddress@example.com')).toBe('Jane Doe');
