@@ -8,7 +8,14 @@ import { getSessionUser } from '#lib/server/auth.ts';
 import { commitAll } from '#lib/server/git.ts';
 import { ImportConfirmationRequired, importCsvFile } from '#lib/server/importer.ts';
 import { createAccount, readStoredAccountById } from '#lib/server/repository.ts';
-import { readStripeApiKey, STRIPE_API_VERSION, syncStripeAccount } from '#lib/server/stripe-api.ts';
+import {
+	fetchStripeSnapshot,
+	readStripeApiKey,
+	STRIPE_API_VERSION,
+	StripeClient,
+	syncStripeAccount
+} from '#lib/server/stripe-api.ts';
+import { parseStripeSnapshot } from '#lib/server/csv/stripe-snapshot.ts';
 import type { StripeSnapshot } from '#lib/server/csv/stripe-snapshot.ts';
 
 vi.mock('#lib/server/git.ts', () => ({
@@ -57,7 +64,7 @@ const writer = () =>
 interface Api {
 	charges?: StripeSnapshot['charges'];
 	payouts?: StripeSnapshot['payouts'];
-	refunds?: { id: string; charge: string }[];
+	refunds?: { id: string; charge: string; [field: string]: unknown }[];
 }
 
 /** A fetch answering like the Stripe API, two objects per page, and recording every request. */
@@ -82,7 +89,11 @@ function stripeApi(api: Api) {
 		requests.push({ path: resource, params: url.searchParams, key: headers.get('authorization') });
 		if (resource === 'charges') return page(api.charges ?? recorded.charges, url.searchParams);
 		if (resource === 'payouts') return page(api.payouts ?? recorded.payouts, url.searchParams);
-		if (resource === 'refunds') return page(api.refunds ?? [], url.searchParams);
+		if (resource === 'refunds') {
+			const charge = url.searchParams.get('charge');
+			const refunds = (api.refunds ?? []).filter((refund) => !charge || refund.charge === charge);
+			return page(refunds, url.searchParams);
+		}
 		const charge = recorded.charges.find(({ id }) => resource === `charges/${id}`);
 		return charge
 			? json(charge)
@@ -213,6 +224,32 @@ it('refuses snapshots uploaded as a statement, as they set where the next sync s
 	const snapshot = JSON.stringify({ ...recorded, fetched_at: recorded.fetched_at + 365 * DAY });
 	await expect(importCsvFile(id, snapshot, { root })).rejects.toThrow(m.import_unsupported());
 	await expect(importCsvFile(null, snapshot, { root })).rejects.toThrow(m.import_unsupported());
+});
+
+it('fetches every refund page of charges converted to EUR', async () => {
+	const charges = structuredClone(recorded.charges);
+	const [charge] = charges;
+	const refund = (id: string, status = 'succeeded') => ({
+		id,
+		charge: charge.id,
+		amount: 1100,
+		created: charge.created,
+		status,
+		balance_transaction: { id: `txn_${id}`, amount: -1000, fee: 0, currency: 'eur' }
+	});
+	Object.assign(charge, { currency: 'usd', amount: 11000, amount_refunded: 3300 });
+	charge.refunds = { data: [refund('re_1')], has_more: true };
+	const api = stripeApi({
+		charges,
+		refunds: [refund('re_1'), refund('re_2'), refund('re_3', 'failed'), refund('re_4')]
+	});
+	const snapshot = await fetchStripeSnapshot(new StripeClient('rk_test_1', api.fetch), null, now);
+	expect(snapshot.charges[0].refunds).toMatchObject({ has_more: false });
+	expect(snapshot.charges[0].refunds?.data).toHaveLength(4);
+	const rows = parseStripeSnapshot(JSON.stringify(snapshot)).transactions;
+	expect(rows.find(({ id }) => id === `${charge.id}:refund`)).toMatchObject({
+		amount_cents: -3000
+	});
 });
 
 it('reports Stripe errors', async () => {

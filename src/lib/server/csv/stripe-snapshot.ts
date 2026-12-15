@@ -48,7 +48,7 @@ export interface StripeApiCharge {
 	outcome?: { reason?: string | null; seller_message?: string | null } | null;
 	payment_method?: string | null;
 	receipt_email?: string | null;
-	refunds?: { data: StripeRefund[] } | null;
+	refunds?: { data: StripeRefund[]; has_more?: boolean } | null;
 	statement_descriptor?: string | null;
 	status: string;
 	transfer?: Expandable<{ id: string }>;
