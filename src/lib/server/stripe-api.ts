@@ -16,7 +16,8 @@ import {
 
 const STRIPE_API = 'https://api.stripe.com/v1';
 /** Pinned so that response shapes do not depend on the Stripe account's default version. */
-export const STRIPE_API_VERSION = '2024-06-20';
+/** The first version whose payouts have `trace_id`, the bank reference matched to bank credits. */
+export const STRIPE_API_VERSION = '2024-11-20.acacia';
 /** Each sync refetches this window before the previous sync, to catch late captures and payout failures. */
 const SYNC_OVERLAP_SECONDS = 7 * 24 * 60 * 60;
 const CHARGE_EXPANSIONS = ['balance_transaction', 'customer', 'refunds.data.balance_transaction'];
