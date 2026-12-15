@@ -10,6 +10,7 @@
 	import Alert from '#lib/components/Alert.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import DocumentLink from '#lib/components/DocumentLink.svelte';
 	import Amount from '#lib/components/Amount.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import ReferenceFields from '#lib/components/ReferenceFields.svelte';
@@ -310,13 +311,10 @@
 					<ul class="mt-3 space-y-2 text-sm">
 						{#each transaction.evidence as item (item)}
 							<li class="flex items-center justify-between gap-3 rounded bg-stone-50 px-3 py-2">
-								<Icon name="paperclip" /><a
-									class="link min-w-0 flex-1 truncate"
-									href="/documents/download?path={encodeURIComponent(item)}"
-									title={item}
-								>
-									{documentDisplayName(item)}
-								</a>
+								<Icon name="paperclip" /><DocumentLink
+									path={item}
+									class="min-w-0 flex-1 truncate"
+								/>
 								{#if data.user.canWrite}<form method="POST" action="?/delete_evidence">
 										<input type="hidden" name="path" value={item} /><button
 											class="btn-icon text-red-700"
