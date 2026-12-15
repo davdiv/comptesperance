@@ -83,6 +83,8 @@ export interface StripeSnapshot {
 	stripe_snapshot: typeof STRIPE_SNAPSHOT_VERSION;
 	/** Unix time of the sync. */
 	fetched_at: number;
+	/** Whether the key was a live one; test and live syncs each start from their own last sync. */
+	livemode?: boolean;
 	/** Unix time the sync fetched from, or null when it fetched everything. */
 	since: number | null;
 	charges: StripeApiCharge[];

@@ -195,6 +195,20 @@ it('fetches from a week before the last sync, with older refunded charges, and s
 	expect(api.requests.map(({ path }) => path)).toContain('charges/someId2');
 });
 
+it('fetches everything again when the key changes between test and live mode', async () => {
+	const { id } = await stripeAccount();
+	await writeKeys({ main: 'rk_test_1' });
+	await syncStripeAccount(id, { root, keysFile, fetch: stripeApi({}).fetch, now });
+
+	await writeKeys({ main: 'rk_live_1' });
+	const later = new Date(now.getTime() + DAY * 1000);
+	const api = stripeApi({});
+	await syncStripeAccount(id, { root, keysFile, fetch: api.fetch, now: later });
+	const charges = api.requests.find(({ path }) => path === 'charges');
+	expect(charges?.params.get('created[gte]')).toBeNull();
+	expect(api.requests.map(({ path }) => path)).not.toContain('refunds');
+});
+
 it('uses the key named in the account settings and rejects accounts without a key', async () => {
 	const first = await stripeAccount('First', 'association');
 	const second = await stripeAccount('Second', 'shop');
