@@ -1,6 +1,7 @@
 import { defaultCategory } from './transaction-defaults';
 import { mkdir, rm } from 'node:fs/promises';
 import path from 'node:path';
+import { renameSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import type {
 	ManualTransaction,
@@ -59,21 +60,33 @@ export async function rebuildCache(): Promise<void> {
 }
 
 async function rebuildDatabase(root: string, dbPath: string, fingerprint: string): Promise<void> {
-	if (database) {
-		try {
-			database.close();
-		} catch {
-			// ignore close errors on a disposable cache
-		}
-	}
-	database = null;
 	await mkdir(path.dirname(dbPath), { recursive: true });
-	await rm(dbPath, { force: true });
+	const buildPath = `${dbPath}.build`;
+	await rm(buildPath, { force: true });
+	const db = new DatabaseSync(buildPath);
+	try {
+		db.exec('PRAGMA journal_mode = OFF; PRAGMA synchronous = OFF; BEGIN');
+		await fillDatabase(db, root, fingerprint);
+		db.exec('COMMIT');
+	} finally {
+		db.close();
+	}
+	try {
+		database?.close();
+	} catch {
+		// ignore close errors on a disposable cache
+	}
+	renameSync(buildPath, dbPath);
 	await rm(`${dbPath}-wal`, { force: true });
 	await rm(`${dbPath}-shm`, { force: true });
+	database = new DatabaseSync(dbPath);
+	database.exec('PRAGMA busy_timeout = 5000');
+	databasePath = dbPath;
+	databaseFingerprint = fingerprint;
+}
 
+async function fillDatabase(db: DatabaseSync, root: string, fingerprint: string): Promise<void> {
 	const config = await readConfig(root);
-	const db = new DatabaseSync(dbPath);
 	db.exec(`
 		PRAGMA foreign_keys = OFF;
 		PRAGMA busy_timeout = 5000;
@@ -159,19 +172,12 @@ async function rebuildDatabase(root: string, dbPath: string, fingerprint: string
 		);
 	`);
 
+	const insertCategory = db.prepare('INSERT INTO categories VALUES (?, ?, ?, ?)');
 	for (const category of config.categories)
-		db.prepare('INSERT INTO categories VALUES (?, ?, ?, ?)').run(
-			category.id,
-			category.name,
-			category.kind,
-			category.archived ? 1 : 0
-		);
+		insertCategory.run(category.id, category.name, category.kind, category.archived ? 1 : 0);
+	const insertPaymentMode = db.prepare('INSERT INTO payment_modes VALUES (?, ?, ?)');
 	for (const mode of config.paymentModes)
-		db.prepare('INSERT INTO payment_modes VALUES (?, ?, ?)').run(
-			mode.id,
-			mode.name,
-			mode.archived ? 1 : 0
-		);
+		insertPaymentMode.run(mode.id, mode.name, mode.archived ? 1 : 0);
 	const insertMeta = db.prepare('INSERT INTO meta (key, value) VALUES (?, ?)');
 	insertMeta.run('fingerprint', fingerprint);
 
@@ -352,10 +358,6 @@ async function rebuildDatabase(root: string, dbPath: string, fingerprint: string
 	for (const document of await listDocuments(root)) {
 		insertDocument.run(document.path, document.name, document.size);
 	}
-
-	database = db;
-	databasePath = dbPath;
-	databaseFingerprint = fingerprint;
 }
 
 function csvTransactionValues(
