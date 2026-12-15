@@ -92,3 +92,40 @@ it('ignores orphan allocations in the add-form remainder and exposes removal onl
 		expect(html.includes('name="project_id" value="gone"')).toBe(canWrite);
 	}
 });
+
+it('opens linked evidence documents in a new tab', () => {
+	const html = render(TransactionDetail, {
+		props: {
+			data: {
+				transaction: {
+					id: 'sale',
+					account_id: 'cash',
+					date: '2026-10-03',
+					label: 'Sale',
+					source: 'csv',
+					amount_cents: 10000,
+					allocations: [],
+					evidence: ['documents/2026-03/receipt.pdf'],
+					raw: []
+				},
+				account: { account_id: 'cash', name: 'Cash', source: 'csv' },
+				config: { categories: [], paymentModes: [] },
+				projects: [],
+				accounts: [],
+				documents: [],
+				thirdParties: [],
+				candidates: [],
+				user: { canWrite: false },
+				groupSuggestions: [],
+				suggestion: null,
+				group: null,
+				sumupLinks: null
+			},
+			form: null
+		} as never
+	}).body;
+	expect(html).toMatch(
+		/href="\/documents\/download\?path=documents%2F2026-03%2Freceipt\.pdf" target="_blank" rel="noopener"/
+	);
+	expect(html).toContain('receipt.pdf');
+});

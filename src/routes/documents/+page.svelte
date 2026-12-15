@@ -4,6 +4,7 @@
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Alert from '#lib/components/Alert.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import DocumentLink from '#lib/components/DocumentLink.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import type { PageProps } from './$types';
 
@@ -80,16 +81,13 @@
 						{@const extension = documentExtension(document.path)}
 						<tr class="hover:bg-stone-50">
 							<td class="min-w-0 [overflow-wrap:anywhere]">
-								<a
-									class="link inline-flex items-start gap-2 [overflow-wrap:anywhere]"
-									href="/documents/download?path={encodeURIComponent(document.path)}"
-									target="_blank"
-									rel="noopener"
-									title={document.path}
+								<DocumentLink
+									path={document.path}
+									class="inline-flex items-start gap-2 [overflow-wrap:anywhere]"
 								>
 									<Icon name="file" class="mt-0.5 size-4 shrink-0" />
 									<span>{documentDisplayName(document.path)}</span>
-								</a>
+								</DocumentLink>
 								<div
 									class="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-stone-500 md:hidden"
 								>
