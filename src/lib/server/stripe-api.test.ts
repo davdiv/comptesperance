@@ -17,6 +17,10 @@ import {
 } from '#lib/server/stripe-api.ts';
 import { parseStripeSnapshot } from '#lib/server/csv/stripe-snapshot.ts';
 import type { StripeSnapshot } from '#lib/server/csv/stripe-snapshot.ts';
+import { render } from 'svelte/server';
+import { load as loadLayout } from '../../routes/+layout.server';
+import { actions, load } from '../../routes/accounts/[account_id]/+page.server';
+import AccountPage from '../../routes/accounts/[account_id]/+page.svelte';
 
 vi.mock('#lib/server/git.ts', () => ({
 	commitAll: vi.fn().mockResolvedValue(true),
@@ -325,4 +329,73 @@ it('keeps the ids of rows imported from a payments export', async () => {
 	});
 	expect(result).toMatchObject({ added: 0, transactions: 10 });
 	expect(result.updated + result.unchanged).toBe(10);
+});
+
+it('syncs from the account page after confirming the Stripe account, for writers only', async () => {
+	vi.stubEnv('DATA_REPO_PATH', root);
+	vi.stubEnv('CACHE_DB_PATH', path.join(root, 'cache.sqlite'));
+	vi.stubEnv('AUTH_READONLY_GROUP', 'comptes-readonly');
+	vi.stubEnv('STRIPE_API_KEYS_FILE', keysFile);
+	vi.stubGlobal('fetch', stripeApi({}).fetch);
+	try {
+		const { id } = await stripeAccount();
+		const other = await stripeAccount('Without key');
+		await writeKeys({ [id]: 'rk_test_1' });
+		const user = writer();
+		const page = async (account = id, form: unknown = null, viewer = user) => {
+			const data = await load({
+				locals: { user: viewer },
+				params: { account_id: account },
+				url: new URL(`http://localhost/accounts/${account}`)
+			} as Parameters<typeof load>[0]);
+			const layout = await loadLayout({
+				locals: { user: viewer },
+				url: new URL('http://localhost/')
+			} as Parameters<typeof loadLayout>[0]);
+			return {
+				data,
+				html: render(AccountPage, { props: { data: { ...layout, ...data }, form } as never }).body
+			};
+		};
+		const sync = (fields: Record<string, string> = {}, viewer = user) => {
+			const body = new FormData();
+			for (const [name, value] of Object.entries(fields)) body.set(name, value);
+			return actions.stripe_sync({
+				request: new Request('http://localhost/', { method: 'POST', body }),
+				locals: { user: viewer },
+				params: { account_id: id }
+			} as never) as Promise<Record<string, never>>;
+		};
+
+		const initial = await page();
+		expect(initial.data?.stripeSync).toEqual({ keyConfigured: true, stripeAccountId: undefined });
+		expect(initial.html).toContain('action="?/stripe_sync"');
+		const missing = await page(other.id);
+		expect(missing.data?.stripeSync).toEqual({ keyConfigured: false, stripeAccountId: undefined });
+		expect(missing.html).toContain(m.stripe_key_not_configured());
+		expect(missing.html).not.toContain('action="?/stripe_sync"');
+		const reader = session('comptes-readonly');
+		expect((await page(id, null, reader)).data?.stripeSync).toBeUndefined();
+		await expect(sync({}, reader)).rejects.toMatchObject({ status: 403 });
+
+		const preview = await sync();
+		expect(preview.syncConfirmation).toMatchObject({
+			identifiers: ['acct_1Example', 'MYASSOCIATION']
+		});
+		const confirming = await page(id, preview);
+		expect(confirming.html).toContain(preview.syncConfirmation.key);
+		expect(confirming.html).toContain(m.stripe_sync_confirm_only());
+
+		const saved = await sync({ confirm: 'save', confirmation_key: preview.syncConfirmation.key });
+		expect(saved.sync).toMatchObject({ added: 12, updated: 0, unchanged: 0 });
+		const synced = await page(id, saved);
+		expect(synced.data?.stripeSync?.stripeAccountId).toBe('acct_1Example');
+		expect(synced.html).toContain(m.import_success({ added: 12, updated: 0, unchanged: 0 }));
+
+		const again = await sync();
+		expect(again.sync).toMatchObject({ path: null, unchanged: 12 });
+		expect((await page(id, again)).html).toContain(m.stripe_sync_up_to_date({ unchanged: 12 }));
+	} finally {
+		vi.unstubAllGlobals();
+	}
 });

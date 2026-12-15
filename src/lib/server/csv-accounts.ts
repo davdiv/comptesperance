@@ -57,6 +57,7 @@ export function readCsvAccountFields(form: FormData): CsvAccountSettings {
 		ccp_account_number: String(form.get('ccp_account_number') ?? ''),
 		sumup_emails: list('sumup_emails'),
 		stripe_descriptors: list('stripe_descriptors', /\n/),
+		stripe_account_id: String(form.get('stripe_account_id') ?? ''),
 		upload_groups: list('upload_groups')
 	};
 }
