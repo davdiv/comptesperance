@@ -434,6 +434,17 @@ describe('Stripe API sync snapshot', () => {
 		]);
 	});
 
+	it('keeps failed charges in another currency excluded instead of rejecting the snapshot', () => {
+		const data = JSON.parse(snapshot);
+		const failed = data.charges.find(({ id }: { id: string }) => id === 'someId1');
+		Object.assign(failed, { currency: 'usd', balance_transaction: null });
+		const result = parse(JSON.stringify(data));
+		expect(result.errors).toEqual([]);
+		expect(result.transactions.find(({ id }) => id === 'someId1')).toMatchObject({
+			excluded: true
+		});
+	});
+
 	it('rejects charges not settled in EUR', () => {
 		const data = JSON.parse(snapshot);
 		data.charges[0].balance_transaction.currency = 'usd';

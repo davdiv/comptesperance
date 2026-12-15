@@ -123,8 +123,10 @@ function textAttributes(values: Record<string, string | null | undefined>) {
 
 function chargeRows(charge: StripeApiCharge): ParsedTransaction[] | string {
 	const balance = expanded(charge.balance_transaction);
+	const captured = charge.captured && charge.status !== 'failed';
 	const currency = (balance?.currency ?? charge.currency).toLowerCase();
-	if (currency !== 'eur') return m.import_stripe_currency({ currency: currency.toUpperCase() });
+	if (captured && currency !== 'eur')
+		return m.import_stripe_currency({ currency: currency.toUpperCase() });
 	const refunds = charge.refunds?.data ?? [];
 	const refunded =
 		charge.currency.toLowerCase() === 'eur'
@@ -141,7 +143,7 @@ function chargeRows(charge: StripeApiCharge): ParsedTransaction[] | string {
 		raw: [JSON.stringify(charge)],
 		created: localTime(charge.created),
 		amount: balance?.amount ?? charge.amount,
-		captured: charge.captured && charge.status !== 'failed',
+		captured,
 		fee: balance?.fee ?? 0,
 		refunded,
 		refundedDate: refundedAt ? localTime(refundedAt) : null,
