@@ -364,7 +364,10 @@ it('syncs from the account page after confirming the Stripe account, for writers
 				request: new Request('http://localhost/', { method: 'POST', body }),
 				locals: { user: viewer },
 				params: { account_id: id }
-			} as never) as Promise<Record<string, never>>;
+			} as never) as Promise<{
+				sync?: Awaited<ReturnType<typeof syncStripeAccount>>;
+				syncConfirmation?: ImportConfirmationRequired['preview'];
+			}>;
 		};
 
 		const initial = await page();
@@ -383,10 +386,10 @@ it('syncs from the account page after confirming the Stripe account, for writers
 			identifiers: ['acct_1Example', 'MYASSOCIATION']
 		});
 		const confirming = await page(id, preview);
-		expect(confirming.html).toContain(preview.syncConfirmation.key);
+		expect(confirming.html).toContain(preview.syncConfirmation!.key);
 		expect(confirming.html).toContain(m.stripe_sync_confirm_only());
 
-		const saved = await sync({ confirm: 'save', confirmation_key: preview.syncConfirmation.key });
+		const saved = await sync({ confirm: 'save', confirmation_key: preview.syncConfirmation!.key });
 		expect(saved.sync).toMatchObject({ added: 12, updated: 0, unchanged: 0 });
 		const synced = await page(id, saved);
 		expect(synced.data?.stripeSync?.stripeAccountId).toBe('acct_1Example');
