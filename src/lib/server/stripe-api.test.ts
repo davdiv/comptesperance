@@ -175,10 +175,12 @@ it('fetches from a week before the last sync, with older refunded charges, and s
 	expect(result).toMatchObject({ path: null, added: 0, updated: 0, unchanged: 9 });
 	expect(vi.mocked(commitAll)).not.toHaveBeenCalled();
 	const since = String(recorded.fetched_at - 7 * DAY);
-	for (const resource of ['charges', 'payouts', 'refunds'])
-		expect(api.requests.find(({ path }) => path === resource)?.params.get('created[gte]')).toBe(
-			since
-		);
+	const param = (resource: string, name: string) =>
+		api.requests.find(({ path }) => path === resource)?.params.get(name);
+	expect(param('charges', 'created[gte]')).toBe(since);
+	expect(param('refunds', 'created[gte]')).toBe(since);
+	expect(param('payouts', 'arrival_date[gte]')).toBe(since);
+	expect(param('payouts', 'created[gte]')).toBeNull();
 	expect(api.requests.map(({ path }) => path)).toContain('charges/someId2');
 });
 

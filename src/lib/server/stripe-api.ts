@@ -88,7 +88,7 @@ export class StripeClient {
 	}
 }
 
-/** Charges, with their fees and refunds, and payouts created since `since`, or all of them when null. */
+/** Charges created since `since`, with their fees and refunds, and payouts arrived since then; everything when null. */
 export async function fetchStripeSnapshot(
 	client: StripeClient,
 	since: number | null,
@@ -99,7 +99,11 @@ export async function fetchStripeSnapshot(
 		CHARGE_EXPANSIONS.map((field) => ['expand[]', prefix + field] as [string, string]);
 	const [charges, payouts, refunds] = await Promise.all([
 		client.list<StripeApiCharge>('charges', [...created, ...expand('data.')]),
-		client.list<StripeApiPayout>('payouts', [...created, ['expand[]', 'data.destination']]),
+		// By arrival date, so that a payout failing after it arrived is refetched.
+		client.list<StripeApiPayout>('payouts', [
+			...(since === null ? [] : ([['arrival_date[gte]', String(since)]] as Params)),
+			['expand[]', 'data.destination']
+		]),
 		since === null
 			? []
 			: client.list<{ id: string; charge?: string | { id: string } | null }>('refunds', created)
