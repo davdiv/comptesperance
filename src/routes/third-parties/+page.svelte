@@ -57,7 +57,7 @@
 				{#each data.thirdParties as party (party.id)}
 					<tr class="hover:bg-stone-50">
 						<td>
-							<a class="link font-medium" href="/third-parties/{party.id}">
+							<a class="link font-medium" href="/third-parties/{encodeURIComponent(party.id)}">
 								{party.name}
 							</a>{#if party.automatic}<span class="badge badge-neutral ml-2">
 									{m.third_party_automatic()}
