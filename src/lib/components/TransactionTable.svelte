@@ -62,7 +62,7 @@
 			label={tx.third_party_name ?? tx.third_party_id}
 			current={filterUrl}
 			fixed={fixedFilters}
-			entityHref="/third-parties/{tx.third_party_id}"
+			entityHref="/third-parties/{encodeURIComponent(tx.third_party_id)}"
 		/>{:else}—{/if}
 {/snippet}
 {#snippet category(tx: Row)}

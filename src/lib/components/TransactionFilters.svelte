@@ -187,7 +187,7 @@
 			</a>{/if}
 		{#if filters.third_party_id && !hidden.has('third_party_id')}<a
 				class="link text-sm"
-				href="/third-parties/{filters.third_party_id}"
+				href="/third-parties/{encodeURIComponent(filters.third_party_id)}"
 			>
 				{m.filters_open_party()}
 			</a>{/if}
