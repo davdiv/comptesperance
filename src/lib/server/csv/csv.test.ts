@@ -215,7 +215,7 @@ describe('Stripe payments export', () => {
 	it('labels sales with the customer email and keeps the Stripe details', () => {
 		const sale = parse().transactions[0];
 		expect(sale).toMatchObject({
-			label: 'Stripe - someaddress@example.com',
+			label: 'Paiement Stripe',
 			record_type: 'vente',
 			status: 'Paid',
 			excluded: false,
@@ -231,7 +231,8 @@ describe('Stripe payments export', () => {
 		expect(sale.description).toBeUndefined();
 		const described = parse(stripeSample.replace(',,someaddress@', ',Jane Doe,someaddress@'))
 			.transactions[0];
-		expect(described.description).toBe('Jane Doe');
+		expect(described.description).toBeUndefined();
+		expect(described.attributes?.customer_description).toBe('Jane Doe');
 	});
 
 	it('reads the full export with Stripe metadata columns', () => {
@@ -278,7 +279,7 @@ describe('Stripe payments export', () => {
 		const children = transactions.filter((item) => item.id.startsWith('someId2:'));
 		expect(children.map((item) => [item.record_type, item.label])).toEqual([
 			['fee', 'Frais Stripe - someId2'],
-			['refund', 'Remboursement Stripe - c@d.com']
+			['refund', 'Remboursement Stripe']
 		]);
 		expect(sale.amount_cents + children.reduce((sum, item) => sum + item.amount_cents, 0)).toBe(
 			-1145

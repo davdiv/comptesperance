@@ -142,7 +142,6 @@ export function parseStripeReport(
 		const captured = row.get('captured').toLowerCase() === 'true';
 		const fee = captured ? (cents(row, 'fee') ?? 0) : 0;
 		const refunded = captured ? (cents(row, 'converted_amount_refunded') ?? 0) : 0;
-		const email = row.get('customer_email');
 		const attributes: Record<string, string> = {
 			total_amount_cents: String(amount),
 			fee_cents: String(fee),
@@ -169,8 +168,8 @@ export function parseStripeReport(
 			raw,
 			date: created,
 			amount_cents: amount,
-			label: ['Stripe', email].filter(Boolean).join(' - '),
-			description: row.get('description') || row.get('customer_description') || undefined,
+			label: 'Paiement Stripe',
+			description: row.get('description') || undefined,
 			record_type: 'vente',
 			status: row.get('status') || undefined,
 			attributes,
@@ -179,12 +178,7 @@ export function parseStripeReport(
 		if (fee) transactions.push(child('fee', `Frais Stripe - ${id}`, -fee));
 		if (refunded)
 			transactions.push(
-				child(
-					'refund',
-					['Remboursement Stripe', email].filter(Boolean).join(' - '),
-					-refunded,
-					date(row, 'refunded_date') ?? created
-				)
+				child('refund', 'Remboursement Stripe', -refunded, date(row, 'refunded_date') ?? created)
 			);
 	}
 
