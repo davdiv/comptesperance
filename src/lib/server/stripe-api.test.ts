@@ -55,7 +55,6 @@ const writer = () =>
 	} as unknown as Parameters<typeof getSessionUser>[0])!;
 
 interface Api {
-	account?: { id: string } | 403;
 	charges?: StripeSnapshot['charges'];
 	payouts?: StripeSnapshot['payouts'];
 	refunds?: { id: string; charge: string }[];
@@ -81,13 +80,6 @@ function stripeApi(api: Api) {
 		expect(headers.get('stripe-version')).toBe(STRIPE_API_VERSION);
 		const resource = url.pathname.replace('/v1/', '');
 		requests.push({ path: resource, params: url.searchParams, key: headers.get('authorization') });
-		if (resource === 'account')
-			return api.account === 403
-				? json(
-						{ error: { message: 'The provided key does not have the required permissions' } },
-						403
-					)
-				: json(api.account ?? recorded.account);
 		if (resource === 'charges') return page(api.charges ?? recorded.charges, url.searchParams);
 		if (resource === 'payouts') return page(api.payouts ?? recorded.payouts, url.searchParams);
 		if (resource === 'refunds') return page(api.refunds ?? [], url.searchParams);
@@ -99,8 +91,8 @@ function stripeApi(api: Api) {
 	return { fetch: fetch as unknown as typeof globalThis.fetch, requests };
 }
 
-async function stripeAccount(name = 'Stripe', stripe_account_id?: string) {
-	return createAccount({ name, source: 'csv', csv_format: 'stripe', stripe_account_id }, root);
+async function stripeAccount(name = 'Stripe', stripe_key_name: string | undefined = 'main') {
+	return createAccount({ name, source: 'csv', csv_format: 'stripe', stripe_key_name }, root);
 }
 
 async function writeKeys(keys: Record<string, string>) {
@@ -120,16 +112,16 @@ it('reads one key per account from the keys file', async () => {
 	);
 });
 
-it('fetches every page, confirms the Stripe account and stores a JSON snapshot', async () => {
+it('fetches every page, confirms new descriptors and stores a JSON snapshot', async () => {
 	const { id } = await stripeAccount();
-	await writeKeys({ [id]: 'rk_test_1' });
+	await writeKeys({ main: 'rk_test_1' });
 	const api = stripeApi({});
 	const user = writer();
 	const options = { root, user, keysFile, fetch: api.fetch, now };
 
 	const preview = await syncStripeAccount(id, options).catch((err) => err);
 	expect(preview).toBeInstanceOf(ImportConfirmationRequired);
-	expect(preview.preview.identifiers).toEqual(['acct_1Example', 'MYASSOCIATION']);
+	expect(preview.preview.identifiers).toEqual(['MYASSOCIATION']);
 	expect(await readdir(path.join(root, 'accounts', id, 'statements')).catch(() => [])).toEqual([]);
 
 	const result = await syncStripeAccount(id, {
@@ -142,9 +134,10 @@ it('fetches every page, confirms the Stripe account and stores a JSON snapshot',
 		new RegExp(`^accounts/${id}/statements/2026-12-15T223000-[a-f0-9]{16}\\.json$`)
 	);
 	expect((await readStoredAccountById(id, root))?.account).toMatchObject({
-		stripe_account_id: 'acct_1Example',
+		stripe_key_name: 'main',
 		stripe_descriptors: ['MYASSOCIATION']
 	});
+	expect(new Set(api.requests.map(({ path }) => path))).toEqual(new Set(['charges', 'payouts']));
 	const charges = api.requests.filter(({ path }) => path === 'charges').slice(-3);
 	expect(charges.map(({ params }) => params.get('starting_after'))).toEqual([
 		null,
@@ -164,7 +157,7 @@ it('fetches every page, confirms the Stripe account and stores a JSON snapshot',
 
 it('fetches from a week before the last sync, with older refunded charges, and stores nothing unchanged', async () => {
 	const { id } = await stripeAccount();
-	await writeKeys({ [id]: 'rk_test_1' });
+	await writeKeys({ main: 'rk_test_1' });
 	await syncStripeAccount(id, { root, keysFile, fetch: stripeApi({}).fetch, now });
 	vi.mocked(commitAll).mockClear();
 
@@ -186,42 +179,33 @@ it('fetches from a week before the last sync, with older refunded charges, and s
 	expect(api.requests.map(({ path }) => path)).toContain('charges/someId2');
 });
 
-it('rejects a key of another Stripe account and accounts without a key', async () => {
-	const first = await stripeAccount('First', 'acct_1Example');
-	const second = await stripeAccount('Second');
-	await writeKeys({ [first.id]: 'rk_test_1', [second.id]: 'rk_test_2' });
-	const firstApi = stripeApi({});
-	await syncStripeAccount(first.id, { root, keysFile, fetch: firstApi.fetch, now });
-	expect(firstApi.requests.every(({ key }) => key === 'Bearer rk_test_1')).toBe(true);
-
+it('uses the key named in the account settings and rejects accounts without a key', async () => {
+	const first = await stripeAccount('First', 'association');
+	const second = await stripeAccount('Second', 'shop');
+	const unnamed = await stripeAccount('Unnamed', undefined);
+	await writeKeys({ association: 'rk_test_1', shop: 'rk_test_2', [unnamed.id]: 'rk_test_3' });
+	for (const [{ id }, key] of [
+		[first, 'rk_test_1'],
+		[second, 'rk_test_2']
+	] as const) {
+		const api = stripeApi({ charges: [], payouts: [] });
+		await syncStripeAccount(id, { root, keysFile, fetch: api.fetch, now });
+		expect(api.requests.every((request) => request.key === `Bearer ${key}`)).toBe(true);
+	}
+	const api = stripeApi({});
 	await expect(
-		syncStripeAccount(first.id, {
-			root,
-			keysFile,
-			fetch: stripeApi({ account: { id: 'acct_other' } }).fetch,
-			now
-		})
-	).rejects.toThrow(m.import_stripe_account_mismatch({ id: 'acct_other' }));
-	const secondApi = stripeApi({ charges: [], payouts: [] });
+		syncStripeAccount(unnamed.id, { root, keysFile, fetch: api.fetch, now })
+	).rejects.toThrow(m.stripe_key_missing());
+	await writeKeys({ shop: 'rk_test_2' });
 	await expect(
-		syncStripeAccount(second.id, { root, keysFile, fetch: secondApi.fetch, now })
-	).rejects.toThrow(m.import_stripe_account_conflict());
-	expect(secondApi.requests.every(({ key }) => key === 'Bearer rk_test_2')).toBe(true);
-
-	await writeKeys({ [first.id]: 'rk_test_1' });
-	await expect(syncStripeAccount(second.id, { root, keysFile, now })).rejects.toThrow(
-		m.stripe_key_missing()
-	);
+		syncStripeAccount(first.id, { root, keysFile, fetch: api.fetch, now })
+	).rejects.toThrow(m.stripe_key_missing());
+	expect(api.requests).toEqual([]);
 });
 
-it('syncs with a key that cannot read its account and reports Stripe errors', async () => {
+it('reports Stripe errors', async () => {
 	const { id } = await stripeAccount();
-	await writeKeys({ [id]: 'rk_test_1' });
-	await expect(
-		syncStripeAccount(id, { root, keysFile, fetch: stripeApi({ account: 403 }).fetch, now })
-	).resolves.toMatchObject({ added: 12 });
-	expect((await readStoredAccountById(id, root))?.account.stripe_account_id).toBeUndefined();
-
+	await writeKeys({ main: 'rk_test_1' });
 	const failing = (async () =>
 		new Response(JSON.stringify({ error: { message: 'Invalid API Key provided' } }), {
 			status: 401
@@ -233,7 +217,7 @@ it('syncs with a key that cannot read its account and reports Stripe errors', as
 
 it('keeps the ids of rows imported from a payments export', async () => {
 	const { id } = await stripeAccount();
-	await writeKeys({ [id]: 'rk_test_1' });
+	await writeKeys({ main: 'rk_test_1' });
 	await importCsvFile(id, stripeCsv, { root });
 	const result = await syncStripeAccount(id, {
 		root,

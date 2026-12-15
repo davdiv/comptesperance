@@ -2,9 +2,6 @@
 	"stripe_snapshot": 1,
 	"fetched_at": 1797370200,
 	"since": null,
-	"account": {
-		"id": "acct_1Example"
-	},
 	"charges": [
 		{
 			"id": "someLongId",

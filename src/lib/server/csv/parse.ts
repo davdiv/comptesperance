@@ -16,8 +16,6 @@ export interface ParsedCsvStatement {
 	dateFormat?: DateFormat;
 	/** Account identifiers found in list-identified formats (SumUp emails, Stripe descriptors). */
 	identifiers?: string[];
-	/** Stripe account id of an API sync snapshot. */
-	stripeAccountId?: string;
 	/** Statement file date, when it is not the date of the latest row. */
 	statementDate?: string;
 }

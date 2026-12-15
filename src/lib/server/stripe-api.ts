@@ -32,9 +32,9 @@ export class StripeApiError extends Error {
 	}
 }
 
-/** The Stripe API key of an account, read from the `STRIPE_API_KEYS_FILE` JSON object `{ accountId: key }`. */
+/** A Stripe API key, read from the `STRIPE_API_KEYS_FILE` JSON object `{ name: key }`. */
 export async function readStripeApiKey(
-	accountId: string,
+	name: string,
 	file = getEnv().stripeApiKeysFile
 ): Promise<string | null> {
 	if (!file) return null;
@@ -46,7 +46,7 @@ export async function readStripeApiKey(
 	}
 	if (!keys || typeof keys !== 'object' || Array.isArray(keys))
 		throw new Error(m.stripe_keys_file_invalid());
-	const key = (keys as Record<string, unknown>)[accountId];
+	const key = (keys as Record<string, unknown>)[name];
 	return typeof key === 'string' && key.trim() ? key.trim() : null;
 }
 
@@ -86,17 +86,6 @@ export class StripeClient {
 		} while (after);
 		return items;
 	}
-
-	/** The key's Stripe account, or null when a restricted key may not read it. */
-	async account(): Promise<{ id: string } | null> {
-		try {
-			const { id } = await this.get<{ id: string }>('account');
-			return { id };
-		} catch (err) {
-			if (err instanceof StripeApiError && err.status === 403) return null;
-			throw err;
-		}
-	}
 }
 
 /** Charges, with their fees and refunds, and payouts created since `since`, or all of them when null. */
@@ -108,8 +97,7 @@ export async function fetchStripeSnapshot(
 	const created: Params = since === null ? [] : [['created[gte]', String(since)]];
 	const expand = (prefix: string) =>
 		CHARGE_EXPANSIONS.map((field) => ['expand[]', prefix + field] as [string, string]);
-	const [account, charges, payouts, refunds] = await Promise.all([
-		client.account(),
+	const [charges, payouts, refunds] = await Promise.all([
 		client.list<StripeApiCharge>('charges', [...created, ...expand('data.')]),
 		client.list<StripeApiPayout>('payouts', [...created, ['expand[]', 'data.destination']]),
 		since === null
@@ -130,7 +118,6 @@ export async function fetchStripeSnapshot(
 		stripe_snapshot: STRIPE_SNAPSHOT_VERSION,
 		fetched_at: Math.floor(now.getTime() / 1000),
 		since,
-		account,
 		charges,
 		payouts
 	};
@@ -173,10 +160,13 @@ export async function syncStripeAccount(accountId: string, options: StripeSyncOp
 	const stored = await readStoredAccountById(accountId, options.root);
 	if (!stored || stored.account.source !== 'csv') throw new Error(m.import_invalid_account());
 	if (stored.account.csv_format !== 'stripe') throw new Error(m.import_wrong_format());
-	const key = await readStripeApiKey(
-		accountId,
-		options.keysFile === undefined ? getEnv().stripeApiKeysFile : options.keysFile
-	);
+	const keyName = stored.account.stripe_key_name?.trim();
+	const key =
+		keyName &&
+		(await readStripeApiKey(
+			keyName,
+			options.keysFile === undefined ? getEnv().stripeApiKeysFile : options.keysFile
+		));
 	if (!key) throw new Error(m.stripe_key_missing());
 	const client = new StripeClient(key, options.fetch);
 	const snapshot = await fetchStripeSnapshot(client, await nextSyncStart(stored.dir), options.now);

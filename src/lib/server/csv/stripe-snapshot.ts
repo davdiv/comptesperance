@@ -85,14 +85,11 @@ export interface StripeSnapshot {
 	fetched_at: number;
 	/** Unix time the sync fetched from, or null when it fetched everything. */
 	since: number | null;
-	/** The Stripe account, or null when the key cannot read it. */
-	account: { id: string } | null;
 	charges: StripeApiCharge[];
 	payouts: StripeApiPayout[];
 }
 
 export interface StripeSnapshotReport extends StripeReport {
-	stripeAccountId?: string;
 	/** Local sync time, `yyyy-mm-ddThhmmss`, used to name and order the statement file. */
 	statementDate?: string;
 }
@@ -217,7 +214,6 @@ export function parseStripeSnapshot(input: string): StripeSnapshotReport {
 		transactions,
 		errors: [],
 		identifiers: [...descriptors],
-		stripeAccountId: snapshot.account?.id,
 		statementDate: localTime(snapshot.fetched_at).replaceAll(':', '')
 	};
 }
