@@ -33,7 +33,7 @@ import {
 	readTextFile,
 	safeJoin
 } from '#lib/server/store.ts';
-import { transactionEmail } from '#lib/server/third-parties.ts';
+import { automaticThirdPartyId, transactionEmail } from '#lib/server/third-parties.ts';
 import { defaultCategory } from '#lib/server/transaction-defaults.ts';
 
 export interface StoredAccountFile extends AccountFile {
@@ -197,6 +197,7 @@ export async function loadAccountData(
 		categories: Category[];
 		paymentModes: PaymentMode[];
 		emailParties?: Map<string, string>;
+		resolveParty?: (id: string | null | undefined) => string | null;
 	}
 ): Promise<AccountLoadResult> {
 	const account = accountFile.account;
@@ -205,8 +206,9 @@ export async function loadAccountData(
 		source: 'manual',
 		ignored: false
 	}));
+	const resolveParty = config.resolveParty ?? ((id: string | null | undefined) => id ?? null);
 	const transactions: ResolvedTransaction[] = (accountFile.transactions ?? []).map((transaction) =>
-		resolveManualTransaction(accountFile, transaction)
+		resolveManualTransaction(accountFile, transaction, resolveParty)
 	);
 	const issues: AccountLoadIssue[] = [];
 
@@ -294,8 +296,9 @@ export async function loadAccountData(
 				[...sourceFiles].sort(),
 				config.paymentModes,
 				defaultCategory(transaction, config.categories),
+				resolveParty,
 				email,
-				email ? config.emailParties?.get(email) : undefined
+				email ? (config.emailParties?.get(email) ?? automaticThirdPartyId(email)) : undefined
 			)
 		);
 	}
@@ -309,6 +312,7 @@ function resolveCsvTransaction(
 	sourceFiles: string[],
 	modes: PaymentMode[],
 	feeCategory: string,
+	resolveParty: (id: string | null | undefined) => string | null,
 	email?: string | null,
 	emailParty?: string
 ): ResolvedTransaction {
@@ -329,7 +333,9 @@ function resolveCsvTransaction(
 		source: 'csv',
 		source_files: sourceFiles,
 		third_party_id:
-			annotation?.third_party_id === undefined ? (emailParty ?? null) : annotation.third_party_id,
+			annotation?.third_party_id === undefined
+				? (emailParty ?? null)
+				: resolveParty(annotation.third_party_id),
 		third_party_is_guessed: annotation?.third_party_id === undefined,
 		email: email ?? null,
 		notes: annotation?.notes ?? '',
@@ -346,7 +352,8 @@ function resolveCsvTransaction(
 
 function resolveManualTransaction(
 	accountFile: StoredAccountFile,
-	transaction: ManualTransaction
+	transaction: ManualTransaction,
+	resolveParty: (id: string | null | undefined) => string | null
 ): ResolvedTransaction {
 	return {
 		account_id: accountFile.account.id,
@@ -364,7 +371,7 @@ function resolveManualTransaction(
 		attributes: {},
 		source: 'manual',
 		source_files: [],
-		third_party_id: transaction.third_party_id ?? null,
+		third_party_id: resolveParty(transaction.third_party_id),
 		third_party_is_guessed: false,
 		email: null,
 		notes: transaction.notes ?? '',

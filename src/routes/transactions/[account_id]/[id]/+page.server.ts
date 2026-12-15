@@ -1,6 +1,5 @@
 import { annotationFromTransaction, editedClassification } from '#lib/server/annotations.ts';
 import { suggestTransferGroups } from '#lib/server/transfer-matcher.ts';
-import { suggestedThirdPartyName } from '#lib/server/third-parties.ts';
 import { linkBalancedSuggestions } from '#lib/server/transfer-suggestions.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { editAllocation } from '#lib/server/allocation-editor.ts';
@@ -59,16 +58,6 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 			locals.user?.canWrite && transaction.is_pending
 				? await listPendingReplacementCandidates(transaction)
 				: [],
-		thirdPartySuggestion:
-			locals.user?.canWrite &&
-			transaction.email &&
-			!transaction.third_party_id &&
-			transaction.third_party_is_guessed
-				? {
-						email: transaction.email,
-						name: suggestedThirdPartyName(transaction, transaction.email)
-					}
-				: null,
 		saleLinks:
 			transaction.record_type === 'vente'
 				? {
