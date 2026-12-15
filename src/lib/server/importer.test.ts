@@ -81,14 +81,14 @@ it('stores unmodified contents under sortable date and hash names and writes con
 		importCsvFile(id, later.replaceAll('\n', '\r\n'), { root })
 	]);
 	expect(imported.path).toMatch(/^accounts\/ccp\/statements\/2026-10-04-[a-f0-9]{16}\.csv$/);
-	expect(await readFile(path.join(root, imported.path), 'utf8')).toBe(later);
+	expect(await readFile(path.join(root, imported.path!), 'utf8')).toBe(later);
 	expect(repeated).toMatchObject({ duplicate: true, path: imported.path, transactions: 0 });
 	expect(commitAll).toHaveBeenCalledTimes(before + 1);
 
 	const earlier = await importCsvFile(id, ccp, { root });
 	expect(earlier.path).toMatch(/2026-10-02-[a-f0-9]{16}\.csv$/);
 	expect((await readdir(statements(id))).sort()).toEqual(
-		[earlier.path, imported.path].map((file) => path.basename(file))
+		[earlier.path!, imported.path!].map((file) => path.basename(file))
 	);
 });
 
@@ -131,7 +131,7 @@ it('commits a staged statement when the same import is retried after a Git failu
 	expect(await actualGit.currentHead(root)).not.toBe(before);
 	expect((await actualGit.git(root, ['show', `HEAD:${retried.path}`])).stdout).toBe(ccp.trimEnd());
 	expect((await actualGit.git(root, ['status', '--porcelain'])).stdout).toBe('');
-	expect(await readdir(statements(id))).toEqual([path.basename(retried.path)]);
+	expect(await readdir(statements(id))).toEqual([path.basename(retried.path!)]);
 });
 
 it('preserves a manual checkpoint written while scanning statements before saving a confirmed account number', async () => {
@@ -370,7 +370,7 @@ it('pins the first checkpoint from an upload-group import without saving identif
 	await importCsvFile(id, ccp.replace('02/10/2026', '03/10/2026'), { root, user });
 	const stored = await readStoredAccountById(id, root);
 	expect(stored).toMatchObject({
-		reference_checkpoint: `statement:${path.basename(first.path)}`,
+		reference_checkpoint: `statement:${path.basename(first.path!)}`,
 		ignored_statement_checkpoints: []
 	});
 	expect(stored?.account.ccp_account_number).toBeUndefined();

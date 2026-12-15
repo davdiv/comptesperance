@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
-import { DATE_FORMATS, type DateFormat } from '#lib/types.ts';
+import { DATE_FORMATS, type DateFormat, type ParsedTransaction } from '#lib/types.ts';
 import { detectCsvFormat, parseCsvStatement } from './index';
 
 const ccpSample = readFileSync(new URL('./testdata/ccp-sample.csv', import.meta.url), 'utf8');
@@ -340,5 +340,106 @@ describe('Stripe payouts export', () => {
 		} finally {
 			vi.unstubAllEnvs();
 		}
+	});
+});
+
+describe('Stripe API sync snapshot', () => {
+	const snapshot = readFileSync(
+		new URL('./testdata/stripe-snapshot-sample.json', import.meta.url),
+		'utf8'
+	);
+	const parse = (content: string) => {
+		vi.stubEnv('TZ', 'Europe/Paris');
+		try {
+			return parseCsvStatement(content, 'stripe');
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	};
+	const essentials = ({
+		id,
+		date,
+		value_date,
+		amount_cents,
+		label,
+		record_type,
+		excluded,
+		attributes
+	}: ParsedTransaction) => ({
+		id,
+		date,
+		value_date,
+		amount_cents,
+		label,
+		record_type,
+		excluded,
+		email: attributes?.customer_email,
+		trace_id: attributes?.trace_id,
+		payout: attributes?.payout_cents
+	});
+
+	it('builds the same rows, with the same ids, as the payments and payouts exports', () => {
+		expect(detectCsvFormat(snapshot)).toBe('stripe');
+		const result = parse(snapshot);
+		expect(result).toMatchObject({
+			errors: [],
+			identifiers: ['MYASSOCIATION'],
+			stripeAccountId: 'acct_1Example',
+			statementDate: '2026-12-15T223000'
+		});
+		const exports = [...parse(stripeSample).transactions, ...parse(stripePayouts).transactions];
+		expect(result.transactions.map(essentials)).toEqual(exports.map(essentials));
+		expect(result.transactions.find(({ id }) => id === 'someId1')?.attributes).toMatchObject({
+			status: 'failed',
+			decline_reason: 'expired_card'
+		});
+	});
+
+	it('reads customers, metadata and refunds of charges settled in EUR', () => {
+		const data = JSON.parse(snapshot);
+		const [charge] = data.charges;
+		Object.assign(charge, {
+			currency: 'usd',
+			amount: 11000,
+			amount_refunded: 5500,
+			customer: { id: 'cus_1', email: 'jane@example.com', description: 'Jane D.' },
+			metadata: { resource_name: 'Jane Doe' },
+			description: 'Cotisation'
+		});
+		charge.refunds.data = [
+			{
+				id: 're_1',
+				amount: 5500,
+				created: charge.created + 3600,
+				balance_transaction: { id: 'txn_re_1', amount: -5000, fee: 0, currency: 'eur' }
+			}
+		];
+		const rows = parse(JSON.stringify(data)).transactions.filter(({ id }) =>
+			id.startsWith(`${charge.id}`)
+		);
+		expect(rows).toMatchObject([
+			{
+				id: 'someLongId',
+				amount_cents: 10000,
+				description: 'Cotisation',
+				attributes: {
+					customer_id: 'cus_1',
+					customer_email: 'jane@example.com',
+					customer_description: 'Jane D.',
+					resource_name: 'Jane Doe',
+					payout_cents: '4825'
+				}
+			},
+			{ id: 'someLongId:fee', amount_cents: -175 },
+			{ id: 'someLongId:refund', amount_cents: -5000, date: '2026-12-14T14:14:00' }
+		]);
+	});
+
+	it('rejects charges not settled in EUR', () => {
+		const data = JSON.parse(snapshot);
+		data.charges[0].balance_transaction.currency = 'usd';
+		expect(parse(JSON.stringify(data)).errors).toEqual([
+			m.import_stripe_currency({ currency: 'USD' })
+		]);
 	});
 });

@@ -423,7 +423,7 @@ it.each(['manual', 'statement'] as const)(
 			ccp.replace('2 748,53', '2 800,00').replaceAll('\n', '\r\n'),
 			{ root }
 		);
-		const newId = `statement:${path.basename(imported.path)}`;
+		const newId = `statement:${path.basename(imported.path!)}`;
 		vi.mocked(statusFingerprint).mockResolvedValue('new-statement');
 		const after = await getAccountWithTotals(account.id);
 		expect(after?.anchor).toEqual(before?.anchor);
@@ -466,7 +466,7 @@ it.each(['manual', 'statement'] as const)(
 		expect(after?.anchor).toEqual(before?.anchor);
 		expect(after?.checkpoints).toContainEqual(
 			expect.objectContaining({
-				id: `statement:${path.basename(imported.path)}`,
+				id: `statement:${path.basename(imported.path!)}`,
 				ignored: false,
 				is_anchor: false
 			})
@@ -499,7 +499,7 @@ it('pins the pre-import anchor when the saved manual reference no longer exists'
 it('preserves an ignored reference through import and uses it again when restored', async () => {
 	const account = await createAccount({ name: 'CCP', source: 'csv', csv_format: 'ccp' }, root);
 	const first = await importCsvFile(account.id, ccp, { root });
-	const reference = `statement:${path.basename(first.path)}`;
+	const reference = `statement:${path.basename(first.path!)}`;
 	await setStatementCheckpointIgnored(account.id, reference, true, root);
 	await expect(setReferenceCheckpoint(account.id, reference, root)).rejects.toThrow(
 		'Checkpoint not found'
@@ -511,7 +511,7 @@ it('preserves an ignored reference through import and uses it again when restore
 	vi.mocked(statusFingerprint).mockResolvedValue('new-reference');
 	expect(await getAccountWithTotals(account.id)).toMatchObject({
 		reference_checkpoint: reference,
-		anchor: { id: `statement:${path.basename(next.path)}` }
+		anchor: { id: `statement:${path.basename(next.path!)}` }
 	});
 	await setStatementCheckpointIgnored(account.id, reference, false, root);
 	vi.mocked(statusFingerprint).mockResolvedValue('restored-reference');
@@ -531,7 +531,7 @@ it('rejects invalid statement checkpoint mutations without committing', async ()
 		'manual',
 		'statement:missing.csv',
 		'statement:../../../config/app.json',
-		`statement:${path.basename(imported.path)}`
+		`statement:${path.basename(imported.path!)}`
 	]) {
 		await expect(setStatementCheckpointIgnored(account.id, id, true, root)).rejects.toThrow();
 	}

@@ -13,6 +13,7 @@ import type {
 import { commitWithProjectOutputs, withRepoWriteLock } from '#lib/server/project-outputs.ts';
 import { getEnv } from './env';
 import { detectCsvFormat, parseCsvStatement } from './csv';
+import { STATEMENT_FILE } from './statement-checkpoints';
 import { guessPaymentMode } from './payment-modes';
 import {
 	listDirectoryNames,
@@ -122,7 +123,7 @@ async function isUsed(
 		if (items.some((item) => item[field] === id)) return true;
 		if (file.account.source === 'csv') {
 			for (const statement of await listFilesRecursive(path.join(dir, 'statements'))) {
-				if (!statement.toLowerCase().endsWith('.csv')) continue;
+				if (!STATEMENT_FILE.test(statement)) continue;
 				const content = await readTextFile(path.join(dir, 'statements', statement));
 				const format = detectCsvFormat(content);
 				if (!format) continue;

@@ -11,11 +11,14 @@ export interface AppEnv {
 	gitAuthorName: string;
 	gitAuthorEmail: string;
 	maxEvidenceBytes: number;
+	/** JSON file mapping account ids to Stripe API keys, kept outside the data repository. */
+	stripeApiKeysFile: string | null;
 }
 
 export function getEnv(): AppEnv {
 	const dataRepoPath = process.env.DATA_REPO_PATH?.trim() || './data';
 	const cacheDbPath = process.env.CACHE_DB_PATH?.trim() || './.data/comptes.sqlite';
+	const stripeApiKeysFile = process.env.STRIPE_API_KEYS_FILE?.trim();
 	return {
 		dataRepoPath: path.resolve(process.cwd(), dataRepoPath),
 		cacheDbPath: path.resolve(process.cwd(), cacheDbPath),
@@ -26,6 +29,7 @@ export function getEnv(): AppEnv {
 		readonlyGroup: process.env.AUTH_READONLY_GROUP?.trim() || 'comptes-readonly',
 		gitAuthorName: process.env.GIT_AUTHOR_NAME?.trim() || 'comptes app',
 		gitAuthorEmail: process.env.GIT_AUTHOR_EMAIL?.trim() || 'comptes@app.local',
-		maxEvidenceBytes: Number(process.env.MAX_EVIDENCE_BYTES ?? 25 * 1024 * 1024)
+		maxEvidenceBytes: Number(process.env.MAX_EVIDENCE_BYTES ?? 25 * 1024 * 1024),
+		stripeApiKeysFile: stripeApiKeysFile ? path.resolve(process.cwd(), stripeApiKeysFile) : null
 	};
 }

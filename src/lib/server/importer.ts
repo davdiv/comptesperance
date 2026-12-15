@@ -9,6 +9,7 @@ import {
 	type CsvFormat,
 	type ParsedCsvStatement
 } from '#lib/server/csv/index.ts';
+import { detectStripeSnapshot } from '#lib/server/csv/stripe-snapshot.ts';
 import { canUploadCsv, requireWrite, type SessionUser } from '#lib/server/auth.ts';
 import { selectBalanceAnchor } from '#lib/server/balances.ts';
 import { addedIdentifiers, autoCsvAccount, importIdentity } from '#lib/server/csv-accounts.ts';
@@ -36,6 +37,10 @@ interface ImportOptions {
 	confirm?: 'save' | 'import';
 	confirmationKey?: string;
 	dateFormat?: DateFormat;
+	/** What a confirmation applies to; defaults to the file contents. */
+	confirmationScope?: string;
+	/** Store nothing when every row is already in the ledger unchanged. */
+	skipUnchanged?: boolean;
 }
 
 export class ImportConfirmationRequired extends Error {
@@ -76,7 +81,7 @@ async function importStatement(
 	repo: string,
 	accountId: string | null,
 	content: string,
-	{ user, confirm, confirmationKey, dateFormat }: ImportOptions
+	{ user, confirm, confirmationKey, dateFormat, confirmationScope, skipUnchanged }: ImportOptions
 ) {
 	if (confirm === 'save') requireWrite(user ?? null);
 	const accounts = (await listStoredAccounts(repo)).filter(
@@ -105,6 +110,7 @@ async function importStatement(
 	importIdentity(account, parsed, accounts);
 
 	const date =
+		parsed.statementDate ??
 		parsed.account?.statement_date ??
 		parsed.transactions.reduce(
 			(latest, { date }) => (date.slice(0, 10) > latest ? date.slice(0, 10) : latest),
@@ -113,7 +119,10 @@ async function importStatement(
 	if (!date) throw new Error(m.import_missing_date());
 	const hash = importContentHash(content);
 	const statementsDir = path.join(dir, 'statements');
-	const commitMessage = `data: import ${format} csv into ${account.id}`;
+	const snapshot = detectStripeSnapshot(content);
+	const commitMessage = snapshot
+		? `data: sync stripe api into ${account.id}`
+		: `data: import ${format} csv into ${account.id}`;
 	const duplicateResult = async (file: string) => {
 		const relative = path.relative(repo, path.join(statementsDir, file));
 		if (
@@ -136,9 +145,18 @@ async function importStatement(
 		if (hash === importContentHash(await readTextFile(path.join(statementsDir, file))))
 			return duplicateResult(file);
 
-	const name = `${date}-${hash.slice(0, 16)}.csv`;
+	const name = `${date}-${hash.slice(0, 16)}.${snapshot ? 'json' : 'csv'}`;
 	const target = path.join(statementsDir, name);
 	const counts = await importCounts(accountFile, name, format, parsed);
+	if (skipUnchanged && !counts.added && !counts.updated)
+		return {
+			path: null,
+			format,
+			transactions: parsed.transactions.length,
+			...counts,
+			errors: parsed.errors,
+			duplicate: false
+		};
 	let created = false;
 	await updateAccountFile(repo, account.id, async (file) => {
 		const { account: current } = file;
@@ -147,7 +165,9 @@ async function importStatement(
 		const identity = importIdentity(current, parsed, await listStoredAccounts(repo));
 		if (identity && user?.canWrite) {
 			const key = createHmac('sha256', confirmationSecret)
-				.update(JSON.stringify([user.name, current.id, current.name, hash, identity]))
+				.update(
+					JSON.stringify([user.name, current.id, current.name, confirmationScope ?? hash, identity])
+				)
 				.digest('hex');
 			if (!confirm || confirmationKey !== key) {
 				throw new ImportConfirmationRequired({
