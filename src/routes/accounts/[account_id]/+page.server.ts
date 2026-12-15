@@ -1,9 +1,11 @@
 import { transactionFilterState } from '#lib/server/transaction-list.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { error, fail } from '@sveltejs/kit';
+import { error, fail, isHttpError } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { canUploadCsv, requireWrite } from '#lib/server/auth.ts';
 import { readCsvAccountFields } from '#lib/server/csv-accounts.ts';
+import { ImportConfirmationRequired } from '#lib/server/importer.ts';
+import { hasStripeApiKey, syncStripeAccount } from '#lib/server/stripe-api.ts';
 import { parseDecimalToCents } from '#lib/server/money.ts';
 import { getAccountWithTotals, listIssues, listTransactions } from '#lib/server/queries.ts';
 import {
@@ -42,7 +44,15 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 						ccp_account_number: stored.account.ccp_account_number,
 						sumup_emails: stored.account.sumup_emails,
 						stripe_descriptors: stored.account.stripe_descriptors,
+						stripe_account_id: stored.account.stripe_account_id,
 						upload_groups: stored.account.upload_groups
+					}
+				: undefined,
+		stripeSync:
+			stored && locals.user.canWrite && stored.account.csv_format === 'stripe'
+				? {
+						keyConfigured: await hasStripeApiKey(stored.account.id),
+						stripeAccountId: stored.account.stripe_account_id
 					}
 				: undefined,
 		checkpointId: url.searchParams.get('checkpoint')
@@ -117,6 +127,23 @@ export const actions: Actions = {
 			return fail(400, { error: e instanceof Error ? e.message : 'Update failed' });
 		}
 		return { ok: true };
+	},
+	stripe_sync: async ({ request, locals, params }) => {
+		requireWrite(locals.user);
+		const form = await request.formData();
+		const confirm = form.get('confirm');
+		try {
+			const sync = await syncStripeAccount(params.account_id, {
+				user: locals.user,
+				confirm: confirm === 'save' || confirm === 'import' ? confirm : undefined,
+				confirmationKey: String(form.get('confirmation_key') ?? '')
+			});
+			return { sync };
+		} catch (e) {
+			if (e instanceof ImportConfirmationRequired) return { syncConfirmation: e.preview };
+			if (isHttpError(e)) return fail(e.status, { error: e.body.message });
+			return fail(400, { error: e instanceof Error ? e.message : m.import_failed() });
+		}
 	},
 	add_transaction: async ({ request, locals, params }) => {
 		requireWrite(locals.user);

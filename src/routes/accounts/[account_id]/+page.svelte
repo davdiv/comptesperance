@@ -8,6 +8,7 @@
 	import CheckpointPanel from '#lib/components/CheckpointPanel.svelte';
 	import Alert from '#lib/components/Alert.svelte';
 	import CsvAccountFields from '#lib/components/CsvAccountFields.svelte';
+	import StripeSyncPanel from '#lib/components/StripeSyncPanel.svelte';
 	import ReferenceFields from '#lib/components/ReferenceFields.svelte';
 	import FormPanel from '#lib/components/FormPanel.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
@@ -58,6 +59,15 @@
 		{/if}
 	{/snippet}
 </FinancialSummary>
+
+{#if data.stripeSync}
+	<StripeSyncPanel
+		accountId={account.account_id}
+		{...data.stripeSync}
+		result={form?.sync}
+		confirmation={form?.syncConfirmation}
+	/>
+{/if}
 
 {#if data.issues.length || account.mismatch_count}
 	<div id="account-issues">
