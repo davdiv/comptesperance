@@ -127,7 +127,9 @@ function chargeRows(charge: StripeApiCharge): ParsedTransaction[] | string {
 	const currency = (balance?.currency ?? charge.currency).toLowerCase();
 	if (captured && currency !== 'eur')
 		return m.import_stripe_currency({ currency: currency.toUpperCase() });
-	const refunds = charge.refunds?.data ?? [];
+	const refunds = (charge.refunds?.data ?? []).filter(
+		({ status }) => status !== 'failed' && status !== 'canceled'
+	);
 	const refunded =
 		charge.currency.toLowerCase() === 'eur'
 			? charge.amount_refunded

@@ -411,6 +411,13 @@ describe('Stripe API sync snapshot', () => {
 				amount: 5500,
 				created: charge.created + 3600,
 				balance_transaction: { id: 'txn_re_1', amount: -5000, fee: 0, currency: 'eur' }
+			},
+			{
+				id: 're_2',
+				amount: 1100,
+				created: charge.created + 7200,
+				status: 'failed',
+				balance_transaction: { id: 'txn_re_2', amount: -1000, fee: 0, currency: 'eur' }
 			}
 		];
 		const rows = parse(JSON.stringify(data)).transactions.filter(({ id }) =>
