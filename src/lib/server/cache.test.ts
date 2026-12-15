@@ -1,6 +1,8 @@
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { existsSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { commitAll, statusFingerprint } from './git';
 import { importCsvFile } from './importer';
@@ -139,6 +141,28 @@ it.each([
 		expect(await getTransaction(account.id, cancelled.id)).toMatchObject({ excluded: expected });
 	}
 );
+it('commits each rebuild to a separate file before replacing the cache', async () => {
+	const account = await createAccount({ name: 'Bank', source: 'csv', csv_format: 'ccp' }, root);
+	await importCsvFile(account.id, ccp, { root });
+	const cachePath = path.join(root, 'cache.sqlite');
+	const count = (db: DatabaseSync) =>
+		Number(db.prepare('SELECT COUNT(*) AS count FROM transactions').get()?.count);
+	const first = await getDatabase();
+	expect(count(first)).toBeGreaterThan(0);
+
+	await rm(path.join(root, 'accounts', account.id, 'statements'), { recursive: true });
+	vi.mocked(statusFingerprint).mockResolvedValue('after-delete');
+	const second = await getDatabase();
+	expect(first.isOpen).toBe(false);
+	expect(count(second)).toBe(0);
+	expect(existsSync(`${cachePath}.build`)).toBe(false);
+	const reader = new DatabaseSync(cachePath, { readOnly: true });
+	try {
+		expect(count(reader)).toBe(0);
+	} finally {
+		reader.close();
+	}
+});
 it('reallocates a CSV transaction despite orphan allocations, preserving unrelated annotations', async () => {
 	const account = await createAccount({ name: 'SumUp', source: 'csv', csv_format: 'sumup' }, root);
 	const project = await createProject({ name: 'Active project' }, root);
