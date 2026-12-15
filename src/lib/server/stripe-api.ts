@@ -176,6 +176,7 @@ export async function syncStripeAccount(accountId: string, options: StripeSyncOp
 		confirm: options.confirm,
 		confirmationKey: options.confirmationKey,
 		confirmationScope: 'stripe-api',
-		skipUnchanged: true
+		skipUnchanged: true,
+		stripeSnapshot: true
 	});
 }
