@@ -234,6 +234,38 @@ describe('Stripe payments export', () => {
 		expect(described.description).toBe('Jane Doe');
 	});
 
+	it('reads the full export with Stripe metadata columns', () => {
+		const header =
+			'id,Created date (UTC),Amount,Amount Refunded,Currency,Captured,Converted Amount,Converted Amount Refunded,Converted Currency,Decline Reason,Description,Fee,Is Link,Link Funding,Link Funding Source Group,Mode,PaymentIntent ID,Payment Source Type,Refunded date (UTC),Statement Descriptor,Status,Seller Message,Taxes On Fee,Interchange Costs,Merchant Service Charge,Card ID,Card Name,Card Address Line1,Card Address Line2,Card Address City,Card Address State,Card Address Country,Card Address Zip,Card AVS Line1 Status,Card AVS Zip Status,Card Brand,Card CVC Status,Card Exp Month,Card Exp Year,Card Fingerprint,Card Funding,Card Issue Country,Card Last4,Card Tokenization Method,Customer ID,Customer Description,Customer Email,Customer Phone,Shipping Name,Shipping Address Line1,Shipping Address Line2,Shipping Address City,Shipping Address State,Shipping Address Country,Shipping Address Postal Code,Disputed Amount,Dispute Date (UTC),Dispute Evidence Due (UTC),Dispute Reason,Dispute Status,Invoice ID,Invoice Number,Checkout Session ID,Checkout Custom Field 1 Key,Checkout Custom Field 1 Value,Checkout Custom Field 2 Key,Checkout Custom Field 2 Value,Checkout Custom Field 3 Key,Checkout Custom Field 3 Value,Checkout Line Item Summary,Checkout Promotional Consent,Checkout Terms of Service Consent,Client Reference ID,Payment Link ID,UTM Campaign,UTM Content,UTM Medium,UTM Source,UTM Term,Terminal Location ID,Terminal Reader ID,Application Fee,Application ID,Destination,Transfer,Transfer Group,resource_type (metadata),person_id (metadata),giver_id (metadata),resource_name (metadata),resource_id (metadata)';
+		const columns = header.split(',');
+		const values: Record<string, string> = {
+			id: 'ch_full',
+			'Created date (UTC)': '14/12/2026 12:14',
+			Amount: '20',
+			'Amount Refunded': '0',
+			Currency: 'eur',
+			Captured: 'TRUE',
+			'Converted Amount': '20',
+			'Converted Amount Refunded': '0',
+			'Converted Currency': 'eur',
+			Fee: '"0,55"',
+			'Statement Descriptor': 'MYASSOCIATION',
+			Status: 'Paid',
+			'Customer Email': 'jane@example.com',
+			'resource_name (metadata)': 'Jane Doe'
+		};
+		const result = parse(`${header}\n${columns.map((column) => values[column] ?? '').join(',')}`);
+		expect(result).toMatchObject({ errors: [], identifiers: ['MYASSOCIATION'] });
+		expect(result.transactions.map(({ id, amount_cents }) => [id, amount_cents])).toEqual([
+			['ch_full', 2000],
+			['ch_full:fee', -55]
+		]);
+		expect(result.transactions[0].attributes).toMatchObject({
+			customer_email: 'jane@example.com',
+			resource_name: 'Jane Doe'
+		});
+	});
+
 	it('excludes failed charges without fees and refunds fully refunded charges', () => {
 		const transactions = parse().transactions;
 		expect(transactions.find((item) => item.id === 'someId1')).toMatchObject({

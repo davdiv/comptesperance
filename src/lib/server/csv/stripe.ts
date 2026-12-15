@@ -35,7 +35,8 @@ const HEADER_NAMES = {
 	customer_description: 'Customer Description',
 	customer_email: 'Customer Email',
 	invoice_id: 'Invoice ID',
-	transfer: 'Transfer'
+	transfer: 'Transfer',
+	resource_name: 'resource_name (metadata)'
 } as const satisfies Record<string, string>;
 
 type Field = keyof typeof HEADER_NAMES;
@@ -67,7 +68,8 @@ const TEXT_ATTRIBUTES: Field[] = [
 	'customer_description',
 	'customer_email',
 	'invoice_id',
-	'transfer'
+	'transfer',
+	'resource_name'
 ];
 
 interface StripeReport extends ParsedStatement {
