@@ -92,9 +92,9 @@ export function transactionWhere(filters: TransactionFilters) {
 		where.push(exists, amount + ' > 0', amount + ' < ABS(t.amount_cents)');
 	if (filters.search?.trim()) {
 		where.push(
-			"(t.label LIKE ? OR COALESCE(t.description,'') LIKE ? OR COALESCE(t.notes,'') LIKE ? OR COALESCE(c.name,'') LIKE ? OR COALESCE(pm.name,'') LIKE ? OR COALESCE(tp.name,'') LIKE ?)"
+			"(t.label LIKE ? OR COALESCE(t.description,'') LIKE ? OR COALESCE(t.notes,'') LIKE ? OR COALESCE(c.name,'') LIKE ? OR COALESCE(pm.name,'') LIKE ? OR COALESCE(tp.name,'') LIKE ? OR COALESCE(t.email,'') LIKE ?)"
 		);
-		params.push(...Array(6).fill('%' + filters.search.trim() + '%'));
+		params.push(...Array(7).fill('%' + filters.search.trim() + '%'));
 	}
 	return { where, params };
 }
