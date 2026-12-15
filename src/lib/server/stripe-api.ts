@@ -6,7 +6,7 @@ import { getEnv } from '#lib/server/env.ts';
 import { importCsvFile } from '#lib/server/importer.ts';
 import { readStoredAccountById } from '#lib/server/repository.ts';
 import { listCsvStatements } from '#lib/server/statement-checkpoints.ts';
-import { readTextFile } from '#lib/server/store.ts';
+import { readTextFile, safeJoin } from '#lib/server/store.ts';
 import {
 	STRIPE_SNAPSHOT_VERSION,
 	type StripeApiCharge,
@@ -130,7 +130,7 @@ export async function nextSyncStart(accountDir: string): Promise<number | null> 
 		if (!file.toLowerCase().endsWith('.json')) continue;
 		try {
 			const snapshot = JSON.parse(
-				await readTextFile(path.join(accountDir, 'statements', file))
+				await readTextFile(safeJoin(accountDir, 'statements', file))
 			) as Partial<StripeSnapshot>;
 			if (snapshot.stripe_snapshot !== STRIPE_SNAPSHOT_VERSION) continue;
 			const start = snapshot.fetched_at;
