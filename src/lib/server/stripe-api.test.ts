@@ -206,6 +206,13 @@ it('uses the key named in the account settings and rejects accounts without a ke
 	expect(api.requests).toEqual([]);
 });
 
+it('refuses snapshots uploaded as a statement, as they set where the next sync starts', async () => {
+	const { id } = await stripeAccount();
+	const snapshot = JSON.stringify({ ...recorded, fetched_at: recorded.fetched_at + 365 * DAY });
+	await expect(importCsvFile(id, snapshot, { root })).rejects.toThrow(m.import_unsupported());
+	await expect(importCsvFile(null, snapshot, { root })).rejects.toThrow(m.import_unsupported());
+});
+
 it('reports Stripe errors', async () => {
 	const { id } = await stripeAccount();
 	await writeKeys({ main: 'rk_test_1' });

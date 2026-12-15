@@ -41,6 +41,8 @@ interface ImportOptions {
 	confirmationScope?: string;
 	/** Store nothing when every row is already in the ledger unchanged. */
 	skipUnchanged?: boolean;
+	/** Accept a Stripe API snapshot: only the API sync may store one, as it sets the next sync's start. */
+	stripeSnapshot?: boolean;
 }
 
 export class ImportConfirmationRequired extends Error {
@@ -81,7 +83,15 @@ async function importStatement(
 	repo: string,
 	accountId: string | null,
 	content: string,
-	{ user, confirm, confirmationKey, dateFormat, confirmationScope, skipUnchanged }: ImportOptions
+	{
+		user,
+		confirm,
+		confirmationKey,
+		dateFormat,
+		confirmationScope,
+		skipUnchanged,
+		stripeSnapshot
+	}: ImportOptions
 ) {
 	if (confirm === 'save') requireWrite(user ?? null);
 	const accounts = (await listStoredAccounts(repo)).filter(
@@ -97,7 +107,8 @@ async function importStatement(
 	if (selected) requireUpload(canUpload(selected));
 
 	const format = detectCsvFormat(content);
-	if (!format) throw new Error(m.import_unsupported());
+	const snapshot = detectStripeSnapshot(content);
+	if (!format || (snapshot && !stripeSnapshot)) throw new Error(m.import_unsupported());
 	if (selected) requireAccountFormat(selected.account, format);
 	const parsed = parseCsvStatement(content, format, { dateFormat });
 	if (parsed.transactions.length === 0 && parsed.errors.length > 0) {
@@ -119,7 +130,6 @@ async function importStatement(
 	if (!date) throw new Error(m.import_missing_date());
 	const hash = importContentHash(content);
 	const statementsDir = path.join(dir, 'statements');
-	const snapshot = detectStripeSnapshot(content);
 	const commitMessage = snapshot
 		? `data: sync stripe api into ${account.id}`
 		: `data: import ${format} csv into ${account.id}`;
