@@ -29,11 +29,12 @@ export const actions: Actions = {
 	update: async ({ request, locals, params }) => {
 		requireWrite(locals.user);
 		const { name, aliases, emails } = readThirdPartyFields(await request.formData());
-		if (automaticThirdPartyEmail(params.id)) {
+		const automaticEmail = automaticThirdPartyEmail(params.id);
+		if (automaticEmail) {
 			if (!name) return fail(400, { error: 'Name is required' });
 			let id: string;
 			try {
-				id = (await createThirdParty({ name, aliases, emails })).id;
+				id = (await createThirdParty({ name, aliases, emails: [automaticEmail, ...emails] })).id;
 			} catch (e) {
 				return fail(400, { error: e instanceof Error ? e.message : 'Creation failed' });
 			}
