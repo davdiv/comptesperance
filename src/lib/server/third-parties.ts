@@ -37,5 +37,9 @@ export function suggestedThirdPartyName(
 	transaction: Pick<ParsedTransaction, 'attributes'>,
 	email: string
 ): string {
-	return transaction.attributes?.customer_description?.trim() || email;
+	return (
+		transaction.attributes?.resource_name?.trim() ||
+		transaction.attributes?.customer_description?.trim() ||
+		email
+	);
 }

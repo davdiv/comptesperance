@@ -513,7 +513,10 @@ export async function listUnmatchedEmails(): Promise<UnmatchedEmail[]> {
 	const rows = db
 		.prepare(
 			`SELECT t.email, COUNT(*) AS transaction_count,
-				MAX(NULLIF(json_extract(t.attributes_json, '$.customer_description'), '')) AS description
+				MAX(COALESCE(
+					NULLIF(trim(json_extract(t.attributes_json, '$.resource_name')), ''),
+					NULLIF(trim(json_extract(t.attributes_json, '$.customer_description')), '')
+				)) AS description
 			FROM transactions t
 			LEFT JOIN third_party_emails e ON e.email = t.email
 			WHERE t.email IS NOT NULL AND e.email IS NULL

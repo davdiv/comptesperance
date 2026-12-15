@@ -34,6 +34,7 @@ import {
 import { parseCsvStatement } from './csv';
 import { mutateConfig } from './config';
 import { listWarnings } from './warnings';
+import { suggestedThirdPartyName } from './third-parties';
 import { annotationFromTransaction, editedClassification } from './annotations';
 import {
 	listOverduePendingTransactions,
@@ -711,6 +712,25 @@ it('links customer e-mails to third parties unless a manual choice overrides it'
 		'someotheraddress@example.com',
 		'thirdaddress@example.com'
 	]);
+});
+
+it('suggests third-party names from the Stripe resource_name metadata', async () => {
+	const account = await createAccount(
+		{ name: 'Stripe names', source: 'csv', csv_format: 'stripe' },
+		root
+	);
+	const [header, row] = (
+		await readFile(new URL('./csv/testdata/stripe-sample.csv', import.meta.url), 'utf8')
+	).split('\n');
+	await writeFile(
+		path.join(root, 'accounts', account.id, 'statements', 'payments.csv'),
+		`${header},resource_name (metadata)\n${row.replace(',,,someaddress@', ',,Customer,someaddress@')},Jane Doe\n`
+	);
+	expect(await listUnmatchedEmails()).toEqual([
+		{ email: 'someaddress@example.com', name: 'Jane Doe', transaction_count: 1 }
+	]);
+	const sale = await getTransaction(account.id, 'someLongId');
+	expect(suggestedThirdPartyName(sale!, 'someaddress@example.com')).toBe('Jane Doe');
 });
 
 it('keeps CSV classification defaults dynamic across unrelated annotation saves and preserves explicit clears', async () => {
