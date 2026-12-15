@@ -384,7 +384,6 @@ describe('Stripe API sync snapshot', () => {
 		expect(result).toMatchObject({
 			errors: [],
 			identifiers: ['MYASSOCIATION'],
-			stripeAccountId: 'acct_1Example',
 			statementDate: '2026-12-15T223000'
 		});
 		const exports = [...parse(stripeSample).transactions, ...parse(stripePayouts).transactions];
