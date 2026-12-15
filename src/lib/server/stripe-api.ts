@@ -119,6 +119,18 @@ export async function fetchStripeSnapshot(
 		charges.push(
 			await client.get<StripeApiCharge>(`charges/${encodeURIComponent(id)}`, expand(''))
 		);
+	for (const charge of charges)
+		if (charge.refunds?.has_more)
+			charge.refunds = {
+				data: await client.list<NonNullable<StripeApiCharge['refunds']>['data'][number]>(
+					'refunds',
+					[
+						['charge', charge.id],
+						['expand[]', 'data.balance_transaction']
+					]
+				),
+				has_more: false
+			};
 	return {
 		stripe_snapshot: STRIPE_SNAPSHOT_VERSION,
 		fetched_at: Math.floor(now.getTime() / 1000),
