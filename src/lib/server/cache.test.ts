@@ -759,6 +759,7 @@ it('names automatic third parties from the Stripe resource_name metadata', async
 			transaction_count: 2
 		})
 	]);
+	expect((await listTransactions({ search: 'someaddress@' })).total).toBe(2);
 });
 
 it('keeps CSV classification defaults dynamic across unrelated annotation saves and preserves explicit clears', async () => {
