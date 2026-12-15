@@ -93,7 +93,8 @@ export class StripeClient {
 export async function fetchStripeSnapshot(
 	client: StripeClient,
 	since: number | null,
-	now = new Date()
+	now = new Date(),
+	livemode = false
 ): Promise<StripeSnapshot> {
 	const created: Params = since === null ? [] : [['created[gte]', String(since)]];
 	const expand = (prefix: string) =>
@@ -134,14 +135,15 @@ export async function fetchStripeSnapshot(
 	return {
 		stripe_snapshot: STRIPE_SNAPSHOT_VERSION,
 		fetched_at: Math.floor(now.getTime() / 1000),
+		livemode,
 		since,
 		charges,
 		payouts
 	};
 }
 
-/** Start of the next sync: the previous sync time minus the overlap, or null before the first sync. */
-export async function nextSyncStart(accountDir: string): Promise<number | null> {
+/** Start of the next sync: the previous sync time in the same mode minus the overlap, or null before the first one. */
+export async function nextSyncStart(accountDir: string, livemode: boolean): Promise<number | null> {
 	let latest: number | null = null;
 	for (const file of await listCsvStatements(accountDir)) {
 		if (!file.toLowerCase().endsWith('.json')) continue;
@@ -150,6 +152,7 @@ export async function nextSyncStart(accountDir: string): Promise<number | null> 
 				await readTextFile(safeJoin(accountDir, 'statements', file))
 			) as Partial<StripeSnapshot>;
 			if (snapshot.stripe_snapshot !== STRIPE_SNAPSHOT_VERSION) continue;
+			if ((snapshot.livemode ?? false) !== livemode) continue;
 			const start = snapshot.fetched_at;
 			if (typeof start === 'number' && (latest === null || start > latest)) latest = start;
 		} catch {
@@ -186,7 +189,9 @@ export async function syncStripeAccount(accountId: string, options: StripeSyncOp
 		));
 	if (!key) throw new Error(m.stripe_key_missing());
 	const client = new StripeClient(key, options.fetch);
-	const snapshot = await fetchStripeSnapshot(client, await nextSyncStart(stored.dir), options.now);
+	const livemode = !/^[a-z]+_test_/.test(key);
+	const since = await nextSyncStart(stored.dir, livemode);
+	const snapshot = await fetchStripeSnapshot(client, since, options.now, livemode);
 	return importCsvFile(accountId, `${JSON.stringify(snapshot, null, '\t')}\n`, {
 		root: options.root,
 		user: options.user,
