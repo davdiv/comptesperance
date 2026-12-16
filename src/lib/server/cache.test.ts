@@ -80,7 +80,7 @@ it('records alias provenance and blocks deletion unless the alias is explicitly 
 });
 
 it('makes one commit for each rules CRUD or reorder mutation and preserves update order', async () => {
-	await readConfig(root);
+	const initialIds = (await readConfig(root)).rules.map((rule) => rule.id);
 	vi.mocked(commitAll).mockClear();
 	const first = await saveImportRule(
 		{ name: 'First', conditions: { text: 'first' }, set: { excluded: true } },
@@ -94,14 +94,18 @@ it('makes one commit for each rules CRUD or reorder mutation and preserves updat
 	expect(commitAll).toHaveBeenCalledTimes(2);
 	await saveImportRule({ ...first, name: 'Updated' }, root);
 	expect(commitAll).toHaveBeenCalledTimes(3);
-	expect((await readConfig(root)).rules.map((rule) => rule.id)).toEqual([first.id, second.id]);
-	await reorderImportRules([second.id, first.id], root);
+	expect((await readConfig(root)).rules.map((rule) => rule.id)).toEqual([
+		...initialIds,
+		first.id,
+		second.id
+	]);
+	await reorderImportRules([...initialIds, second.id, first.id], root);
 	expect(commitAll).toHaveBeenCalledTimes(4);
 	await deleteImportRule(first.id, root);
 	expect(commitAll).toHaveBeenCalledTimes(5);
 	await deleteImportRule(second.id, root);
 	expect(commitAll).toHaveBeenCalledTimes(6);
-	expect((await readConfig(root)).rules).toEqual([]);
+	expect((await readConfig(root)).rules.map((rule) => rule.id)).toEqual(initialIds);
 });
 
 it('persists ordered rules, resolves retroactively, resets keys, preserves automatic fields on unrelated edits, and blocks referenced entity deletion', async () => {
@@ -207,7 +211,10 @@ it('persists ordered rules, resolves retroactively, resets keys, preserves autom
 	});
 	for (const field of ['third_party_id', 'category_id', 'payment_mode_id', 'excluded'])
 		await resetAutomaticField(account.id, transaction.id, field, root);
-	await reorderImportRules([second.id, first.id], root);
+	const otherRuleIds = (await readConfig(root)).rules
+		.map((rule) => rule.id)
+		.filter((id) => id !== first.id && id !== second.id);
+	await reorderImportRules([second.id, first.id, ...otherRuleIds], root);
 	vi.mocked(statusFingerprint).mockResolvedValue('reordered');
 	resolved = (await getTransaction(account.id, transaction.id))!;
 	expect(resolved.category_id).toBe('dons');
@@ -235,7 +242,10 @@ it('persists ordered rules, resolves retroactively, resets keys, preserves autom
 	await deleteImportRule(first.id, root);
 	vi.mocked(statusFingerprint).mockResolvedValue('deleted-rules');
 	expect((await getTransaction(account.id, transaction.id))!.payment_mode_id).toBe('carte');
-	expect((await readConfig(root)).rules.map((rule) => rule.id)).toEqual([second.id]);
+	expect((await readConfig(root)).rules.map((rule) => rule.id)).toEqual([
+		second.id,
+		...otherRuleIds
+	]);
 	const commits = vi.mocked(commitAll).mock.calls.length;
 	for (const invalid of [
 		{ ...input, conditions: {} },
@@ -986,11 +996,11 @@ it('keeps CSV classification defaults dynamic across unrelated annotation saves 
 	const fee = transactions.find((item) => item.record_type === 'fee')!;
 	expect(sale).toMatchObject({
 		payment_mode_id: 'carte',
-		sources: { payment_mode_id: { source: 'guess' } }
+		sources: { payment_mode_id: { source: 'rule', rule_id: 'default-sale-card' } }
 	});
 	expect(fee).toMatchObject({
 		category_id: 'frais-bancaires',
-		sources: { category_id: { source: 'guess' } }
+		sources: { category_id: { source: 'rule', rule_id: 'default-fee' } }
 	});
 	for (const transaction of [sale, fee]) {
 		const form = new FormData();

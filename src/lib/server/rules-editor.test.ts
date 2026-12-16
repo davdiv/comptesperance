@@ -72,6 +72,7 @@ const submit = (name: string, input?: Record<string, string>) =>
 	actions[name]!(event(input) as never);
 
 it('previews deduplicated CSV rows without commits or changing stored rules', async () => {
+	const initialRuleCount = (await readConfig(root)).rules.length;
 	const result = await submit('preview');
 	expect(result).toMatchObject({
 		preview: {
@@ -86,7 +87,7 @@ it('previews deduplicated CSV rows without commits or changing stored rules', as
 			]
 		}
 	});
-	expect((await readConfig(root)).rules).toEqual([]);
+	expect((await readConfig(root)).rules).toHaveLength(initialRuleCount);
 	expect(commitAll).not.toHaveBeenCalled();
 	expect(await submit('preview', { ...values, condition_text: 'Nothing matches' })).toMatchObject({
 		preview: { count: 0, rows: [] }
@@ -195,36 +196,43 @@ it('parses explicit false, optional amounts and unused fields correctly', () => 
 });
 
 it('creates, edits, toggles, reorders and deletes with one commit per action', async () => {
+	const initialIds = (await readConfig(root)).rules.map((rule) => rule.id);
 	await expect(submit('save')).rejects.toMatchObject({ status: 303 });
-	const first = (await readConfig(root)).rules[0];
+	const first = (await readConfig(root)).rules.at(-1)!;
 	expect(commitAll).toHaveBeenCalledTimes(1);
 	vi.clearAllMocks();
 	await expect(submit('save', { ...values, id: first.id, name: 'Edited' })).rejects.toMatchObject({
 		status: 303
 	});
-	expect((await readConfig(root)).rules[0].name).toBe('Edited');
+	expect((await readConfig(root)).rules.find((r) => r.id === first.id)?.name).toBe('Edited');
 	expect(commitAll).toHaveBeenCalledTimes(1);
 	vi.clearAllMocks();
 	await expect(submit('toggle', { id: first.id })).rejects.toMatchObject({ status: 303 });
-	expect((await readConfig(root)).rules[0].enabled).toBe(false);
+	expect((await readConfig(root)).rules.find((r) => r.id === first.id)?.enabled).toBe(false);
 	expect(commitAll).toHaveBeenCalledTimes(1);
 	await expect(submit('save', { ...values, name: 'Second' })).rejects.toMatchObject({
 		status: 303
 	});
-	const second = (await readConfig(root)).rules[1];
+	const second = (await readConfig(root)).rules.at(-1)!;
 	vi.clearAllMocks();
 	await expect(submit('move', { id: second.id, direction: 'up' })).rejects.toMatchObject({
 		status: 303
 	});
-	expect((await readConfig(root)).rules.map((rule) => rule.id)).toEqual([second.id, first.id]);
+	expect((await readConfig(root)).rules.map((rule) => rule.id)).toEqual([
+		...initialIds,
+		second.id,
+		first.id
+	]);
 	expect(commitAll).toHaveBeenCalledTimes(1);
 	vi.clearAllMocks();
-	expect(await submit('move', { id: second.id, direction: 'up' })).toMatchObject({ status: 400 });
+	expect(await submit('move', { id: initialIds[0], direction: 'up' })).toMatchObject({
+		status: 400
+	});
 	expect(await submit('move', { id: 'missing', direction: 'down' })).toMatchObject({ status: 400 });
 	expect(await submit('toggle', { id: 'missing' })).toMatchObject({ status: 400 });
 	expect(commitAll).not.toHaveBeenCalled();
 	await expect(submit('delete', { id: first.id })).rejects.toMatchObject({ status: 303 });
-	expect((await readConfig(root)).rules.map((rule) => rule.id)).toEqual([second.id]);
+	expect((await readConfig(root)).rules.map((rule) => rule.id)).toEqual([...initialIds, second.id]);
 	expect(commitAll).toHaveBeenCalledTimes(1);
 });
 
@@ -247,7 +255,7 @@ it('prefills the editor from current CSV values and hides it outside edit mode',
 			conditions: { text: values.condition_text, account_id: accountId, direction: 'in' },
 			set: { category_id: 'ventes', payment_mode_id: 'especes' }
 		},
-		rules: [{ matchCount: 1 }]
+		rules: expect.arrayContaining([expect.objectContaining({ name: 'Current', matchCount: 1 })])
 	});
 	expect(await load({ url, locals: { user: { canWrite: false } } } as never)).toMatchObject({
 		editor: null

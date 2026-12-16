@@ -9,9 +9,7 @@ import type {
 	ThirdParty,
 	TransactionAnnotation
 } from '#lib/types.ts';
-import { guessPaymentMode } from './payment-modes';
 import { automaticThirdPartyEmail, automaticThirdPartyId } from './third-parties';
-import { defaultCategory } from './transaction-defaults';
 
 export const classificationFields: ClassificationField[] = [
 	'third_party_id',
@@ -30,7 +28,7 @@ export function explicitSources(): Record<ClassificationField, FieldSource> {
 }
 
 export function importPattern(pattern: string): RegExp {
-	return new RegExp(pattern.normalize('NFD').replace(/\p{Diacritic}/gu, ''), 'iu');
+	return new RegExp(pattern.normalize('NFD').replace(/\p{Mn}/gu, ''), 'iu');
 }
 
 export function normalizeImportText(value: string): string {
@@ -133,8 +131,8 @@ export function resolveImport(
 	const sources = {} as Record<ClassificationField, FieldSource>;
 	const values: ResolvedImportValues = {
 		third_party_id: null,
-		category_id: defaultCategory(transaction, config.categories),
-		payment_mode_id: guessPaymentMode(transaction, config.paymentModes),
+		category_id: '',
+		payment_mode_id: '',
 		excluded: transaction.excluded,
 		allocations: []
 	};
@@ -194,7 +192,7 @@ export function resolveImport(
 	for (const field of ['category_id', 'payment_mode_id', 'excluded'] as const) {
 		const rule = matching.find((item) => valid(field, item.set[field]));
 		let value: string | boolean = values[field];
-		let source: FieldSource = { source: field === 'excluded' || value ? 'guess' : 'none' };
+		let source: FieldSource = { source: field === 'excluded' ? 'guess' : 'none' };
 		if (rule) {
 			value = rule.set[field]!;
 			source = { source: 'rule', rule_id: rule.id, rule_name: rule.name };

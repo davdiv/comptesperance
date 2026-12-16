@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import type { DataConfig, ImportRule, ParsedTransaction, ThirdParty, Project } from '#lib/types.ts';
+import { DEFAULT_IMPORT_RULES } from './config';
 import { matchesImportRule, resolveImport } from './import-rules';
 
 const transaction: ParsedTransaction = {
@@ -303,20 +304,71 @@ it('uses third-party precedence: explicit -> rule -> saved email -> alias -> aut
 	expect(byDateAndParty.values.category_id).toBe('income');
 	expect(byDateAndParty.sources.category_id.source).toBe('rule');
 });
-it('uses name-ordered aliases then built-in guesses and none', () => {
+it('uses name-ordered aliases then defaults to none when no rules match', () => {
 	const result = resolveImport(transaction, {}, 'a', 'ccp', config, parties, projects);
 	expect(result.values).toEqual({
 		category_id: '',
-		payment_mode_id: 'virement',
+		payment_mode_id: '',
 		third_party_id: 'a',
 		excluded: false,
 		allocations: []
 	});
 	expect(result.sources).toEqual({
 		category_id: { source: 'none' },
-		payment_mode_id: { source: 'guess' },
+		payment_mode_id: { source: 'none' },
 		third_party_id: { source: 'alias' },
 		excluded: { source: 'guess' },
 		allocations: { source: 'none' }
 	});
+});
+
+it('default seeded rules classify fees, sales, refunds, payouts and bank labels', () => {
+	const fullConfig: DataConfig = {
+		app: { name: 'Test' },
+		rules: DEFAULT_IMPORT_RULES,
+		categories: [{ id: 'frais-bancaires', name: 'Frais bancaires', kind: 'expense' }],
+		paymentModes: [
+			{ id: 'carte', name: 'Carte bancaire' },
+			{ id: 'virement', name: 'Virement' },
+			{ id: 'especes', name: 'Espèces' },
+			{ id: 'cheque', name: 'Chèque' },
+			{ id: 'prelevement', name: 'Prélèvement' }
+		]
+	};
+	for (const [tx, expected] of [
+		[
+			{ record_type: 'fee', label: 'Frais SumUp' },
+			{ category_id: 'frais-bancaires', payment_mode_id: 'prelevement' }
+		],
+		[
+			{ record_type: 'vente', label: 'Paiement Stripe' },
+			{ category_id: '', payment_mode_id: 'carte' }
+		],
+		[
+			{ record_type: 'refund', label: 'Remboursement' },
+			{ category_id: '', payment_mode_id: 'carte' }
+		],
+		[
+			{ record_type: 'virement', label: 'Reversement' },
+			{ category_id: '', payment_mode_id: 'virement' }
+		],
+		[{ record_type: 'bank', label: 'VIREMENT DE DUPONT' }, { payment_mode_id: 'virement' }],
+		[{ record_type: 'bank', label: 'VIR SEPA' }, { payment_mode_id: 'virement' }],
+		[{ record_type: 'bank', label: 'VERSEMENT ESPECES' }, { payment_mode_id: 'especes' }],
+		[{ record_type: 'bank', label: 'CHÈQUE 123' }, { payment_mode_id: 'cheque' }],
+		[{ record_type: 'bank', label: 'PRÉLÈVEMENT EDF' }, { payment_mode_id: 'prelevement' }],
+		[{ record_type: 'bank', label: 'ACHAT CB BOULANGERIE' }, { payment_mode_id: 'carte' }],
+		[{ record_type: 'bank', label: 'Other VIREMENT' }, { payment_mode_id: '' }]
+	] as [Partial<ParsedTransaction>, Partial<Record<string, string>>][]) {
+		const resolved = resolveImport(
+			{ ...transaction, description: '', ...tx },
+			{},
+			'a',
+			'ccp',
+			fullConfig,
+			[],
+			[]
+		);
+		expect(resolved.values).toMatchObject(expected);
+	}
 });
