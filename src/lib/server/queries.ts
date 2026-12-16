@@ -1,3 +1,4 @@
+import type { DatabaseSync } from 'node:sqlite';
 import { transactionWhere, visiblePage } from './transaction-filters';
 import { pagination } from '#lib/pagination.ts';
 import { pendingReplacementDistance } from '#lib/server/pending-transactions.ts';
@@ -152,11 +153,12 @@ const TRANSACTION_SELECT = `
 const NON_TRANSFER_CONDITION = 't.transfer_id IS NULL';
 
 export async function listAccountsWithTotals(
-	filters: TransactionFilters = {}
+	filters: TransactionFilters = {},
+	db?: DatabaseSync
 ): Promise<AccountWithTotals[]> {
-	const db = await getDatabase();
+	const database = db ?? (await getDatabase());
 	const { where, params } = transactionWhere(filters);
-	const rows = db
+	const rows = database
 		.prepare(
 			`SELECT
 				a.id, a.name, a.notes, a.source, a.reference_checkpoint,
@@ -170,8 +172,10 @@ export async function listAccountsWithTotals(
 			ORDER BY a.name`
 		)
 		.all(...params) as Record<string, unknown>[];
-	const checkpointQuery = db.prepare('SELECT * FROM balance_checkpoints WHERE account_id = ?');
-	const transactionQuery = db.prepare(
+	const checkpointQuery = database.prepare(
+		'SELECT * FROM balance_checkpoints WHERE account_id = ?'
+	);
+	const transactionQuery = database.prepare(
 		'SELECT date, amount_cents FROM transactions WHERE account_id = ? AND excluded = 0'
 	);
 	return rows.map((row) => {
@@ -212,7 +216,10 @@ export async function getAccountWithTotals(accountId: string): Promise<AccountWi
 	return accounts.find((account) => account.account_id === accountId) ?? null;
 }
 
-export async function listTransactions(filters: TransactionFilters = {}): Promise<{
+export async function listTransactions(
+	filters: TransactionFilters = {},
+	db?: DatabaseSync
+): Promise<{
 	transactions: TransactionView[];
 	total: number;
 	total_cents: number;
@@ -220,11 +227,11 @@ export async function listTransactions(filters: TransactionFilters = {}): Promis
 	incoming_cents: number;
 	outgoing_cents: number;
 }> {
-	const db = await getDatabase();
+	const database = db ?? (await getDatabase());
 	const { where, params } = transactionWhere(filters);
 
 	const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-	const summary = db
+	const summary = database
 		.prepare(
 			`SELECT COUNT(*) AS count,
 			 COALESCE(SUM(CASE WHEN t.transfer_id IS NOT NULL THEN 1 ELSE 0 END), 0) AS transfer_count,
@@ -248,7 +255,7 @@ export async function listTransactions(filters: TransactionFilters = {}): Promis
 		Number(summary.count) - (filters.include_transfers ? 0 : Number(summary.transfer_count)),
 		filters
 	);
-	const rows = db
+	const rows = database
 		.prepare(
 			`${TRANSACTION_SELECT} ${rowWhereSql} ORDER BY t.date DESC, t.account_id, t.id LIMIT ? OFFSET ?`
 		)
@@ -337,11 +344,12 @@ export async function listOverduePendingTransactions() {
 }
 
 export async function listProjectsWithTotals(
-	filters: TransactionFilters = {}
+	filters: TransactionFilters = {},
+	db?: DatabaseSync
 ): Promise<(Project & { total_cents: number; allocation_count: number })[]> {
-	const db = await getDatabase();
+	const database = db ?? (await getDatabase());
 	const { where, params } = transactionWhere(filters);
-	const projects = db
+	const projects = database
 		.prepare(
 			`SELECT p.*, COALESCE(SUM(pa.amount_cents), 0) AS total_cents, COUNT(pa.transaction_id) AS allocation_count
 			FROM projects p
@@ -361,11 +369,11 @@ export async function listProjectsWithTotals(
 	}));
 }
 
-async function matchingTransactions(filters: TransactionFilters) {
-	const db = await getDatabase();
+async function matchingTransactions(filters: TransactionFilters, db?: DatabaseSync) {
+	const database = db ?? (await getDatabase());
 	const { where, params } = transactionWhere(filters);
 	return (
-		db
+		database
 			.prepare(
 				TRANSACTION_SELECT +
 					(where.length ? ' WHERE ' + where.join(' AND ') : '') +
@@ -376,10 +384,11 @@ async function matchingTransactions(filters: TransactionFilters) {
 }
 export async function getProjectDetails(
 	projectId: string,
-	options: boolean | TransactionFilters = false
+	options: boolean | TransactionFilters = false,
+	db?: DatabaseSync
 ): Promise<ProjectDetails | null> {
-	const db = await getDatabase();
-	const row = db.prepare('SELECT * FROM projects WHERE id=?').get(projectId);
+	const database = db ?? (await getDatabase());
+	const row = database.prepare('SELECT * FROM projects WHERE id=?').get(projectId);
 	if (!row) return null;
 	const { budgets_json, ...fields } = row;
 	const project = {
@@ -387,7 +396,7 @@ export async function getProjectDetails(
 		budgets: parseJsonObject<Record<string, number>>(budgets_json)
 	} as unknown as ProjectDetails['project'];
 	const filters = typeof options === 'boolean' ? { include_transfers: options } : options;
-	const transactions = await matchingTransactions({ ...filters, project_id: projectId });
+	const transactions = await matchingTransactions({ ...filters, project_id: projectId }, database);
 	const budgetAllocations = (items: TransactionView[]) =>
 		items.map((transaction) => ({
 			amount_cents: transaction.allocation_details.find((a) => a.project_id === projectId)!
@@ -396,7 +405,7 @@ export async function getProjectDetails(
 			transfer: !!transaction.transfer_id
 		}));
 	const categories = (
-		db.prepare('SELECT id, name, kind, archived FROM categories ORDER BY rowid').all() as {
+		database.prepare('SELECT id, name, kind, archived FROM categories ORDER BY rowid').all() as {
 			id: string;
 			name: string;
 			kind: Category['kind'];
@@ -404,7 +413,7 @@ export async function getProjectDetails(
 		}[]
 	).map((category) => ({ ...category, archived: !!category.archived }));
 	const names = new Map(
-		(db.prepare('SELECT id,name FROM accounts').all() as { id: string; name: string }[]).map(
+		(database.prepare('SELECT id,name FROM accounts').all() as { id: string; name: string }[]).map(
 			(a) => [a.id, a.name]
 		)
 	);
@@ -461,7 +470,7 @@ export async function getProjectDetails(
 			categories,
 			project.budgets,
 			budgetAllocations(transactions),
-			budgetAllocations(await matchingTransactions({ project_id: projectId }))
+			budgetAllocations(await matchingTransactions({ project_id: projectId }, database))
 		)
 	};
 }

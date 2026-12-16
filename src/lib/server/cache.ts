@@ -1,27 +1,36 @@
+import { randomUUID } from 'node:crypto';
 import { mkdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { renameSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { loadAccountData, type ResolvedTransaction } from '#lib/server/account-transactions.ts';
-import { readConfig } from './config';
+import {
+	ensureRepoDirectories,
+	listDocumentsInRoot,
+	listProjectsInRoot,
+	listStoredAccountsInRoot,
+	listThirdPartiesInRoot,
+	loadAccountData,
+	readConfigInRoot,
+	type ResolvedTransaction
+} from '#lib/server/account-transactions.ts';
 import { getEnv } from './env';
 import { statusFingerprint } from './git';
-import {
-	ensureDataRepo,
-	listDocuments,
-	listProjects,
-	listStoredAccounts,
-	listThirdParties
-} from './repository';
 
 let database: DatabaseSync | null = null;
 let databasePath: string | null = null;
 let databaseFingerprint: string | null = null;
 let databasePromise: Promise<DatabaseSync> | null = null;
 
+export interface TempDatabaseHandle {
+	db: DatabaseSync;
+	buildPath: string;
+	installPath: string | null;
+}
+
 export async function getDatabase(): Promise<DatabaseSync> {
 	const env = getEnv();
-	const root = await ensureDataRepo();
+	const root = await ensureRepoDirectories(env.dataRepoPath);
 	const fingerprint = await statusFingerprint(root);
 	if (database && databasePath === env.cacheDbPath && databaseFingerprint === fingerprint) {
 		return database;
@@ -43,18 +52,80 @@ export async function rebuildCache(): Promise<void> {
 	await getDatabase();
 }
 
-async function rebuildDatabase(root: string, dbPath: string, fingerprint: string): Promise<void> {
-	await mkdir(path.dirname(dbPath), { recursive: true });
-	const buildPath = `${dbPath}.build`;
+function isInsideDir(parent: string, child: string): boolean {
+	const rel = path.relative(path.resolve(parent), path.resolve(child));
+	return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+}
+
+export async function openTempDatabase(root: string): Promise<TempDatabaseHandle> {
+	const env = getEnv();
+	const isActiveRepo = path.resolve(root) === path.resolve(env.dataRepoPath);
+	const installPath = isActiveRepo && !isInsideDir(root, env.cacheDbPath) ? env.cacheDbPath : null;
+	const buildPath = installPath
+		? `${installPath}.build-${process.pid}-${randomUUID()}`
+		: path.join(tmpdir(), `comptesperance-cache-${process.pid}-${randomUUID()}.sqlite`);
+	const db = await buildTempDatabase(root, buildPath, '');
+	return { db, buildPath, installPath };
+}
+
+export async function finalizeTempDatabase(
+	handle: TempDatabaseHandle,
+	root: string
+): Promise<void> {
+	if (!handle.installPath) {
+		await discardTempDatabase(handle);
+		return;
+	}
+	const fingerprint = await statusFingerprint(root);
+	try {
+		handle.db
+			.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES ('fingerprint', ?)")
+			.run(fingerprint);
+	} finally {
+		handle.db.close();
+	}
+	await installDatabaseFile(handle.buildPath, handle.installPath, fingerprint);
+}
+
+export async function discardTempDatabase(handle: TempDatabaseHandle): Promise<void> {
+	try {
+		handle.db.close();
+	} catch {
+		// ignore close errors during cleanup
+	}
+	await rm(handle.buildPath, { force: true });
+}
+
+async function buildTempDatabase(
+	root: string,
+	buildPath: string,
+	fingerprint: string
+): Promise<DatabaseSync> {
+	await mkdir(path.dirname(buildPath), { recursive: true });
 	await rm(buildPath, { force: true });
 	const db = new DatabaseSync(buildPath);
 	try {
 		db.exec('PRAGMA journal_mode = OFF; PRAGMA synchronous = OFF; BEGIN');
 		await fillDatabase(db, root, fingerprint);
 		db.exec('COMMIT');
-	} finally {
-		db.close();
+		return db;
+	} catch (error) {
+		try {
+			db.close();
+		} catch {
+			// ignore close errors on failed build
+		}
+		await rm(buildPath, { force: true });
+		throw error;
 	}
+}
+
+async function installDatabaseFile(
+	buildPath: string,
+	dbPath: string,
+	fingerprint: string
+): Promise<void> {
+	await mkdir(path.dirname(dbPath), { recursive: true });
 	try {
 		database?.close();
 	} catch {
@@ -69,8 +140,15 @@ async function rebuildDatabase(root: string, dbPath: string, fingerprint: string
 	databaseFingerprint = fingerprint;
 }
 
+async function rebuildDatabase(root: string, dbPath: string, fingerprint: string): Promise<void> {
+	const buildPath = `${dbPath}.build-${process.pid}-${randomUUID()}`;
+	const db = await buildTempDatabase(root, buildPath, fingerprint);
+	db.close();
+	await installDatabaseFile(buildPath, dbPath, fingerprint);
+}
+
 async function fillDatabase(db: DatabaseSync, root: string, fingerprint: string): Promise<void> {
-	const config = await readConfig(root);
+	const config = await readConfigInRoot(root);
 	db.exec(`
 		PRAGMA foreign_keys = OFF;
 		PRAGMA busy_timeout = 5000;
@@ -184,14 +262,14 @@ async function fillDatabase(db: DatabaseSync, root: string, fingerprint: string)
 		'INSERT INTO issues (account_id, source_file, message) VALUES (?, ?, ?)'
 	);
 
-	const accounts = await listStoredAccounts(root);
+	const accounts = await listStoredAccountsInRoot(root);
 	for (const accountFile of accounts) {
 		const account = accountFile.account;
 		insertAccount.run(
 			account.id,
-			account.name,
+			account.name ?? account.id,
 			account.notes ?? null,
-			account.source,
+			account.source ?? 'manual',
 			accountFile.reference_checkpoint ?? null
 		);
 
@@ -224,7 +302,7 @@ async function fillDatabase(db: DatabaseSync, root: string, fingerprint: string)
 		INSERT INTO project_allocations (project_id, account_id, transaction_id, amount_cents, note)
 		VALUES (?, ?, ?, ?, ?)
 	`);
-	for (const project of await listProjects(root)) {
+	for (const project of await listProjectsInRoot(root)) {
 		insertProject.run(
 			project.id,
 			project.name,
@@ -248,12 +326,12 @@ async function fillDatabase(db: DatabaseSync, root: string, fingerprint: string)
 	const insertThirdParty = db.prepare(
 		'INSERT INTO third_parties (id, name, aliases_json) VALUES (?, ?, ?)'
 	);
-	for (const party of await listThirdParties(root)) {
+	for (const party of await listThirdPartiesInRoot(root)) {
 		insertThirdParty.run(party.id, party.name, JSON.stringify(party.aliases));
 	}
 
 	const insertDocument = db.prepare('INSERT INTO documents (path, name, size) VALUES (?, ?, ?)');
-	for (const document of await listDocuments(root)) {
+	for (const document of await listDocumentsInRoot(root)) {
 		insertDocument.run(document.path, document.name, document.size);
 	}
 }

@@ -1,10 +1,11 @@
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
+import { getDatabase } from '#lib/server/cache.ts';
 import { mutateConfig, readConfig, saveAppName } from '#lib/server/config.ts';
 import { parseCsvStatement } from '#lib/server/csv/index.ts';
-import { git } from '#lib/server/git.ts';
+import { git, statusFingerprint } from '#lib/server/git.ts';
 import { importCsvFile } from '#lib/server/importer.ts';
 import {
 	ACCOUNT_CSV_COLUMNS,
@@ -497,4 +498,47 @@ it('includes internal transfer_id in both account and project CSVs and updates o
 	expect(await readAccountOutput(savings.id)).not.toContain(transferId);
 	expect(await readProjectOutput(project.id)).not.toContain(transferId);
 	expect((await git(root, ['status', '--porcelain'])).stdout).toBe('');
+});
+
+it('stamps the post-commit fingerprint and swaps the temp SQLite DB into CACHE_DB_PATH for the active repo', async () => {
+	const cacheDir = await mkdtemp(path.join(tmpdir(), 'comptesperance-cache-swap-'));
+	const cacheDbPath = path.join(cacheDir, 'cache.sqlite');
+	const prevRepo = process.env.DATA_REPO_PATH;
+	const prevCache = process.env.CACHE_DB_PATH;
+	process.env.DATA_REPO_PATH = root;
+	process.env.CACHE_DB_PATH = cacheDbPath;
+	try {
+		const project = await createProject({ name: 'Active' }, root);
+		const cash = await createAccount({ name: 'Cash', source: 'manual' }, root);
+		await createManualTransaction(
+			cash.id,
+			{
+				date: '2026-10-12',
+				amount_cents: 2500,
+				label: 'Cached sale',
+				allocations: [{ project_id: project.id, amount_cents: 2500 }]
+			},
+			root
+		);
+
+		const beforeInode = (await stat(cacheDbPath)).ino;
+		const expectedFingerprint = await statusFingerprint(root);
+		const db = await getDatabase();
+		const afterInode = (await stat(cacheDbPath)).ino;
+		expect(afterInode).toBe(beforeInode);
+
+		const metaRow = db.prepare("SELECT value FROM meta WHERE key = 'fingerprint'").get() as {
+			value: string;
+		};
+		expect(metaRow.value).toBe(expectedFingerprint);
+
+		const cacheFiles = await readdir(cacheDir);
+		expect(cacheFiles).toEqual(['cache.sqlite']);
+	} finally {
+		if (prevRepo === undefined) delete process.env.DATA_REPO_PATH;
+		else process.env.DATA_REPO_PATH = prevRepo;
+		if (prevCache === undefined) delete process.env.CACHE_DB_PATH;
+		else process.env.CACHE_DB_PATH = prevCache;
+		await rm(cacheDir, { recursive: true, force: true });
+	}
 });
