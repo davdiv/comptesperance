@@ -1,4 +1,5 @@
 <script lang="ts">
+	import FieldSourceHint from '#lib/components/FieldSourceHint.svelte';
 	import TransferGroupSuggestion from '#lib/components/TransferGroupSuggestion.svelte';
 	import TransferGroupCard from '#lib/components/TransferGroupCard.svelte';
 	import TransferSuggestion from '#lib/components/TransferSuggestion.svelte';
@@ -47,7 +48,12 @@
 		subtitle={formatDate(transaction.date)}
 		back={{ href: '/accounts/' + account.account_id, label: account.name }}
 	>
-		{#snippet actions()}<Amount
+		{#snippet actions()}{#if data.user.canWrite && !isManual}<a
+					class="btn btn-secondary"
+					href={`/settings/rules?new=1&from_account=${encodeURIComponent(account.account_id)}&from_transaction=${encodeURIComponent(transaction.id)}#editor`}
+				>
+					{m.rules_from_transaction()}
+				</a>{/if}<Amount
 				cents={transaction.amount_cents}
 				class="text-3xl font-semibold"
 			/>{/snippet}
@@ -62,6 +68,13 @@
 				</span>{/if}
 		{/snippet}
 	</PageHeader>
+	{#if !isManual}
+		{#if data.user.canWrite}{#each ['third_party_id', 'category_id', 'payment_mode_id', 'excluded'] as field (field)}
+				<form id={'reset-' + field} method="POST" action="?/reset_automatic">
+					<input type="hidden" name="field" value={field} />
+				</form>
+			{/each}{/if}
+	{/if}
 	{#if form?.error}<Alert tone="error">{form.error}</Alert>{/if}
 
 	{#if transaction.is_pending && data.user.canWrite}
@@ -127,6 +140,10 @@
 								(transaction.category_id
 									? m.config_unknown() + ' (' + transaction.category_id + ')'
 									: '—')}
+							{#if !isManual && !data.user.canWrite}<FieldSourceHint
+									source={transaction.sources.category_id}
+									field="category_id"
+								/>{/if}
 						</dd>
 					</div>
 					<div>
@@ -136,6 +153,31 @@
 								(transaction.payment_mode_id
 									? m.config_unknown() + ' (' + transaction.payment_mode_id + ')'
 									: '—')}
+							{#if !isManual && !data.user.canWrite}<FieldSourceHint
+									source={transaction.sources.payment_mode_id}
+									field="payment_mode_id"
+								/>{/if}
+						</dd>
+					</div>
+					<div>
+						<dt>{m.common_third_party()}</dt>
+						<dd>
+							{data.thirdParties.find((party) => party.id === transaction.third_party_id)?.name ??
+								'—'}
+							{#if !isManual && !data.user.canWrite}<FieldSourceHint
+									source={transaction.sources.third_party_id}
+									field="third_party_id"
+								/>{/if}
+						</dd>
+					</div>
+					<div>
+						<dt>{m.transaction_excluded()}</dt>
+						<dd>
+							{transaction.excluded ? m.rules_yes() : m.rules_no()}
+							{#if !isManual && !data.user.canWrite}<FieldSourceHint
+									source={transaction.sources.excluded}
+									field="excluded"
+								/>{/if}
 						</dd>
 					</div>
 					<div>
@@ -192,21 +234,41 @@
 							paymentModes={data.config.paymentModes}
 							categoryId={transaction.category_id}
 							paymentModeId={transaction.payment_mode_id}
-						/>
-						<label class="field">
-							<span class="field-label">{m.common_third_party()}</span><select
-								name="third_party_id"
-								class="control"
-							>
-								<option value="">—</option>
-								{#each data.thirdParties as party (party.id)}<option
-										value={party.id}
-										selected={transaction.third_party_id === party.id}
-									>
-										{party.name}
-									</option>{/each}
-							</select>
-						</label>
+						>
+							{#snippet categoryHint()}{#if !isManual}<FieldSourceHint
+										source={transaction.sources.category_id}
+										field="category_id"
+										canWrite
+										resetFormId="reset-category_id"
+									/>{/if}{/snippet}
+							{#snippet paymentModeHint()}{#if !isManual}<FieldSourceHint
+										source={transaction.sources.payment_mode_id}
+										field="payment_mode_id"
+										canWrite
+										resetFormId="reset-payment_mode_id"
+									/>{/if}{/snippet}
+						</ReferenceFields>
+						<div class="space-y-1">
+							<label class="field">
+								<span class="field-label">{m.common_third_party()}</span><select
+									name="third_party_id"
+									class="control"
+								>
+									<option value="">—</option>
+									{#each data.thirdParties as party (party.id)}<option
+											value={party.id}
+											selected={transaction.third_party_id === party.id}
+										>
+											{party.name}
+										</option>{/each}
+								</select>
+							</label>{#if !isManual}<FieldSourceHint
+									source={transaction.sources.third_party_id}
+									field="third_party_id"
+									canWrite
+									resetFormId="reset-third_party_id"
+								/>{/if}
+						</div>
 					</div>
 					<label class="field">
 						<span class="field-label">{m.common_notes()}</span><textarea
@@ -225,11 +287,24 @@
 						/>
 						{m.transaction_excluded()}
 					</label>
+					{#if !isManual}<FieldSourceHint
+							source={transaction.sources.excluded}
+							field="excluded"
+							canWrite
+							resetFormId="reset-excluded"
+						/>{/if}
 					<button class="btn">{m.common_save()}</button>
 				</form>
 			{/if}
 			<section class="card p-4" id="allocations">
-				<h2 class="card-title">{m.project_allocations()}</h2>
+				<div class="flex flex-wrap items-center justify-between gap-2">
+					<h2 class="card-title">{m.project_allocations()}</h2>
+					{#if !isManual}<FieldSourceHint
+							source={transaction.sources.allocations}
+							field="allocations"
+							canWrite={data.user.canWrite}
+						/>{/if}
+				</div>
 				{#if data.user.canWrite && availableProjects.length && remaining !== 0}
 					<form
 						method="POST"

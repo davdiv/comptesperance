@@ -37,7 +37,18 @@ export const actions: Actions = {
 	},
 	delete: async ({ locals, params }) => {
 		requireWrite(locals.user);
-		await deleteProject(params.id);
+		try {
+			await deleteProject(params.id);
+		} catch (e) {
+			return fail(400, {
+				error:
+					e instanceof Error && e.message === 'config_in_use'
+						? m.import_reference_in_use()
+						: e instanceof Error
+							? e.message
+							: 'Delete failed'
+			});
+		}
 		redirect(303, '/projects');
 	}
 };

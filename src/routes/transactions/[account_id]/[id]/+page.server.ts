@@ -31,7 +31,8 @@ import {
 	unlinkTransfer,
 	updateManualTransaction,
 	setTransactionAllocations,
-	upsertAnnotation
+	upsertAnnotation,
+	resetAutomaticField
 } from '#lib/server/repository.ts';
 function parseCounterpart(value: string): { account_id: string; transaction_id: string } | null {
 	const index = value.indexOf(':');
@@ -102,6 +103,16 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 };
 
 export const actions: Actions = {
+	reset_automatic: async ({ request, locals, params }) => {
+		requireWrite(locals.user);
+		const form = await request.formData();
+		try {
+			await resetAutomaticField(params.account_id, params.id, String(form.get('field') ?? ''));
+		} catch {
+			return fail(400, { error: m.config_invalid() });
+		}
+		return { ok: true };
+	},
 	link_group_suggestion: linkBalancedSuggestions,
 	edit_allocation: async ({ request, locals, params }) => {
 		requireWrite(locals.user);
@@ -136,9 +147,13 @@ export const actions: Actions = {
 					account.account_id,
 					transaction.id,
 					annotationFromTransaction(transaction, {
-						notes: String(form.get('notes') ?? '').trim() || undefined,
+						notes: String(form.get('notes') ?? '').trim(),
 						...editedClassification(transaction, form),
-						excluded
+						excluded:
+							transaction.sources.excluded.source !== 'explicit' &&
+							excluded === transaction.excluded
+								? undefined
+								: excluded
 					})
 				);
 			}
