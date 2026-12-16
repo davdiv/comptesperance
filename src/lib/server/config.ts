@@ -1,13 +1,70 @@
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import type { AppConfig, Category, DataConfig, PaymentMode } from '#lib/types.ts';
+import type { AppConfig, Category, DataConfig, ImportRule, PaymentMode } from '#lib/types.ts';
 import { commitWithProjectOutputs, withRepoWriteLock } from '#lib/server/project-outputs.ts';
 import { getEnv } from './env';
 import { loadLedger } from './ledger';
 import { pathExists, readJsonFile, writeJsonFile } from './store';
 
+export const DEFAULT_IMPORT_RULES: ImportRule[] = [
+	{
+		id: 'default-fee',
+		name: 'Frais bancaires',
+		conditions: { record_type: 'fee' },
+		set: { category_id: 'frais-bancaires', payment_mode_id: 'prelevement' }
+	},
+	{
+		id: 'default-sale-card',
+		name: 'Ventes par carte',
+		conditions: { record_type: 'vente' },
+		set: { payment_mode_id: 'carte' }
+	},
+	{
+		id: 'default-refund-card',
+		name: 'Remboursements par carte',
+		conditions: { record_type: 'refund' },
+		set: { payment_mode_id: 'carte' }
+	},
+	{
+		id: 'default-payout-transfer',
+		name: 'Virements (reversements)',
+		conditions: { record_type: 'virement' },
+		set: { payment_mode_id: 'virement' }
+	},
+	{
+		id: 'default-bank-transfer',
+		name: 'Virements bancaires',
+		conditions: { record_type: 'bank', pattern: '^(virement|vir)\\b' },
+		set: { payment_mode_id: 'virement' }
+	},
+	{
+		id: 'default-bank-cash',
+		name: 'Espèces bancaires',
+		conditions: { record_type: 'bank', pattern: '^(versement especes|retrait)\\b' },
+		set: { payment_mode_id: 'especes' }
+	},
+	{
+		id: 'default-bank-check',
+		name: 'Chèques bancaires',
+		conditions: { record_type: 'bank', pattern: '^(cheque|remise cheque)\\b' },
+		set: { payment_mode_id: 'cheque' }
+	},
+	{
+		id: 'default-bank-direct-debit',
+		name: 'Prélèvements bancaires',
+		conditions: { record_type: 'bank', pattern: '^prelevement\\b' },
+		set: { payment_mode_id: 'prelevement' }
+	},
+	{
+		id: 'default-bank-card',
+		name: 'Paiements par carte',
+		conditions: { record_type: 'bank', pattern: '^(cb|carte|achat cb)\\b' },
+		set: { payment_mode_id: 'carte' }
+	}
+];
+
 const defaults: DataConfig = {
-	rules: [],
+	rules: DEFAULT_IMPORT_RULES,
 	app: { name: 'Comptesperance' },
 	categories: [
 		{ id: 'dons', name: 'Dons', kind: 'income' },

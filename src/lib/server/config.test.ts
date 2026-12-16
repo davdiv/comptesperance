@@ -3,7 +3,13 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { commitAll } from './git';
-import { ensureConfig, mutateConfig, readConfig, saveAppName } from './config';
+import {
+	DEFAULT_IMPORT_RULES,
+	ensureConfig,
+	mutateConfig,
+	readConfig,
+	saveAppName
+} from './config';
 import { parseCsvStatement } from './csv';
 
 vi.mock('./git', () => ({ commitAll: vi.fn().mockResolvedValue(true) }));
@@ -23,6 +29,7 @@ it('initializes missing files once without overwriting existing configuration', 
 	await ensureConfig(root);
 	expect(commitAll).not.toHaveBeenCalled();
 	await rm(path.join(root, 'config/payment-modes.json'));
+	await rm(path.join(root, 'config/rules.json'));
 	await ensureConfig(root);
 	expect((await readConfig(root)).app.name).toBe('Custom');
 	expect((await readConfig(root)).paymentModes.map((mode) => mode.id)).toEqual([
@@ -32,6 +39,7 @@ it('initializes missing files once without overwriting existing configuration', 
 		'cheque',
 		'prelevement'
 	]);
+	expect((await readConfig(root)).rules).toEqual(DEFAULT_IMPORT_RULES);
 	expect(commitAll).toHaveBeenCalledTimes(1);
 });
 it('trims app names and rejects empty names without committing', async () => {
@@ -169,6 +177,15 @@ it.each([
 			])
 		);
 		await writeFile(path.join(dir, 'annotations.json'), JSON.stringify(annotations));
+		await expect(mutateConfig('paymentModes', { id: mode, remove: true }, root)).rejects.toThrow(
+			'config_in_use'
+		);
+		await writeFile(
+			path.join(root, 'config/rules.json'),
+			JSON.stringify(
+				(await readConfig(root)).rules.filter((rule) => rule.set.payment_mode_id !== mode)
+			)
+		);
 		await mutateConfig('paymentModes', { id: mode, remove: true }, root);
 		expect((await readConfig(root)).paymentModes.some((entry) => entry.id === mode)).toBe(false);
 		expect(commitAll).toHaveBeenCalledTimes(1);
@@ -208,6 +225,15 @@ it('blocks deleting a derived fee category unless the fee has an explicit overri
 	await writeFile(
 		path.join(dir, 'annotations.json'),
 		JSON.stringify({ [fee.id]: { category_id: 'achats' } })
+	);
+	await expect(
+		mutateConfig('categories', { id: 'frais-bancaires', remove: true }, root)
+	).rejects.toThrow('config_in_use');
+	await writeFile(
+		path.join(root, 'config/rules.json'),
+		JSON.stringify(
+			(await readConfig(root)).rules.filter((rule) => rule.set.category_id !== 'frais-bancaires')
+		)
 	);
 	await mutateConfig('categories', { id: 'frais-bancaires', remove: true }, root);
 	expect((await readConfig(root)).categories.some((item) => item.id === 'frais-bancaires')).toBe(
