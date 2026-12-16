@@ -10,9 +10,8 @@ import type {
 	Project,
 	TransactionAnnotation
 } from '#lib/types.ts';
-import { syncProjectOutputs } from '#lib/server/project-outputs.ts';
+import { commitWithProjectOutputs, withRepoWriteLock } from '#lib/server/project-outputs.ts';
 import { getEnv } from './env';
-import { commitAll } from './git';
 import { detectCsvFormat, parseCsvStatement } from './csv';
 import { guessPaymentMode } from './payment-modes';
 import {
@@ -61,18 +60,18 @@ export async function ensureConfig(root: string): Promise<void> {
 }
 
 async function initializeConfig(root: string): Promise<void> {
-	let changed = false;
-	for (const key of ['app', 'categories', 'paymentModes'] as const) {
-		const file = path.join(root, 'config', files[key]);
-		if (!(await pathExists(file))) {
-			await writeJsonFile(file, defaults[key]);
-			changed = true;
+	const changed = await withRepoWriteLock(root, async () => {
+		let wrote = false;
+		for (const key of ['app', 'categories', 'paymentModes'] as const) {
+			const file = path.join(root, 'config', files[key]);
+			if (!(await pathExists(file))) {
+				await writeJsonFile(file, defaults[key]);
+				wrote = true;
+			}
 		}
-	}
-	if (changed) {
-		await syncProjectOutputs(root);
-		await commitAll(root, 'data: initialize configuration');
-	}
+		return wrote;
+	});
+	if (changed) await commitWithProjectOutputs(root, 'data: initialize configuration');
 }
 
 export async function readConfig(root = getEnv().dataRepoPath): Promise<DataConfig> {
@@ -89,9 +88,10 @@ export async function readConfig(root = getEnv().dataRepoPath): Promise<DataConf
 
 export async function saveAppName(name: string, root = getEnv().dataRepoPath): Promise<void> {
 	if (!name.trim()) throw new Error('config_invalid');
-	await writeJsonFile(path.join(root, 'config/app.json'), { name: name.trim() });
-	await syncProjectOutputs(root);
-	await commitAll(root, 'data: update app name');
+	await withRepoWriteLock(root, () =>
+		writeJsonFile(path.join(root, 'config/app.json'), { name: name.trim() })
+	);
+	await commitWithProjectOutputs(root, 'data: update app name');
 }
 
 async function isUsed(
@@ -180,7 +180,8 @@ export async function mutateConfig(
 					...(collection === 'categories' ? { kind: input.kind as Category['kind'] } : {})
 				}
 			];
-	await writeJsonFile(path.join(root, 'config', files[collection]), next);
-	await syncProjectOutputs(root);
-	await commitAll(root, `data: update ${collection}`);
+	await withRepoWriteLock(root, () =>
+		writeJsonFile(path.join(root, 'config', files[collection]), next)
+	);
+	await commitWithProjectOutputs(root, `data: update ${collection}`);
 }

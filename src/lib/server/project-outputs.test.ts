@@ -273,3 +273,42 @@ it('reuses SumUp fee category, payment mode guessing, and exclusion rules on imp
 	expect(committed).not.toContain(cancelledTx.id);
 	expect((await git(root, ['status', '--porcelain'])).stdout).toBe('');
 });
+
+it('keeps every commit snapshot consistent when an allocation races with another update', async () => {
+	const project = await createProject({ name: 'Race' }, root);
+	const cash = await createAccount({ name: 'Cash', source: 'manual' }, root);
+	const tx = await createManualTransaction(
+		cash.id,
+		{ date: '2026-10-03', amount_cents: 1200, label: 'Ticket' },
+		root
+	);
+
+	await Promise.all([
+		saveAppName('Concurrent App', root),
+		setTransactionAllocations(
+			{ account_id: cash.id, transaction_id: tx.id },
+			[{ project_id: project.id, amount_cents: 1200, note: 'Concurrent' }],
+			root
+		)
+	]);
+
+	const commits = (await git(root, ['rev-list', 'HEAD'])).stdout.split('\n');
+	for (const sha of commits) {
+		const accountShow = await git(root, ['show', `${sha}:accounts/${cash.id}/account.json`]).catch(
+			() => null
+		);
+		const csvShow = await git(root, ['show', `${sha}:outputs/projects/${project.id}.csv`]).catch(
+			() => null
+		);
+		if (!accountShow || !csvShow) continue;
+		const accountFile = JSON.parse(accountShow.stdout) as {
+			transactions?: { id: string; allocations?: { project_id: string }[] }[];
+		};
+		const allocated = accountFile.transactions?.some(
+			(item) =>
+				item.id === tx.id && item.allocations?.some((alloc) => alloc.project_id === project.id)
+		);
+		expect(csvShow.stdout.includes(tx.id)).toBe(Boolean(allocated));
+	}
+	expect((await git(root, ['status', '--porcelain'])).stdout).toBe('');
+});

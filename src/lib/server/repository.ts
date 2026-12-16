@@ -20,7 +20,7 @@ import {
 	readStoredAccount,
 	type StoredAccountFile
 } from '#lib/server/account-transactions.ts';
-import { syncProjectOutputs } from '#lib/server/project-outputs.ts';
+import { commitWithProjectOutputs, withRepoWriteLock } from '#lib/server/project-outputs.ts';
 import { pendingReplacementDistance } from '#lib/server/pending-transactions.ts';
 import {
 	normalizeCsvAccountSettings,
@@ -29,7 +29,7 @@ import {
 import { ensureConfig, readConfig } from './config';
 import { detectCsvFormat, parseCsvStatement } from './csv';
 import { getEnv } from './env';
-import { commitAll, ensureGitRepo } from './git';
+import { ensureGitRepo } from './git';
 import {
 	getStatementCheckpoint,
 	listCsvStatements,
@@ -63,17 +63,9 @@ export interface TransactionRef {
 }
 
 const ACCOUNT_SOURCES: AccountSource[] = ['csv', 'manual'];
-const accountWrites = new Map<string, Promise<unknown>>();
 
-async function withAccountWrite<T>(root: string, write: () => Promise<T>): Promise<T> {
-	const key = path.resolve(root);
-	const pending = (accountWrites.get(key)?.catch(() => undefined) ?? Promise.resolve()).then(write);
-	accountWrites.set(key, pending);
-	try {
-		return await pending;
-	} finally {
-		if (accountWrites.get(key) === pending) accountWrites.delete(key);
-	}
+function withAccountWrite<T>(root: string, write: () => Promise<T>): Promise<T> {
+	return withRepoWriteLock(root, write);
 }
 
 async function repoRoot(root?: string): Promise<string> {
@@ -120,8 +112,7 @@ function entityFilePath(root: string, dir: 'projects' | 'third-parties', id: str
 }
 
 async function commitData(root: string, message: string): Promise<void> {
-	await syncProjectOutputs(root);
-	await commitAll(root, message);
+	await commitWithProjectOutputs(root, message);
 }
 
 async function writeAccountJson(file: StoredAccountFile, withAnnotations = false): Promise<void> {
@@ -568,7 +559,7 @@ export async function createProject(
 		name: input.name.trim(),
 		description: input.description?.trim() || undefined
 	};
-	await writeJsonFile(entityFilePath(repo, 'projects', id), project);
+	await withRepoWriteLock(repo, () => writeJsonFile(entityFilePath(repo, 'projects', id), project));
 	await commitData(repo, `data: create project ${id}`);
 	return project;
 }
@@ -600,7 +591,7 @@ export async function updateProject(
 			patch.description === undefined ? project.description : patch.description.trim() || undefined,
 		budgets: patch.budgets === undefined ? project.budgets : await validBudgets(repo, patch.budgets)
 	};
-	await writeJsonFile(entityFilePath(repo, 'projects', id), next);
+	await withRepoWriteLock(repo, () => writeJsonFile(entityFilePath(repo, 'projects', id), next));
 	await commitData(repo, `data: update project ${id}`);
 	return next;
 }
@@ -619,7 +610,7 @@ export async function deleteProject(id: string, root?: string): Promise<void> {
 		}
 		if (changed) await writeStoredAccount(repo, file);
 	}
-	await removeFile(entityFilePath(repo, 'projects', id));
+	await withRepoWriteLock(repo, () => removeFile(entityFilePath(repo, 'projects', id)));
 	await commitData(repo, `data: delete project ${id}`);
 }
 
@@ -659,7 +650,9 @@ export async function createThirdParty(
 		name: input.name.trim(),
 		aliases: input.aliases?.map((alias) => alias.trim()).filter(Boolean) ?? []
 	};
-	await writeJsonFile(entityFilePath(repo, 'third-parties', id), party);
+	await withRepoWriteLock(repo, () =>
+		writeJsonFile(entityFilePath(repo, 'third-parties', id), party)
+	);
 	await commitData(repo, `data: create third party ${id}`);
 	return party;
 }
@@ -680,7 +673,9 @@ export async function updateThirdParty(
 				? party.aliases
 				: patch.aliases.map((alias) => alias.trim()).filter(Boolean)
 	};
-	await writeJsonFile(entityFilePath(repo, 'third-parties', id), next);
+	await withRepoWriteLock(repo, () =>
+		writeJsonFile(entityFilePath(repo, 'third-parties', id), next)
+	);
 	await commitData(repo, `data: update third party ${id}`);
 	return next;
 }
@@ -688,7 +683,7 @@ export async function updateThirdParty(
 export async function deleteThirdParty(id: string, root?: string): Promise<void> {
 	const repo = await repoRoot(root);
 	if (!(await readThirdPartyFile(repo, id))) throw new Error('Third party not found');
-	await removeFile(entityFilePath(repo, 'third-parties', id));
+	await withRepoWriteLock(repo, () => removeFile(entityFilePath(repo, 'third-parties', id)));
 	await commitData(repo, `data: delete third party ${id}`);
 }
 

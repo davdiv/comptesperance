@@ -12,8 +12,8 @@ import {
 import { canUploadCsv, requireWrite, type SessionUser } from '#lib/server/auth.ts';
 import { selectBalanceAnchor } from '#lib/server/balances.ts';
 import { autoCsvAccount, importIdentity } from '#lib/server/csv-accounts.ts';
-import { commitAll, git } from '#lib/server/git.ts';
-import { syncProjectOutputs } from '#lib/server/project-outputs.ts';
+import { git } from '#lib/server/git.ts';
+import { commitWithProjectOutputs } from '#lib/server/project-outputs.ts';
 import {
 	ensureDataRepo,
 	listStoredAccounts,
@@ -117,8 +117,7 @@ async function importStatement(
 		if (
 			(await git(repo, ['--literal-pathspecs', 'status', '--porcelain', '--', relative])).stdout
 		) {
-			await syncProjectOutputs(repo);
-			await commitAll(repo, commitMessage);
+			await commitWithProjectOutputs(repo, commitMessage);
 		}
 		return { path: relative, format, transactions: 0, errors: [], duplicate: true };
 	};
@@ -176,8 +175,7 @@ async function importStatement(
 		throw err;
 	});
 	if (!created) return duplicateResult(name);
-	await syncProjectOutputs(repo);
-	await commitAll(repo, commitMessage);
+	await commitWithProjectOutputs(repo, commitMessage);
 	return {
 		path: path.relative(repo, target),
 		format,

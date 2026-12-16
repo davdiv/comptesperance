@@ -7,6 +7,7 @@ import {
 	listThirdPartiesInRoot,
 	loadAccountData
 } from '#lib/server/account-transactions.ts';
+import { commitAll } from '#lib/server/git.ts';
 import {
 	readJsonFile,
 	readTextFile,
@@ -43,19 +44,28 @@ export interface ProjectCsvRow {
 	note: string;
 }
 
-const syncQueue = new Map<string, Promise<void>>();
+const repoWriteQueue = new Map<string, Promise<unknown>>();
+
+export async function withRepoWriteLock<T>(root: string, fn: () => Promise<T>): Promise<T> {
+	const key = path.resolve(root);
+	const pending = (repoWriteQueue.get(key)?.catch(() => undefined) ?? Promise.resolve()).then(fn);
+	repoWriteQueue.set(key, pending);
+	try {
+		return await pending;
+	} finally {
+		if (repoWriteQueue.get(key) === pending) repoWriteQueue.delete(key);
+	}
+}
 
 export async function syncProjectOutputs(root: string): Promise<void> {
-	const key = path.resolve(root);
-	const pending = (syncQueue.get(key)?.catch(() => undefined) ?? Promise.resolve()).then(() =>
-		regenerateProjectOutputs(root)
-	);
-	syncQueue.set(key, pending);
-	try {
-		await pending;
-	} finally {
-		if (syncQueue.get(key) === pending) syncQueue.delete(key);
-	}
+	await withRepoWriteLock(root, () => regenerateProjectOutputs(root));
+}
+
+export async function commitWithProjectOutputs(root: string, message: string): Promise<boolean> {
+	return withRepoWriteLock(root, async () => {
+		await regenerateProjectOutputs(root);
+		return commitAll(root, message);
+	});
 }
 
 export function formatCentsEur(cents: number): string {
