@@ -193,6 +193,8 @@
 	"stripe_sync_confirm_only": "Synchroniser seulement",
 	"account_stripe_key_name": "Nom de la clé d'API Stripe",
 	"account_stripe_key_name_help": "Nom de la clé dans le fichier secret STRIPE_API_KEYS_FILE, choisi librement. La clé elle-même n'est jamais enregistrée ici.",
+	"account_stripe_sync_groups": "Groupes autorisés à synchroniser avec l'API Stripe",
+	"account_stripe_sync_groups_help": "Noms des groupes Authelia, un par ligne ou séparés par des virgules. Les membres ayant un accès en lecture peuvent lancer une synchronisation avec l'API Stripe sans passer en mode édition.",
 	"import_stripe_currency": "Les montants Stripe doivent être convertis en EUR ({currency} trouvé).",
 	"import_missing_date": "Le CSV ne contient aucune date de relevé ou d’opération valide.",
 	"import_filename_conflict": "Un autre relevé porte déjà ce nom de fichier généré.",

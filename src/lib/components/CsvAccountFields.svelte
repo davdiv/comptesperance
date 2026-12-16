@@ -9,7 +9,7 @@
 </script>
 
 {#snippet listField(
-	name: 'sumup_emails' | 'stripe_descriptors' | 'upload_groups',
+	name: 'sumup_emails' | 'stripe_descriptors' | 'stripe_sync_groups' | 'upload_groups',
 	label: string,
 	help: string
 )}
@@ -50,6 +50,11 @@
 			<input name="stripe_key_name" value={settings?.stripe_key_name ?? ''} class="control" />
 			<span class="text-xs text-stone-600">{m.account_stripe_key_name_help()}</span>
 		</label>
+		{@render listField(
+			'stripe_sync_groups',
+			m.account_stripe_sync_groups(),
+			m.account_stripe_sync_groups_help()
+		)}
 	{/if}
 	{@render listField('upload_groups', m.account_upload_groups(), m.account_upload_groups_help())}
 </fieldset>

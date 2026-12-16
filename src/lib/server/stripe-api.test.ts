@@ -331,14 +331,23 @@ it('keeps the ids of rows imported from a payments export', async () => {
 	expect(result.updated + result.unchanged).toBe(10);
 });
 
-it('syncs from the account page, for writers only', async () => {
+it('syncs from the account page, for writers and sync groups', async () => {
 	vi.stubEnv('DATA_REPO_PATH', root);
 	vi.stubEnv('CACHE_DB_PATH', path.join(root, 'cache.sqlite'));
 	vi.stubEnv('AUTH_READONLY_GROUP', 'comptes-readonly');
 	vi.stubEnv('STRIPE_API_KEYS_FILE', keysFile);
 	vi.stubGlobal('fetch', stripeApi({}).fetch);
 	try {
-		const { id } = await stripeAccount();
+		const { id } = await createAccount(
+			{
+				name: 'Stripe',
+				source: 'csv',
+				csv_format: 'stripe',
+				stripe_key_name: 'main',
+				stripe_sync_groups: ['syncers']
+			},
+			root
+		);
 		const other = await stripeAccount('Without key', null);
 		await writeKeys({ main: 'rk_test_1' });
 		const user = writer();
@@ -379,7 +388,12 @@ it('syncs from the account page, for writers only', async () => {
 		expect(missing.html).not.toContain('action="?/stripe_sync"');
 		const reader = session('comptes-readonly');
 		expect((await page(id, null, reader)).data?.stripeSync).toBeUndefined();
-		await expect(sync({}, reader)).rejects.toMatchObject({ status: 403 });
+		expect(await sync({}, reader)).toMatchObject({ status: 403 });
+		const member = session('comptes-readonly, syncers');
+		const memberPage = await page(id, null, member);
+		expect(memberPage.data?.stripeSync).toEqual({ keyConfigured: true, keyName: 'main' });
+		expect(memberPage.data?.csvSettings).toBeUndefined();
+		expect(memberPage.html).toContain('action="?/stripe_sync"');
 
 		const preview = await sync();
 		expect(preview.syncConfirmation).toMatchObject({
@@ -395,7 +409,7 @@ it('syncs from the account page, for writers only', async () => {
 
 		expect(synced.html).toContain(m.import_success({ added: 12, updated: 0, unchanged: 0 }));
 
-		const again = await sync();
+		const again = await sync({}, member);
 		expect(again.sync).toMatchObject({ path: null, unchanged: 12 });
 		expect((await page(id, again)).html).toContain(m.stripe_sync_up_to_date({ unchanged: 12 }));
 	} finally {

@@ -24,6 +24,9 @@ describe('write authorization', () => {
 	for (const [path, route] of Object.entries(routes)) {
 		if (path === '/src/routes/import/+page.server.ts') continue;
 		for (const [name, action] of Object.entries(route.actions ?? {})) {
+			// Authorized per account through its sync groups, tested in stripe-api.test.ts.
+			if (path === '/src/routes/accounts/[account_id]/+page.server.ts' && name === 'stripe_sync')
+				continue;
 			it(`${path} ${name} denies read-only users with 403 before doing work`, async () => {
 				try {
 					await action({
