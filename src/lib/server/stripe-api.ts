@@ -1,7 +1,8 @@
 import path from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { m } from '#lib/paraglide/messages.js';
-import type { SessionUser } from '#lib/server/auth.ts';
+import { canSyncStripe, type SessionUser } from '#lib/server/auth.ts';
+import { error } from '@sveltejs/kit';
 import { getEnv } from '#lib/server/env.ts';
 import { importCsvFile } from '#lib/server/importer.ts';
 import { readStoredAccountById } from '#lib/server/repository.ts';
@@ -180,6 +181,8 @@ export async function syncStripeAccount(accountId: string, options: StripeSyncOp
 	const stored = await readStoredAccountById(accountId, options.root);
 	if (!stored || stored.account.source !== 'csv') throw new Error(m.import_invalid_account());
 	if (stored.account.csv_format !== 'stripe') throw new Error(m.import_wrong_format());
+	if (options.user && !canSyncStripe(options.user, stored.account))
+		error(403, m.import_forbidden());
 	const keyName = stored.account.stripe_key_name?.trim();
 	const key =
 		keyName &&

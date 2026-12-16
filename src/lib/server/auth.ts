@@ -75,3 +75,12 @@ export function canUploadCsv(user: SessionUser, account: Account): boolean {
 		(user.canWrite || !!account.upload_groups?.some((group) => user.groups.includes(group)))
 	);
 }
+
+/** Whether the user can run a Stripe API sync of the account: writers, or members of its sync groups. */
+export function canSyncStripe(user: SessionUser, account: Account): boolean {
+	return (
+		account.source === 'csv' &&
+		account.csv_format === 'stripe' &&
+		(user.canWrite || !!account.stripe_sync_groups?.some((group) => user.groups.includes(group)))
+	);
+}

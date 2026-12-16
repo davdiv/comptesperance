@@ -10,7 +10,7 @@ import {
 	type ParsedCsvStatement
 } from '#lib/server/csv/index.ts';
 import { detectStripeSnapshot } from '#lib/server/csv/stripe-snapshot.ts';
-import { canUploadCsv, requireWrite, type SessionUser } from '#lib/server/auth.ts';
+import { canSyncStripe, canUploadCsv, requireWrite, type SessionUser } from '#lib/server/auth.ts';
 import { selectBalanceAnchor } from '#lib/server/balances.ts';
 import { addedIdentifiers, autoCsvAccount, importIdentity } from '#lib/server/csv-accounts.ts';
 import { git } from '#lib/server/git.ts';
@@ -97,7 +97,8 @@ async function importStatement(
 	const accounts = (await listStoredAccounts(repo)).filter(
 		({ account }) => account.source === 'csv'
 	);
-	const canUpload = ({ account }: StoredAccountFile) => !user || canUploadCsv(user, account);
+	const canUpload = ({ account }: StoredAccountFile) =>
+		!user || (stripeSnapshot ? canSyncStripe(user, account) : canUploadCsv(user, account));
 	const requireUpload = (allowed: boolean) => {
 		if (!allowed) error(403, m.import_forbidden());
 	};
