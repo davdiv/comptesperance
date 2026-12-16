@@ -268,14 +268,16 @@ function resolveManualTransaction(
 	return {
 		account_id: accountFile.account.id,
 		id: transaction.id,
-		date: transaction.date,
+		date: transaction.date ?? '',
 		value_date: transaction.value_date,
-		amount_cents: Math.round(transaction.amount_cents),
-		label: transaction.label,
+		amount_cents: Number.isFinite(transaction.amount_cents)
+			? Math.round(transaction.amount_cents)
+			: 0,
+		label: transaction.label ?? '',
 		description: transaction.description,
 		record_type: transaction.record_type ?? 'manual',
 		status: transaction.status,
-		raw: [transaction.label, transaction.description ?? ''],
+		raw: [transaction.label ?? '', transaction.description ?? ''],
 		attributes: {},
 		source: 'manual',
 		source_files: [],
