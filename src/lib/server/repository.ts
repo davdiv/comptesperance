@@ -13,6 +13,14 @@ import type {
 	ThirdParty,
 	TransactionAnnotation
 } from '#lib/types.ts';
+import {
+	listProjectsInRoot,
+	listStoredAccountsInRoot,
+	listThirdPartiesInRoot,
+	readStoredAccount,
+	type StoredAccountFile
+} from '#lib/server/account-transactions.ts';
+import { syncProjectOutputs } from '#lib/server/project-outputs.ts';
 import { pendingReplacementDistance } from '#lib/server/pending-transactions.ts';
 import {
 	normalizeCsvAccountSettings,
@@ -30,7 +38,6 @@ import {
 	statementCheckpointKey
 } from './statement-checkpoints';
 import {
-	listDirectoryNames,
 	listFilesRecursive,
 	pathExists,
 	readBinaryFile,
@@ -42,9 +49,7 @@ import {
 	writeJsonFile
 } from './store';
 
-export interface StoredAccountFile extends AccountFile {
-	dir: string;
-}
+export type { StoredAccountFile };
 
 export interface DocumentInfo {
 	path: string;
@@ -115,35 +120,8 @@ function entityFilePath(root: string, dir: 'projects' | 'third-parties', id: str
 }
 
 async function commitData(root: string, message: string): Promise<void> {
+	await syncProjectOutputs(root);
 	await commitAll(root, message);
-}
-
-async function readStoredAccount(root: string, id: string): Promise<StoredAccountFile | null> {
-	const dir = safeJoin(root, 'accounts', id);
-	const accountPath = path.join(dir, 'account.json');
-	if (!(await pathExists(accountPath))) return null;
-	const parsed = await readJsonFile<AccountFile | null>(accountPath, null);
-	if (!parsed?.account) return null;
-	const account = parsed.account;
-	account.id = account.id || id;
-	const file: StoredAccountFile = {
-		account,
-		dir,
-		transactions: parsed.transactions ?? [],
-		checkpoints: parsed.checkpoints ?? [],
-		reference_checkpoint: parsed.reference_checkpoint,
-		ignored_statement_checkpoints: parsed.ignored_statement_checkpoints ?? [],
-		...(parsed.statement_date_formats
-			? { statement_date_formats: parsed.statement_date_formats }
-			: {})
-	};
-	if (account.source === 'csv') {
-		file.annotations = await readJsonFile<Record<string, TransactionAnnotation>>(
-			path.join(dir, 'annotations.json'),
-			{}
-		);
-	}
-	return file;
 }
 
 async function writeAccountJson(file: StoredAccountFile, withAnnotations = false): Promise<void> {
@@ -212,12 +190,7 @@ function storeAnnotation(file: StoredAccountFile, id: string, annotation: Transa
 }
 
 export async function listStoredAccounts(root?: string): Promise<StoredAccountFile[]> {
-	const repo = await repoRoot(root);
-	const ids = await listDirectoryNames(path.join(repo, 'accounts'));
-	const accounts = await Promise.all(ids.map((id) => readStoredAccount(repo, id)));
-	return accounts
-		.filter((account): account is StoredAccountFile => account !== null)
-		.sort((a, b) => a.account.name.localeCompare(b.account.name));
+	return listStoredAccountsInRoot(await repoRoot(root));
 }
 
 export async function readStoredAccountById(
@@ -565,19 +538,7 @@ async function readProjectFile(root: string, id: string): Promise<Project | null
 }
 
 export async function listProjects(root?: string): Promise<Project[]> {
-	const repo = await repoRoot(root);
-	const files = await listFilesRecursive(path.join(repo, 'projects'), (name) =>
-		name.endsWith('.json')
-	);
-	const projects = await Promise.all(
-		files.map(async (file) => {
-			const project = await readJsonFile<Project | null>(path.join(repo, 'projects', file), null);
-			return project;
-		})
-	);
-	return projects
-		.filter((project): project is Project => project !== null)
-		.sort((a, b) => a.name.localeCompare(b.name));
+	return listProjectsInRoot(await repoRoot(root));
 }
 
 export async function readProject(id: string, root?: string): Promise<Project | null> {
@@ -668,18 +629,7 @@ async function readThirdPartyFile(root: string, id: string): Promise<ThirdParty 
 }
 
 export async function listThirdParties(root?: string): Promise<ThirdParty[]> {
-	const repo = await repoRoot(root);
-	const files = await listFilesRecursive(path.join(repo, 'third-parties'), (name) =>
-		name.endsWith('.json')
-	);
-	const parties = await Promise.all(
-		files.map((file) =>
-			readJsonFile<ThirdParty | null>(path.join(repo, 'third-parties', file), null)
-		)
-	);
-	return parties
-		.filter((party): party is ThirdParty => party !== null)
-		.sort((a, b) => a.name.localeCompare(b.name));
+	return listThirdPartiesInRoot(await repoRoot(root));
 }
 
 export async function readThirdParty(id: string, root?: string): Promise<ThirdParty | null> {

@@ -1,34 +1,18 @@
-import { defaultCategory } from './transaction-defaults';
 import { mkdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { renameSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import type {
-	ManualTransaction,
-	ParsedTransaction,
-	TransactionAnnotation,
-	PaymentMode
-} from '#lib/types.ts';
-import { detectCsvFormat, parseCsvStatement } from './csv';
-import { guessPaymentMode } from './payment-modes';
-import { enrichSumupSales } from './csv/sumup';
+import { loadAccountData, type ResolvedTransaction } from '#lib/server/account-transactions.ts';
 import { readConfig } from './config';
 import { getEnv } from './env';
 import { statusFingerprint } from './git';
-import {
-	listCsvStatements,
-	statementCheckpointKey,
-	toStatementBalanceCheckpoint
-} from '#lib/server/statement-checkpoints.ts';
 import {
 	ensureDataRepo,
 	listDocuments,
 	listProjects,
 	listStoredAccounts,
-	listThirdParties,
-	type StoredAccountFile
+	listThirdParties
 } from './repository';
-import { readTextFile, safeJoin } from './store';
 
 let database: DatabaseSync | null = null;
 let databasePath: string | null = null;
@@ -211,110 +195,24 @@ async function fillDatabase(db: DatabaseSync, root: string, fingerprint: string)
 			accountFile.reference_checkpoint ?? null
 		);
 
-		for (const checkpoint of accountFile.checkpoints ?? []) {
+		const { checkpoints, transactions, issues } = await loadAccountData(accountFile, config);
+		for (const checkpoint of checkpoints) {
 			insertCheckpoint.run(
 				account.id,
 				checkpoint.id,
 				checkpoint.date,
 				checkpoint.balance_cents,
-				'manual',
+				checkpoint.source,
 				checkpoint.note ?? null,
-				null,
-				0
+				checkpoint.statement_file ?? null,
+				Number(Boolean(checkpoint.ignored))
 			);
 		}
-
-		for (const transaction of accountFile.transactions ?? []) {
-			insertTransaction.run(...manualTransactionValues(accountFile, transaction));
+		for (const issue of issues) {
+			insertIssue.run(issue.account_id, issue.source_file, issue.message);
 		}
-		if (account.source === 'manual') continue;
-
-		const statementFiles = await listCsvStatements(accountFile.dir);
-		const byId = new Map<string, { transaction: ParsedTransaction; sourceFiles: Set<string> }>();
-		const statementCheckpointKeys = new Set<string>();
-		for (const relativeFile of statementFiles) {
-			const fullPath = safeJoin(accountFile.dir, 'statements', relativeFile);
-			try {
-				const content = await readTextFile(fullPath);
-				const format = detectCsvFormat(content);
-				if (!format) {
-					insertIssue.run(account.id, relativeFile, 'Unsupported CSV format.');
-					continue;
-				}
-				const parsed = parseCsvStatement(content, format, {
-					ccpDateFormat: accountFile.statement_date_formats?.[relativeFile]
-				});
-				const checkpoint = toStatementBalanceCheckpoint(
-					parsed,
-					relativeFile,
-					content,
-					accountFile.ignored_statement_checkpoints
-				);
-				if (checkpoint) {
-					statementCheckpointKeys.add(statementCheckpointKey(content));
-					insertCheckpoint.run(
-						account.id,
-						checkpoint.id,
-						checkpoint.date,
-						checkpoint.balance_cents,
-						checkpoint.source,
-						null,
-						checkpoint.statement_file ?? null,
-						Number(checkpoint.ignored)
-					);
-				}
-				for (const error of parsed.errors) {
-					insertIssue.run(account.id, relativeFile, error);
-				}
-				for (const transaction of parsed.transactions) {
-					const existing = byId.get(transaction.id);
-					if (existing) existing.sourceFiles.add(relativeFile);
-					else {
-						byId.set(transaction.id, {
-							transaction,
-							sourceFiles: new Set([relativeFile])
-						});
-					}
-				}
-			} catch (error) {
-				insertIssue.run(
-					account.id,
-					relativeFile,
-					error instanceof Error ? error.message : String(error)
-				);
-			}
-		}
-
-		for (const id of Object.keys(accountFile.annotations ?? {})) {
-			if (!byId.has(id)) {
-				insertIssue.run(
-					account.id,
-					'annotations.json',
-					`Annotation references unknown transaction ${id}.`
-				);
-			}
-		}
-		for (const key of accountFile.ignored_statement_checkpoints ?? []) {
-			if (!statementCheckpointKeys.has(key)) {
-				insertIssue.run(
-					account.id,
-					'account.json',
-					`Ignored statement checkpoint ${key} does not match any statement.`
-				);
-			}
-		}
-
-		enrichSumupSales([...byId.values()].map((item) => item.transaction));
-		for (const { transaction, sourceFiles } of byId.values()) {
-			insertTransaction.run(
-				...csvTransactionValues(
-					accountFile,
-					transaction,
-					[...sourceFiles].sort(),
-					config.paymentModes,
-					defaultCategory(transaction, config.categories)
-				)
-			);
+		for (const transaction of transactions) {
+			insertTransaction.run(...transactionValues(transaction));
 		}
 	}
 
@@ -360,17 +258,9 @@ async function fillDatabase(db: DatabaseSync, root: string, fingerprint: string)
 	}
 }
 
-function csvTransactionValues(
-	accountFile: StoredAccountFile,
-	transaction: ParsedTransaction,
-	sourceFiles: string[],
-	modes: PaymentMode[],
-	feeCategory?: string
-): (string | number | null)[] {
-	const annotation: TransactionAnnotation | undefined = accountFile.annotations?.[transaction.id];
-	const excluded = annotation?.excluded ?? transaction.excluded;
+function transactionValues(transaction: ResolvedTransaction): (string | number | null)[] {
 	return [
-		accountFile.account.id,
+		transaction.account_id,
 		transaction.id,
 		transaction.date,
 		transaction.value_date ?? null,
@@ -381,49 +271,17 @@ function csvTransactionValues(
 		transaction.status ?? null,
 		JSON.stringify(transaction.raw),
 		JSON.stringify(transaction.attributes ?? {}),
-		'csv',
-		JSON.stringify(sourceFiles),
-		annotation?.third_party_id ?? null,
-		annotation?.notes ?? '',
-		annotation?.category_id ?? (transaction.record_type === 'fee' ? (feeCategory ?? '') : ''),
-		annotation?.payment_mode_id ?? guessPaymentMode(transaction, modes),
-		JSON.stringify(annotation?.allocations ?? []),
-		annotation?.transfer_id ?? null,
-		JSON.stringify(annotation?.evidence ?? []),
-		excluded ? 1 : 0,
-		annotation?.category_id === undefined ? 1 : 0,
-		annotation?.payment_mode_id === undefined ? 1 : 0
-	];
-}
-
-function manualTransactionValues(
-	accountFile: StoredAccountFile,
-	transaction: ManualTransaction
-): (string | number | null)[] {
-	const excluded = transaction.excluded ?? false;
-	return [
-		accountFile.account.id,
-		transaction.id,
-		transaction.date,
-		transaction.value_date ?? null,
-		Math.round(transaction.amount_cents),
-		transaction.label,
-		transaction.description ?? null,
-		transaction.record_type ?? 'manual',
-		transaction.status ?? null,
-		JSON.stringify([transaction.label, transaction.description ?? '']),
-		'{}',
-		'manual',
-		'[]',
-		transaction.third_party_id ?? null,
-		transaction.notes ?? '',
-		transaction.category_id ?? '',
-		transaction.payment_mode_id ?? '',
-		JSON.stringify(transaction.allocations ?? []),
-		transaction.transfer_id ?? null,
-		JSON.stringify(transaction.evidence ?? []),
-		excluded ? 1 : 0,
-		0,
-		0
+		transaction.source,
+		JSON.stringify(transaction.source_files),
+		transaction.third_party_id,
+		transaction.notes,
+		transaction.category_id,
+		transaction.payment_mode_id,
+		JSON.stringify(transaction.allocations),
+		transaction.transfer_id,
+		JSON.stringify(transaction.evidence),
+		transaction.excluded ? 1 : 0,
+		transaction.category_is_guessed ? 1 : 0,
+		transaction.payment_mode_is_guessed ? 1 : 0
 	];
 }
