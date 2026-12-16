@@ -388,7 +388,7 @@ it('syncs from the account page, for writers and sync groups', async () => {
 		expect(missing.html).not.toContain('action="?/stripe_sync"');
 		const reader = session('comptes-readonly');
 		expect((await page(id, null, reader)).data?.stripeSync).toBeUndefined();
-		expect(await sync({}, reader)).toMatchObject({ status: 403 });
+		await expect(sync({}, reader)).rejects.toMatchObject({ status: 403 });
 		const member = session('comptes-readonly, syncers');
 		const memberPage = await page(id, null, member);
 		expect(memberPage.data?.stripeSync).toEqual({ keyConfigured: true, keyName: 'main' });

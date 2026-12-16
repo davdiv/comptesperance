@@ -132,6 +132,8 @@ export const actions: Actions = {
 		return { ok: true };
 	},
 	stripe_sync: async ({ request, locals, params }) => {
+		const stored = await readStoredAccountById(params.account_id);
+		if (!stored || !canSyncStripe(locals.user, stored.account)) error(403, m.import_forbidden());
 		const form = await request.formData();
 		const confirm = form.get('confirm');
 		try {
