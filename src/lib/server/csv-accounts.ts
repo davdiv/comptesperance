@@ -58,6 +58,7 @@ export function readCsvAccountFields(form: FormData): CsvAccountSettings {
 		sumup_emails: list('sumup_emails'),
 		stripe_descriptors: list('stripe_descriptors', /\n/),
 		stripe_key_name: String(form.get('stripe_key_name') ?? ''),
+		stripe_sync_groups: list('stripe_sync_groups'),
 		upload_groups: list('upload_groups')
 	};
 }

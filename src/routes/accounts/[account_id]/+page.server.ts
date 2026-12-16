@@ -2,7 +2,7 @@ import { transactionFilterState } from '#lib/server/transaction-list.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { error, fail, isHttpError } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
-import { canUploadCsv, requireWrite } from '#lib/server/auth.ts';
+import { canSyncStripe, canUploadCsv, requireWrite } from '#lib/server/auth.ts';
 import { readCsvAccountFields } from '#lib/server/csv-accounts.ts';
 import { ImportConfirmationRequired } from '#lib/server/importer.ts';
 import { hasStripeApiKey, syncStripeAccount } from '#lib/server/stripe-api.ts';
@@ -45,11 +45,12 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 						sumup_emails: stored.account.sumup_emails,
 						stripe_descriptors: stored.account.stripe_descriptors,
 						stripe_key_name: stored.account.stripe_key_name,
+						stripe_sync_groups: stored.account.stripe_sync_groups,
 						upload_groups: stored.account.upload_groups
 					}
 				: undefined,
 		stripeSync:
-			stored && locals.user.canWrite && stored.account.csv_format === 'stripe'
+			stored && canSyncStripe(locals.user, stored.account)
 				? {
 						keyName: stored.account.stripe_key_name,
 						keyConfigured:
@@ -131,7 +132,6 @@ export const actions: Actions = {
 		return { ok: true };
 	},
 	stripe_sync: async ({ request, locals, params }) => {
-		requireWrite(locals.user);
 		const form = await request.formData();
 		const confirm = form.get('confirm');
 		try {
