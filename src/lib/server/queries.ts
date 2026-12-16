@@ -13,7 +13,7 @@ import type {
 	Project,
 	BalanceCheckpoint
 } from '#lib/types.ts';
-import { calculateBalance, type BalanceResult } from './balances';
+import { calculateBalance, summarizeProjectAllocations, type BalanceResult } from './balances';
 import { getDatabase } from './cache';
 import { listDocuments } from './repository';
 
@@ -440,21 +440,15 @@ export async function getProjectDetails(
 		byAccount.set(allocation.account_id, account);
 	}
 	const page = visiblePage(allocations, filters, (a) => !!a.transaction?.transfer_id);
+	const totals = summarizeProjectAllocations(
+		allocations.map((allocation) => ({
+			amount_cents: allocation.amount_cents,
+			transfer: Boolean(allocation.transaction?.transfer_id)
+		}))
+	);
 	return {
 		project,
-		total_cents: allocations.reduce((sum, a) => sum + a.amount_cents, 0),
-		incoming_cents: allocations.reduce(
-			(sum, a) => sum + (a.transaction?.transfer_id ? 0 : Math.max(a.amount_cents, 0)),
-			0
-		),
-		outgoing_cents: allocations.reduce(
-			(sum, a) => sum + (a.transaction?.transfer_id ? 0 : Math.min(a.amount_cents, 0)),
-			0
-		),
-		transfer_cents: allocations.reduce(
-			(sum, a) => sum + (a.transaction?.transfer_id ? a.amount_cents : 0),
-			0
-		),
+		...totals,
 		transaction_count: allocations.length,
 		hidden_transfer_count: page.hidden_transfer_count,
 		by_account: [...byAccount.values()]

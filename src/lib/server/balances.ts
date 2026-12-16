@@ -86,3 +86,28 @@ export function calculateBalance(
 		).length
 	};
 }
+
+export interface ProjectAllocationTotals {
+	total_cents: number;
+	incoming_cents: number;
+	outgoing_cents: number;
+	transfer_cents: number;
+}
+
+export function summarizeProjectAllocations(
+	allocations: { amount_cents: number; transfer?: boolean }[]
+): ProjectAllocationTotals {
+	let total_cents = 0;
+	let incoming_cents = 0;
+	let outgoing_cents = 0;
+	let transfer_cents = 0;
+	for (const allocation of allocations) {
+		total_cents += allocation.amount_cents;
+		if (allocation.transfer) transfer_cents += allocation.amount_cents;
+		else {
+			incoming_cents += Math.max(allocation.amount_cents, 0);
+			outgoing_cents += Math.min(allocation.amount_cents, 0);
+		}
+	}
+	return { total_cents, incoming_cents, outgoing_cents, transfer_cents };
+}

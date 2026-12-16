@@ -7,25 +7,32 @@ import { parseCsvStatement } from '#lib/server/csv/index.ts';
 import { git } from '#lib/server/git.ts';
 import { importCsvFile } from '#lib/server/importer.ts';
 import {
+	ACCOUNT_CSV_COLUMNS,
 	PROJECT_CSV_COLUMNS,
 	formatCentsEur,
+	renderAccountCsv,
 	renderProjectCsv,
 	syncProjectOutputs
 } from '#lib/server/project-outputs.ts';
 import {
+	addManualCheckpoint,
 	createAccount,
 	createManualTransaction,
 	createProject,
 	createThirdParty,
+	createTransferGroup,
 	deleteProject,
 	ensureDataRepo,
 	setTransactionAllocations,
+	unlinkTransfer,
 	updateManualTransaction,
 	updateThirdParty,
 	upsertAnnotation
 } from '#lib/server/repository.ts';
 
-const HEADER = PROJECT_CSV_COLUMNS.join(',');
+const PROJECT_HEADER = PROJECT_CSV_COLUMNS.join(',');
+const ACCOUNT_HEADER = ACCOUNT_CSV_COLUMNS.join(',');
+const EMPTY_PROJECT_BALANCE = ',,,0.00,,BALANCE,,,,,,';
 const ccpSample = await readFile(new URL('./csv/testdata/ccp-sample.csv', import.meta.url), 'utf8');
 const sumupSample = await readFile(
 	new URL('./csv/testdata/sumup-sample.csv', import.meta.url),
@@ -43,19 +50,23 @@ afterEach(async () => {
 	await rm(root, { recursive: true, force: true });
 });
 
-async function readOutput(projectId: string): Promise<string> {
+async function readProjectOutput(projectId: string): Promise<string> {
 	return readFile(path.join(root, 'outputs', 'projects', `${projectId}.csv`), 'utf8');
 }
 
-async function listOutputs(): Promise<string[]> {
+async function readAccountOutput(accountId: string): Promise<string> {
+	return readFile(path.join(root, 'outputs', 'accounts', `${accountId}.csv`), 'utf8');
+}
+
+async function listOutputs(kind: 'projects' | 'accounts'): Promise<string[]> {
 	try {
-		return (await readdir(path.join(root, 'outputs', 'projects'))).sort();
+		return (await readdir(path.join(root, 'outputs', kind))).sort();
 	} catch {
 		return [];
 	}
 }
 
-it('formats cents to exact euro decimals and escapes CSV cells', () => {
+it('formats cents to exact euro decimals, renders top balance rows, and escapes CSV cells', () => {
 	expect(formatCentsEur(0)).toBe('0.00');
 	expect(formatCentsEur(-0)).toBe('0.00');
 	expect(formatCentsEur(5)).toBe('0.05');
@@ -63,7 +74,7 @@ it('formats cents to exact euro decimals and escapes CSV cells', () => {
 	expect(formatCentsEur(123456)).toBe('1234.56');
 	expect(formatCentsEur(-9990)).toBe('-99.90');
 
-	const csv = renderProjectCsv([
+	const projectCsv = renderProjectCsv([
 		{
 			date: '2026-10-05',
 			account_id: 'b-account',
@@ -75,6 +86,7 @@ it('formats cents to exact euro decimals and escapes CSV cells', () => {
 			category: 'Achats',
 			payment_mode: 'Carte bancaire',
 			source: 'csv',
+			transfer_id: 'tr_1',
 			note: 'Half split\nsecond line'
 		},
 		{
@@ -88,6 +100,7 @@ it('formats cents to exact euro decimals and escapes CSV cells', () => {
 			category: '',
 			payment_mode: '',
 			source: 'manual',
+			transfer_id: '',
 			note: ''
 		},
 		{
@@ -101,35 +114,127 @@ it('formats cents to exact euro decimals and escapes CSV cells', () => {
 			category: '',
 			payment_mode: '',
 			source: 'manual',
+			transfer_id: '',
 			note: ''
 		}
 	]);
 
-	expect(csv).toBe(
+	expect(projectCsv).toBe(
 		[
-			HEADER,
-			'2026-10-05,a-account,tx-1,5.00,5.00,Earlier id,,,,manual,',
-			'2026-10-05,a-account,tx-2,10.00,10.00,Simple,,,,manual,',
-			'2026-10-05,b-account,tx-2,-25.00,-50.00,"Quote ""A"", comma","Vendor, Inc.",Achats,Carte bancaire,csv,"Half split\nsecond line"'
+			PROJECT_HEADER,
+			',,,-10.00,,BALANCE,,,,,,',
+			'2026-10-05,a-account,tx-1,5.00,5.00,Earlier id,,,,manual,,',
+			'2026-10-05,a-account,tx-2,10.00,10.00,Simple,,,,manual,,',
+			'2026-10-05,b-account,tx-2,-25.00,-50.00,"Quote ""A"", comma","Vendor, Inc.",Achats,Carte bancaire,csv,tr_1,"Half split\nsecond line"'
+		].join('\n') + '\n'
+	);
+
+	const accountCsv = renderAccountCsv(
+		[
+			{
+				date: '2026-10-05',
+				transaction_id: 'tx-2',
+				amount_cents: -2500,
+				label: 'Stage, "main"',
+				third_party: 'Vendor',
+				category: 'Achats',
+				payment_mode: 'Espèces',
+				source: 'manual',
+				transfer_id: 'tr_1',
+				notes: 'Receipt #1'
+			},
+			{
+				date: '2026-10-04',
+				transaction_id: 'tx-1',
+				amount_cents: 1000,
+				label: 'Ticket',
+				third_party: '',
+				category: '',
+				payment_mode: '',
+				source: 'manual',
+				transfer_id: '',
+				notes: ''
+			}
+		],
+		{ current_balance_cents: 8500, current_balance_date: '2026-10-05' }
+	);
+
+	expect(accountCsv).toBe(
+		[
+			ACCOUNT_HEADER,
+			'2026-10-05,,85.00,BALANCE,,,,,,',
+			'2026-10-04,tx-1,10.00,Ticket,,,,manual,,',
+			'2026-10-05,tx-2,-25.00,"Stage, ""main""",Vendor,Achats,Espèces,manual,tr_1,Receipt #1'
 		].join('\n') + '\n'
 	);
 });
 
-it('creates header-only CSV for empty projects and deletes output files when projects are deleted', async () => {
+it('creates header+balance CSV for empty projects and deletes output files when projects are deleted', async () => {
 	const alpha = await createProject({ name: 'Alpha' }, root);
 	const beta = await createProject({ name: 'Beta' }, root);
 
-	expect(await listOutputs()).toEqual(['alpha.csv', 'beta.csv']);
-	expect(await readOutput(alpha.id)).toBe(`${HEADER}\n`);
-	expect((await git(root, ['show', `HEAD:outputs/projects/${alpha.id}.csv`])).stdout).toBe(HEADER);
+	expect(await listOutputs('projects')).toEqual(['alpha.csv', 'beta.csv']);
+	expect(await readProjectOutput(alpha.id)).toBe(`${PROJECT_HEADER}\n${EMPTY_PROJECT_BALANCE}\n`);
+	expect((await git(root, ['show', `HEAD:outputs/projects/${alpha.id}.csv`])).stdout).toBe(
+		`${PROJECT_HEADER}\n${EMPTY_PROJECT_BALANCE}`
+	);
 	expect((await git(root, ['status', '--porcelain'])).stdout).toBe('');
 
 	await deleteProject(alpha.id, root);
-	expect(await listOutputs()).toEqual(['beta.csv']);
+	expect(await listOutputs('projects')).toEqual(['beta.csv']);
 	expect((await git(root, ['status', '--porcelain'])).stdout).toBe('');
 
 	await deleteProject(beta.id, root);
-	expect(await listOutputs()).toEqual([]);
+	expect(await listOutputs('projects')).toEqual([]);
+	expect((await git(root, ['status', '--porcelain'])).stdout).toBe('');
+});
+
+it('generates per-account CSVs with checkpoint-reconciled top balance rows and omits excluded transactions', async () => {
+	const party = await createThirdParty({ name: 'Sound Co' }, root);
+	const cash = await createAccount({ name: 'Cash', source: 'manual' }, root);
+
+	expect(await listOutputs('accounts')).toEqual([`${cash.id}.csv`]);
+	expect(await readAccountOutput(cash.id)).toBe(`${ACCOUNT_HEADER}\n,,0.00,BALANCE,,,,,,\n`);
+
+	await addManualCheckpoint(cash.id, { date: '2026-09-30', balance_cents: 10000 }, root);
+	expect(await readAccountOutput(cash.id)).toBe(
+		`${ACCOUNT_HEADER}\n2026-09-30,,100.00,BALANCE,,,,,,\n`
+	);
+
+	const tx = await createManualTransaction(
+		cash.id,
+		{
+			date: '2026-10-01',
+			amount_cents: -4000,
+			label: 'Stage rental',
+			third_party_id: party.id,
+			category_id: 'achats',
+			payment_mode_id: 'especes',
+			notes: 'Paid in cash'
+		},
+		root
+	);
+	const excludedTx = await createManualTransaction(
+		cash.id,
+		{
+			date: '2026-10-02',
+			amount_cents: 5000,
+			label: 'Ignored entry',
+			excluded: true
+		},
+		root
+	);
+
+	const lines = (await readAccountOutput(cash.id)).trimEnd().split('\n');
+	expect(lines).toEqual([
+		ACCOUNT_HEADER,
+		'2026-10-01,,60.00,BALANCE,,,,,,',
+		`2026-10-01,${tx.id},-40.00,Stage rental,Sound Co,Achats,Espèces,manual,,Paid in cash`
+	]);
+	expect(lines.join('\n')).not.toContain(excludedTx.id);
+	expect((await git(root, ['show', `HEAD:outputs/accounts/${cash.id}.csv`])).stdout).toBe(
+		lines.join('\n')
+	);
 	expect((await git(root, ['status', '--porcelain'])).stdout).toBe('');
 });
 
@@ -183,61 +288,87 @@ it('commits sorted manual and CSV allocations, omits excluded rows, and updates 
 		root
 	);
 
-	const initialA = (await readOutput(projectA.id)).trimEnd().split('\n');
-	expect(initialA[0]).toBe(HEADER);
-	expect(initialA).toHaveLength(3);
+	const initialA = (await readProjectOutput(projectA.id)).trimEnd().split('\n');
+	expect(initialA[0]).toBe(PROJECT_HEADER);
+	expect(initialA[1]).toBe(`,,,${formatCentsEur(-3000 + csvTx.amount_cents)},,BALANCE,,,,,,`);
+	expect(initialA).toHaveLength(4);
 	expect(initialA.join('\n')).not.toContain(excludedTx.id);
 	expect(initialA).toContain(
-		`2026-10-01,${cash.id},${manualTx.id},-30.00,-40.00,Stage rental,Sound Co,Achats,Espèces,manual,Main stage`
+		`2026-10-01,${cash.id},${manualTx.id},-30.00,-40.00,Stage rental,Sound Co,Achats,Espèces,manual,,Main stage`
 	);
 	expect(
 		initialA.some(
-			(line) => line.includes(`,${bank.id},${csvTx.id},`) && line.endsWith(',csv,Bank row')
+			(line) => line.includes(`,${bank.id},${csvTx.id},`) && line.endsWith(',csv,,Bank row')
 		)
 	).toBe(true);
 
-	// Renaming a third party regenerates the project CSVs in the same commit
+	const bankLines = (await readAccountOutput(bank.id)).trimEnd().split('\n');
+	expect(bankLines[0]).toBe(ACCOUNT_HEADER);
+	expect(bankLines[1]).toContain(',BALANCE,');
+	expect(bankLines.some((line) => line.includes(`,${csvTx.id},`))).toBe(true);
+
+	// Renaming a third party regenerates project and account CSVs in the same commit
 	await updateThirdParty(party.id, { name: 'Sound & Light' }, root);
-	expect(await readOutput(projectA.id)).toContain(',Sound & Light,');
+	expect(await readProjectOutput(projectA.id)).toContain(',Sound & Light,');
+	expect(await readAccountOutput(cash.id)).toContain(',Sound & Light,');
 	expect((await git(root, ['show', `HEAD:outputs/projects/${projectA.id}.csv`])).stdout).toContain(
 		',Sound & Light,'
 	);
+	expect((await git(root, ['show', `HEAD:outputs/accounts/${cash.id}.csv`])).stdout).toContain(
+		',Sound & Light,'
+	);
 
-	// Renaming a category or payment mode via config.ts regenerates the project CSVs
+	// Renaming a category or payment mode via config.ts regenerates both project and account CSVs
 	const config = await readConfig(root);
 	const achats = config.categories.find((c) => c.id === 'achats')!;
 	await mutateConfig('categories', { ...achats, name: 'Achats divers' }, root);
 	const especes = config.paymentModes.find((m) => m.id === 'especes')!;
 	await mutateConfig('paymentModes', { ...especes, name: 'Cash EUR' }, root);
-	expect(await readOutput(projectA.id)).toContain(',Achats divers,Cash EUR,manual,Main stage');
+	expect(await readProjectOutput(projectA.id)).toContain(
+		',Achats divers,Cash EUR,manual,,Main stage'
+	);
+	expect(await readAccountOutput(cash.id)).toContain(',Achats divers,Cash EUR,manual,,');
 	expect((await git(root, ['show', `HEAD:outputs/projects/${projectA.id}.csv`])).stdout).toContain(
-		',Achats divers,Cash EUR,manual,Main stage'
+		',Achats divers,Cash EUR,manual,,Main stage'
 	);
 
 	// Saving app name also leaves outputs clean and committed
 	await saveAppName('Updated App', root);
 	expect((await git(root, ['status', '--porcelain'])).stdout).toBe('');
 
-	// Marking a previously allocated transaction as excluded removes it from the CSV
+	// Marking a previously allocated transaction as excluded removes it from both CSVs and updates balances
 	await updateManualTransaction(cash.id, manualTx.id, { excluded: true }, root);
-	expect(await readOutput(projectA.id)).not.toContain(manualTx.id);
-	expect(await readOutput(projectB.id)).toBe(`${HEADER}\n`);
+	expect(await readProjectOutput(projectA.id)).not.toContain(manualTx.id);
+	expect(await readProjectOutput(projectB.id)).toBe(
+		`${PROJECT_HEADER}\n${EMPTY_PROJECT_BALANCE}\n`
+	);
+	expect(await readAccountOutput(cash.id)).toBe(`${ACCOUNT_HEADER}\n,,0.00,BALANCE,,,,,,\n`);
 
 	// Re-including and clearing allocations returns projectA to only the CSV transaction
 	await updateManualTransaction(cash.id, manualTx.id, { excluded: false }, root);
-	expect(await readOutput(projectA.id)).toContain(manualTx.id);
+	expect(await readProjectOutput(projectA.id)).toContain(manualTx.id);
 	await setTransactionAllocations({ account_id: cash.id, transaction_id: manualTx.id }, [], root);
-	expect(await readOutput(projectA.id)).not.toContain(manualTx.id);
+	expect(await readProjectOutput(projectA.id)).not.toContain(manualTx.id);
 	expect((await git(root, ['status', '--porcelain'])).stdout).toBe('');
 });
 
-it('removes stale CSV files in outputs/projects when syncing', async () => {
+it('removes stale CSV files in outputs/projects and outputs/accounts when syncing', async () => {
 	const project = await createProject({ name: 'Keep' }, root);
-	const stalePath = path.join(root, 'outputs', 'projects', 'orphan.csv');
-	await writeFile(stalePath, `${HEADER}\n`, 'utf8');
+	const cash = await createAccount({ name: 'Cash', source: 'manual' }, root);
+	await writeFile(
+		path.join(root, 'outputs', 'projects', 'orphan.csv'),
+		`${PROJECT_HEADER}\n`,
+		'utf8'
+	);
+	await writeFile(
+		path.join(root, 'outputs', 'accounts', 'orphan.csv'),
+		`${ACCOUNT_HEADER}\n`,
+		'utf8'
+	);
 
 	await syncProjectOutputs(root);
-	expect(await listOutputs()).toEqual([`${project.id}.csv`]);
+	expect(await listOutputs('projects')).toEqual([`${project.id}.csv`]);
+	expect(await listOutputs('accounts')).toEqual([`${cash.id}.csv`]);
 });
 
 it('reuses SumUp fee category, payment mode guessing, and exclusion rules on import', async () => {
@@ -248,7 +379,6 @@ it('reuses SumUp fee category, payment mode guessing, and exclusion rules on imp
 	const feeTx = parsed.transactions.find((tx) => tx.record_type === 'fee')!;
 	const cancelledTx = parsed.transactions.find((tx) => tx.excluded)!;
 
-	// Pre-write annotations before import so importCsvFile itself populates outputs/projects/sales.csv
 	await writeFile(
 		path.join(root, 'accounts', sumup.id, 'annotations.json'),
 		JSON.stringify(
@@ -267,10 +397,17 @@ it('reuses SumUp fee category, payment mode guessing, and exclusion rules on imp
 
 	await importCsvFile(sumup.id, sumupSample, { root });
 
-	const committed = (await git(root, ['show', `HEAD:outputs/projects/${project.id}.csv`])).stdout;
-	expect(committed).toContain(feeTx.id);
-	expect(committed).toContain(',Frais bancaires,');
-	expect(committed).not.toContain(cancelledTx.id);
+	const committedProject = (await git(root, ['show', `HEAD:outputs/projects/${project.id}.csv`]))
+		.stdout;
+	expect(committedProject).toContain(feeTx.id);
+	expect(committedProject).toContain(',Frais bancaires,');
+	expect(committedProject).not.toContain(cancelledTx.id);
+
+	const committedAccount = (await git(root, ['show', `HEAD:outputs/accounts/${sumup.id}.csv`]))
+		.stdout;
+	expect(committedAccount).toContain(feeTx.id);
+	expect(committedAccount).toContain(',Frais bancaires,');
+	expect(committedAccount).not.toContain(cancelledTx.id);
 	expect((await git(root, ['status', '--porcelain'])).stdout).toBe('');
 });
 
@@ -310,5 +447,54 @@ it('keeps every commit snapshot consistent when an allocation races with another
 		);
 		expect(csvShow.stdout.includes(tx.id)).toBe(Boolean(allocated));
 	}
+	expect((await git(root, ['status', '--porcelain'])).stdout).toBe('');
+});
+
+it('includes internal transfer_id in both account and project CSVs and updates on link/unlink', async () => {
+	const project = await createProject({ name: 'Transfers' }, root);
+	const cash = await createAccount({ name: 'Cash', source: 'manual' }, root);
+	const savings = await createAccount({ name: 'Savings', source: 'manual' }, root);
+
+	const outTx = await createManualTransaction(
+		cash.id,
+		{
+			date: '2026-10-10',
+			amount_cents: -5000,
+			label: 'Deposit to savings',
+			allocations: [{ project_id: project.id, amount_cents: -5000 }]
+		},
+		root
+	);
+	const inTx = await createManualTransaction(
+		savings.id,
+		{
+			date: '2026-10-10',
+			amount_cents: 5000,
+			label: 'Deposit from cash',
+			allocations: [{ project_id: project.id, amount_cents: 5000 }]
+		},
+		root
+	);
+
+	const transferId = await createTransferGroup(
+		[
+			{ account_id: cash.id, transaction_id: outTx.id },
+			{ account_id: savings.id, transaction_id: inTx.id }
+		],
+		root
+	);
+
+	expect(await readAccountOutput(cash.id)).toContain(`,manual,${transferId},`);
+	expect(await readAccountOutput(savings.id)).toContain(`,manual,${transferId},`);
+	const projectCsv = await readProjectOutput(project.id);
+	expect(projectCsv).toContain(`,${cash.id},${outTx.id},-50.00,-50.00,`);
+	expect(projectCsv).toContain(`,${savings.id},${inTx.id},50.00,50.00,`);
+	expect(projectCsv.split(transferId).length - 1).toBe(2);
+	expect(projectCsv).toContain(',,,0.00,,BALANCE,,,,,,');
+
+	await unlinkTransfer({ account_id: cash.id, transaction_id: outTx.id }, root);
+	expect(await readAccountOutput(cash.id)).not.toContain(transferId);
+	expect(await readAccountOutput(savings.id)).not.toContain(transferId);
+	expect(await readProjectOutput(project.id)).not.toContain(transferId);
 	expect((await git(root, ['status', '--porcelain'])).stdout).toBe('');
 });
