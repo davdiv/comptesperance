@@ -42,6 +42,33 @@ it('initializes missing files once without overwriting existing configuration', 
 	expect((await readConfig(root)).rules).toEqual(DEFAULT_IMPORT_RULES);
 	expect(commitAll).toHaveBeenCalledTimes(1);
 });
+
+it('seeds default rules filtered to existing categories and payment modes', async () => {
+	await writeFile(
+		path.join(root, 'config/categories.json'),
+		JSON.stringify([{ id: 'achats', name: 'Achats', kind: 'expense' }])
+	);
+	await writeFile(
+		path.join(root, 'config/payment-modes.json'),
+		JSON.stringify([{ id: 'prelevement', name: 'Prélèvement' }])
+	);
+	await rm(path.join(root, 'config/rules.json'));
+	await ensureConfig(root);
+	expect((await readConfig(root)).rules).toEqual([
+		{
+			id: 'default-fee',
+			name: 'Frais bancaires',
+			conditions: { record_type: 'fee' },
+			set: { payment_mode_id: 'prelevement' }
+		},
+		{
+			id: 'default-bank-direct-debit',
+			name: 'Prélèvements bancaires',
+			conditions: { record_type: 'bank', pattern: '^prelevement\\b' },
+			set: { payment_mode_id: 'prelevement' }
+		}
+	]);
+});
 it('trims app names and rejects empty names without committing', async () => {
 	await expect(saveAppName('  ', root)).rejects.toThrow('config_invalid');
 	expect(commitAll).not.toHaveBeenCalled();

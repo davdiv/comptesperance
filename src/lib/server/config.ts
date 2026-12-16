@@ -101,15 +101,41 @@ export async function ensureConfig(root: string): Promise<void> {
 	return pending;
 }
 
+function defaultRulesFor(categories: Category[], paymentModes: PaymentMode[]): ImportRule[] {
+	const categoryIds = new Set(categories.map((item) => item.id));
+	const modeIds = new Set(paymentModes.map((item) => item.id));
+	return DEFAULT_IMPORT_RULES.flatMap((rule) => {
+		const set: ImportRule['set'] = {};
+		if (rule.set.category_id && categoryIds.has(rule.set.category_id))
+			set.category_id = rule.set.category_id;
+		if (rule.set.payment_mode_id && modeIds.has(rule.set.payment_mode_id))
+			set.payment_mode_id = rule.set.payment_mode_id;
+		return Object.keys(set).length ? [{ ...rule, set }] : [];
+	});
+}
+
 async function initializeConfig(root: string): Promise<void> {
 	const changed = await withRepoWriteLock(root, async () => {
 		let wrote = false;
-		for (const key of ['app', 'categories', 'paymentModes', 'rules'] as const) {
+		for (const key of ['app', 'categories', 'paymentModes'] as const) {
 			const file = path.join(root, 'config', files[key]);
 			if (!(await pathExists(file))) {
 				await writeJsonFile(file, defaults[key]);
 				wrote = true;
 			}
+		}
+		const rulesFile = path.join(root, 'config', files.rules);
+		if (!(await pathExists(rulesFile))) {
+			const categories = await readJsonFile<Category[]>(
+				path.join(root, 'config', files.categories),
+				[]
+			);
+			const paymentModes = await readJsonFile<PaymentMode[]>(
+				path.join(root, 'config', files.paymentModes),
+				[]
+			);
+			await writeJsonFile(rulesFile, defaultRulesFor(categories, paymentModes));
+			wrote = true;
 		}
 		return wrote;
 	});
