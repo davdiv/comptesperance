@@ -44,6 +44,7 @@ beforeEach(async () => {
 	keysFile = path.join(root, 'stripe-keys.json');
 	vi.stubEnv('TZ', 'Europe/Paris');
 	vi.stubEnv('AUTH_DISABLED', 'false');
+	vi.stubEnv('AUTH_READONLY_GROUP', 'comptes-readonly');
 	vi.stubEnv('AUTH_READWRITE_GROUP', 'comptes-readwrite');
 	vi.clearAllMocks();
 });
@@ -53,13 +54,14 @@ afterEach(async () => {
 	await rm(root, { recursive: true, force: true });
 });
 
-const writer = () =>
+const session = (groups: string, editMode?: string) =>
 	getSessionUser({
 		request: new Request('http://localhost/', {
-			headers: { 'remote-user': 'someone', 'remote-groups': 'comptes-readwrite' }
+			headers: { 'remote-user': 'someone', 'remote-groups': groups }
 		}),
-		cookies: { get: () => '1' }
+		cookies: { get: () => editMode }
 	} as unknown as Parameters<typeof getSessionUser>[0])!;
+const writer = () => session('comptes-readwrite', '1');
 
 interface Api {
 	charges?: StripeSnapshot['charges'];
@@ -231,6 +233,39 @@ it('uses the key named in the account settings and rejects accounts without a ke
 		syncStripeAccount(first.id, { root, keysFile, fetch: api.fetch, now })
 	).rejects.toThrow(m.stripe_key_missing());
 	expect(api.requests).toEqual([]);
+});
+
+it('lets members of the sync groups sync without edit mode, without saving descriptors', async () => {
+	const { id } = await createAccount(
+		{
+			name: 'Stripe',
+			source: 'csv',
+			csv_format: 'stripe',
+			stripe_key_name: 'main',
+			stripe_sync_groups: ['syncers'],
+			upload_groups: ['uploaders']
+		},
+		root
+	);
+	await writeKeys({ main: 'rk_test_1' });
+	const api = stripeApi({});
+	const options = { root, keysFile, fetch: api.fetch, now };
+	for (const user of [session('comptes-readonly, uploaders'), session('comptes-readwrite')])
+		await expect(syncStripeAccount(id, { ...options, user })).rejects.toMatchObject({
+			status: 403
+		});
+	expect(api.requests).toEqual([]);
+
+	const user = session('comptes-readonly, syncers');
+	await expect(
+		syncStripeAccount(id, { ...options, user, confirm: 'save', confirmationKey: 'x' })
+	).rejects.toMatchObject({ status: 403 });
+	const result = await syncStripeAccount(id, { ...options, user });
+	expect(result).toMatchObject({ added: 12, updated: 0, unchanged: 0 });
+	expect((await readStoredAccountById(id, root))?.account.stripe_descriptors).toBeUndefined();
+	await expect(
+		importCsvFile(id, stripeCsv, { root, user, dateFormat: undefined })
+	).rejects.toMatchObject({ status: 403 });
 });
 
 it('refuses snapshots uploaded as a statement, as they set where the next sync starts', async () => {

@@ -23,6 +23,8 @@ export interface CsvAccountSettings {
 	stripe_descriptors?: string[];
 	/** Name of the account's API key in the `STRIPE_API_KEYS_FILE` secrets file. */
 	stripe_key_name?: string;
+	/** Groups whose members can run a Stripe API sync without edit mode. */
+	stripe_sync_groups?: string[];
 	upload_groups?: string[];
 }
 

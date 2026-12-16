@@ -35,6 +35,7 @@ export function normalizeCsvAccountSettings(settings: CsvAccountSettings): CsvAc
 			format === 'ccp' ? settings.ccp_account_number?.trim() || undefined : undefined,
 		stripe_key_name:
 			format === 'stripe' ? settings.stripe_key_name?.trim() || undefined : undefined,
+		stripe_sync_groups: format === 'stripe' ? uniqueValues(settings.stripe_sync_groups) : undefined,
 		upload_groups: uniqueValues(settings.upload_groups)
 	};
 	for (const [listFormat, { field }] of Object.entries(IDENTIFIER_LISTS))
