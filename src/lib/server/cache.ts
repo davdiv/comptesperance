@@ -216,6 +216,7 @@ async function fillDatabase(db: DatabaseSync, root: string, fingerprint: string)
 			note TEXT,
 			PRIMARY KEY (project_id, account_id, transaction_id)
 		);
+		CREATE INDEX project_allocations_tx_idx ON project_allocations(account_id, transaction_id);
 		CREATE TABLE third_parties (
 			id TEXT PRIMARY KEY,
 			name TEXT NOT NULL,
