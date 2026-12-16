@@ -1,9 +1,12 @@
+import { mkdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type {
 	AccountFile,
+	AppConfig,
 	BalanceCheckpoint,
 	CachedTransaction,
 	Category,
+	DataConfig,
 	ManualTransaction,
 	ParsedTransaction,
 	PaymentMode,
@@ -13,6 +16,7 @@ import type {
 } from '#lib/types.ts';
 import { detectCsvFormat, parseCsvStatement } from '#lib/server/csv/index.ts';
 import { enrichSumupSales } from '#lib/server/csv/sumup.ts';
+import { ensureGitRepo } from '#lib/server/git.ts';
 import { guessPaymentMode } from '#lib/server/payment-modes.ts';
 import {
 	listCsvStatements,
@@ -31,6 +35,12 @@ import { defaultCategory } from '#lib/server/transaction-defaults.ts';
 
 export interface StoredAccountFile extends AccountFile {
 	dir: string;
+}
+
+export interface DocumentInfo {
+	path: string;
+	name: string;
+	size: number;
 }
 
 export interface ResolvedTransaction extends CachedTransaction {
@@ -113,6 +123,69 @@ export async function listThirdPartiesInRoot(root: string): Promise<ThirdParty[]
 	return parties
 		.filter((party): party is ThirdParty => party !== null)
 		.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export const DEFAULT_DATA_CONFIG: DataConfig = {
+	app: { name: 'Comptesperance' },
+	categories: [
+		{ id: 'dons', name: 'Dons', kind: 'income' },
+		{ id: 'ventes', name: 'Ventes', kind: 'income' },
+		{ id: 'subventions', name: 'Subventions', kind: 'income' },
+		{ id: 'cotisations', name: 'Cotisations', kind: 'income' },
+		{ id: 'achats', name: 'Achats', kind: 'expense' },
+		{ id: 'fournitures', name: 'Fournitures', kind: 'expense' },
+		{ id: 'frais-bancaires', name: 'Frais bancaires', kind: 'expense' },
+		{ id: 'remboursements', name: 'Remboursements', kind: 'expense' }
+	],
+	paymentModes: [
+		{ id: 'carte', name: 'Carte bancaire' },
+		{ id: 'virement', name: 'Virement' },
+		{ id: 'especes', name: 'Espèces' },
+		{ id: 'cheque', name: 'Chèque' },
+		{ id: 'prelevement', name: 'Prélèvement' }
+	]
+};
+
+export async function ensureRepoDirectories(root: string): Promise<string> {
+	await mkdir(root, { recursive: true });
+	await ensureGitRepo(root);
+	await Promise.all(
+		['accounts', 'projects', 'third-parties', 'documents', 'config'].map((dir) =>
+			mkdir(path.join(root, dir), { recursive: true })
+		)
+	);
+	return root;
+}
+
+export async function readConfigInRoot(root: string): Promise<DataConfig> {
+	const [app, categories, paymentModes] = await Promise.all([
+		readJsonFile<AppConfig>(path.join(root, 'config/app.json'), DEFAULT_DATA_CONFIG.app),
+		readJsonFile<Category[]>(
+			path.join(root, 'config/categories.json'),
+			DEFAULT_DATA_CONFIG.categories
+		),
+		readJsonFile<PaymentMode[]>(
+			path.join(root, 'config/payment-modes.json'),
+			DEFAULT_DATA_CONFIG.paymentModes
+		)
+	]);
+	return { app, categories, paymentModes };
+}
+
+export async function listDocumentsInRoot(root: string): Promise<DocumentInfo[]> {
+	const files = await listFilesRecursive(path.join(root, 'documents'));
+	const documents = await Promise.all(
+		files.map(async (file) => {
+			const fullPath = safeJoin(root, 'documents', file);
+			const info = await stat(fullPath);
+			return {
+				path: `documents/${file.split(path.sep).join('/')}`,
+				name: path.basename(file),
+				size: info.size
+			};
+		})
+	);
+	return documents.sort((a, b) => a.path.localeCompare(b.path));
 }
 
 export async function loadAccountData(

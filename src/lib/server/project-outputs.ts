@@ -1,21 +1,17 @@
 import { readdir } from 'node:fs/promises';
 import path from 'node:path';
-import type { AccountSource, Category, PaymentMode } from '#lib/types.ts';
-import {
-	listProjectsInRoot,
-	listStoredAccountsInRoot,
-	listThirdPartiesInRoot,
-	loadAccountData
-} from '#lib/server/account-transactions.ts';
-import { calculateBalance, summarizeProjectAllocations } from '#lib/server/balances.ts';
+import type { DatabaseSync } from 'node:sqlite';
+import type { AccountSource } from '#lib/types.ts';
+import { summarizeProjectAllocations } from '#lib/server/balances.ts';
+import { discardTempDatabase, finalizeTempDatabase, openTempDatabase } from '#lib/server/cache.ts';
 import { commitAll } from '#lib/server/git.ts';
 import {
-	readJsonFile,
-	readTextFile,
-	removeFile,
-	safeJoin,
-	writeTextFileAtomic
-} from '#lib/server/store.ts';
+	getProjectDetails,
+	listAccountsWithTotals,
+	listProjectsWithTotals,
+	listTransactions
+} from '#lib/server/queries.ts';
+import { readTextFile, removeFile, safeJoin, writeTextFileAtomic } from '#lib/server/store.ts';
 
 export const PROJECT_CSV_COLUMNS = [
 	'date',
@@ -87,13 +83,28 @@ export async function withRepoWriteLock<T>(root: string, fn: () => Promise<T>): 
 }
 
 export async function syncProjectOutputs(root: string): Promise<void> {
-	await withRepoWriteLock(root, () => regenerateOutputs(root));
+	await withRepoWriteLock(root, async () => {
+		const handle = await openTempDatabase(root);
+		try {
+			await regenerateOutputsFromDb(root, handle.db);
+		} finally {
+			await discardTempDatabase(handle);
+		}
+	});
 }
 
 export async function commitWithProjectOutputs(root: string, message: string): Promise<boolean> {
 	return withRepoWriteLock(root, async () => {
-		await regenerateOutputs(root);
-		return commitAll(root, message);
+		const handle = await openTempDatabase(root);
+		try {
+			await regenerateOutputsFromDb(root, handle.db);
+			const committed = await commitAll(root, message);
+			await finalizeTempDatabase(handle, root);
+			return committed;
+		} catch (error) {
+			await discardTempDatabase(handle);
+			throw error;
+		}
 	});
 }
 
@@ -105,16 +116,21 @@ export function formatCentsEur(cents: number): string {
 	return `${sign}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
 }
 
-export function renderProjectCsv(rows: ProjectCsvRow[]): string {
+export function renderProjectCsv(rows: ProjectCsvRow[], totalCents?: number): string {
 	const sorted = [...rows].sort(compareProjectCsvRows);
-	const { total_cents } = summarizeProjectAllocations(
-		sorted.map((row) => ({ amount_cents: row.allocated_cents, transfer: Boolean(row.transfer_id) }))
-	);
+	const balanceCents =
+		totalCents ??
+		summarizeProjectAllocations(
+			sorted.map((row) => ({
+				amount_cents: row.allocated_cents,
+				transfer: Boolean(row.transfer_id)
+			}))
+		).total_cents;
 	const balanceLine = [
 		'',
 		'',
 		'',
-		formatCentsEur(total_cents),
+		formatCentsEur(balanceCents),
 		'',
 		'BALANCE',
 		'',
@@ -210,7 +226,8 @@ function compareStrings(a: string, b: string): number {
 }
 
 function csvCell(value: string): string {
-	return /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
+	if (!/[",\r\n]/.test(value)) return value;
+	return `"${value.replaceAll('"', '""')}"`;
 }
 
 async function listExistingCsvFiles(dir: string): Promise<string[]> {
@@ -224,128 +241,97 @@ async function listExistingCsvFiles(dir: string): Promise<string[]> {
 	}
 }
 
-async function writeCsvDirectory(
-	dir: string,
-	contentsByFile: Map<string, string>,
-	existingFiles: string[]
-): Promise<void> {
-	for (const [fileName, nextContent] of contentsByFile) {
-		const filePath = safeJoin(dir, fileName);
-		const currentContent = await readTextFile(filePath).catch(() => null);
-		if (currentContent !== nextContent) {
-			await writeTextFileAtomic(filePath, nextContent);
-		}
-	}
-
-	for (const file of existingFiles) {
-		if (!contentsByFile.has(file)) {
-			await removeFile(safeJoin(dir, file));
-		}
-	}
+async function writeCsvIfChanged(filePath: string, content: string): Promise<void> {
+	const currentContent = await readTextFile(filePath).catch(() => null);
+	if (currentContent === content) return;
+	await writeTextFileAtomic(filePath, content);
 }
 
-async function regenerateOutputs(root: string): Promise<void> {
+async function regenerateOutputsFromDb(root: string, db: DatabaseSync): Promise<void> {
 	const projectOutputsDir = path.join(root, 'outputs', 'projects');
 	const accountOutputsDir = path.join(root, 'outputs', 'accounts');
-	const [projects, accounts, existingProjectFiles, existingAccountFiles] = await Promise.all([
-		listProjectsInRoot(root),
-		listStoredAccountsInRoot(root),
+	const [accounts, projects, existingProjectFiles, existingAccountFiles] = await Promise.all([
+		listAccountsWithTotals({}, db),
+		listProjectsWithTotals({ excluded: '0' }, db),
 		listExistingCsvFiles(projectOutputsDir),
 		listExistingCsvFiles(accountOutputsDir)
 	]);
 
-	if (projects.length === 0 && accounts.length === 0) {
-		await Promise.all([
-			...existingProjectFiles.map((file) => removeFile(safeJoin(projectOutputsDir, file))),
-			...existingAccountFiles.map((file) => removeFile(safeJoin(accountOutputsDir, file)))
-		]);
-		return;
-	}
-
-	const [categories, paymentModes, thirdParties] = await Promise.all([
-		readJsonFile<Category[]>(path.join(root, 'config/categories.json'), []),
-		readJsonFile<PaymentMode[]>(path.join(root, 'config/payment-modes.json'), []),
-		listThirdPartiesInRoot(root)
-	]);
-
-	const categoryNames = new Map(categories.map((category) => [category.id, category.name]));
-	const paymentModeNames = new Map(paymentModes.map((mode) => [mode.id, mode.name]));
-	const thirdPartyNames = new Map(thirdParties.map((party) => [party.id, party.name]));
-
-	const rowsByProject = new Map<string, ProjectCsvRow[]>();
-	for (const project of projects) {
-		safeJoin(projectOutputsDir, `${project.id}.csv`);
-		rowsByProject.set(project.id, []);
-	}
-
-	const accountCsvByFile = new Map<string, string>();
-	for (const accountFile of accounts) {
-		const accountFileName = `${accountFile.account.id}.csv`;
-		safeJoin(accountOutputsDir, accountFileName);
-		const { checkpoints, transactions } = await loadAccountData(accountFile, {
-			categories,
-			paymentModes
+	const expectedAccountFiles = new Set<string>();
+	for (const account of accounts) {
+		const fileName = `${account.account_id}.csv`;
+		expectedAccountFiles.add(fileName);
+		const { transactions } = await listTransactions(
+			{
+				account_id: account.account_id,
+				excluded: '0',
+				include_transfers: true,
+				limit: Number.MAX_SAFE_INTEGER,
+				offset: 0
+			},
+			db
+		);
+		const rows: AccountCsvRow[] = transactions.map((transaction) => ({
+			date: transaction.date,
+			transaction_id: transaction.id,
+			amount_cents: transaction.amount_cents,
+			label: transaction.label,
+			third_party: transaction.third_party_name ?? transaction.third_party_id ?? '',
+			category: transaction.category_name ?? transaction.category_id,
+			payment_mode: transaction.payment_mode_name ?? transaction.payment_mode_id,
+			source: transaction.source,
+			transfer_id: transaction.transfer_id ?? '',
+			notes: transaction.notes
+		}));
+		const content = renderAccountCsv(rows, {
+			current_balance_cents: account.current_balance_cents,
+			current_balance_date: account.current_balance_date
 		});
-		const balance = calculateBalance(checkpoints, transactions, accountFile.reference_checkpoint);
-		const accountRows: AccountCsvRow[] = [];
+		await writeCsvIfChanged(safeJoin(accountOutputsDir, fileName), content);
+	}
 
-		for (const transaction of transactions) {
-			if (transaction.excluded) continue;
-			const thirdParty = transaction.third_party_id
-				? (thirdPartyNames.get(transaction.third_party_id) ?? transaction.third_party_id)
-				: '';
-			const category = transaction.category_id
-				? (categoryNames.get(transaction.category_id) ?? transaction.category_id)
-				: '';
-			const paymentMode = transaction.payment_mode_id
-				? (paymentModeNames.get(transaction.payment_mode_id) ?? transaction.payment_mode_id)
-				: '';
-
-			const transferId = transaction.transfer_id ?? '';
-
-			accountRows.push({
-				date: transaction.date,
-				transaction_id: transaction.id,
-				amount_cents: transaction.amount_cents,
-				label: transaction.label,
-				third_party: thirdParty,
-				category,
-				payment_mode: paymentMode,
-				source: transaction.source,
-				transfer_id: transferId,
-				notes: transaction.notes
-			});
-
-			for (const allocation of transaction.allocations) {
-				const rows = rowsByProject.get(allocation.project_id);
-				if (!rows) continue;
-				rows.push({
+	const expectedProjectFiles = new Set<string>();
+	for (const project of projects) {
+		const fileName = `${project.id}.csv`;
+		expectedProjectFiles.add(fileName);
+		const details = await getProjectDetails(
+			project.id,
+			{ excluded: '0', include_transfers: true },
+			db
+		);
+		const rows: ProjectCsvRow[] = (details?.allocations ?? []).flatMap((allocation) => {
+			const transaction = allocation.transaction;
+			if (!transaction) return [];
+			return [
+				{
 					date: transaction.date,
-					account_id: transaction.account_id,
-					transaction_id: transaction.id,
+					account_id: allocation.account_id,
+					transaction_id: allocation.transaction_id,
 					allocated_cents: allocation.amount_cents,
 					transaction_cents: transaction.amount_cents,
 					label: transaction.label,
-					third_party: thirdParty,
-					category,
-					payment_mode: paymentMode,
+					third_party: transaction.third_party_name ?? transaction.third_party_id ?? '',
+					category: transaction.category_name ?? transaction.category_id,
+					payment_mode: transaction.payment_mode_name ?? transaction.payment_mode_id,
 					source: transaction.source,
-					transfer_id: transferId,
+					transfer_id: transaction.transfer_id ?? '',
 					note: allocation.note ?? ''
-				});
-			}
+				}
+			];
+		});
+		const content = renderProjectCsv(rows, details?.total_cents ?? 0);
+		await writeCsvIfChanged(safeJoin(projectOutputsDir, fileName), content);
+	}
+
+	for (const fileName of existingProjectFiles) {
+		if (!expectedProjectFiles.has(fileName)) {
+			await removeFile(safeJoin(projectOutputsDir, fileName));
 		}
-
-		accountCsvByFile.set(accountFileName, renderAccountCsv(accountRows, balance));
 	}
 
-	const projectCsvByFile = new Map<string, string>();
-	for (const [projectId, rows] of rowsByProject) {
-		projectCsvByFile.set(`${projectId}.csv`, renderProjectCsv(rows));
+	for (const fileName of existingAccountFiles) {
+		if (!expectedAccountFiles.has(fileName)) {
+			await removeFile(safeJoin(accountOutputsDir, fileName));
+		}
 	}
-
-	await Promise.all([
-		writeCsvDirectory(projectOutputsDir, projectCsvByFile, existingProjectFiles),
-		writeCsvDirectory(accountOutputsDir, accountCsvByFile, existingAccountFiles)
-	]);
 }

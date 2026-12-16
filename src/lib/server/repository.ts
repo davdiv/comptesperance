@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, stat } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import type {
 	Account,
@@ -14,10 +14,12 @@ import type {
 	TransactionAnnotation
 } from '#lib/types.ts';
 import {
+	listDocumentsInRoot,
 	listProjectsInRoot,
 	listStoredAccountsInRoot,
 	listThirdPartiesInRoot,
 	readStoredAccount,
+	type DocumentInfo,
 	type StoredAccountFile
 } from '#lib/server/account-transactions.ts';
 import { commitWithProjectOutputs, withRepoWriteLock } from '#lib/server/project-outputs.ts';
@@ -38,7 +40,6 @@ import {
 	statementCheckpointKey
 } from './statement-checkpoints';
 import {
-	listFilesRecursive,
 	pathExists,
 	readBinaryFile,
 	readJsonFile,
@@ -49,13 +50,7 @@ import {
 	writeJsonFile
 } from './store';
 
-export type { StoredAccountFile };
-
-export interface DocumentInfo {
-	path: string;
-	name: string;
-	size: number;
-}
+export type { DocumentInfo, StoredAccountFile };
 
 export interface TransactionRef {
 	account_id: string;
@@ -822,19 +817,7 @@ export async function deleteDocument(documentPath: string, root?: string): Promi
 
 export async function listDocuments(root?: string): Promise<DocumentInfo[]> {
 	const repo = await repoRoot(root);
-	const files = await listFilesRecursive(path.join(repo, 'documents'));
-	const documents = await Promise.all(
-		files.map(async (file) => {
-			const fullPath = safeJoin(repo, 'documents', file);
-			const info = await stat(fullPath);
-			return {
-				path: `documents/${file.split(path.sep).join('/')}`,
-				name: path.basename(file),
-				size: info.size
-			};
-		})
-	);
-	return documents.sort((a, b) => a.path.localeCompare(b.path));
+	return listDocumentsInRoot(repo);
 }
 
 export async function readDocument(documentPath: string, root?: string): Promise<Buffer> {
