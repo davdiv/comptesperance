@@ -28,6 +28,7 @@ export interface StatementTransaction {
 	transaction: ParsedTransaction;
 	sourceFiles: Set<string>;
 	fileDate: string;
+	format: CsvFormat;
 }
 
 export function statementFileDate(file: string): string {
@@ -45,13 +46,14 @@ export function mergeStatementTransactions(
 	for (const transaction of transactions) {
 		const existing = byId.get(transaction.id);
 		if (!existing) {
-			byId.set(transaction.id, { transaction, sourceFiles: new Set([file]), fileDate });
+			byId.set(transaction.id, { transaction, sourceFiles: new Set([file]), fileDate, format });
 			continue;
 		}
 		existing.sourceFiles.add(file);
 		if (format === 'stripe' && fileDate > existing.fileDate) {
 			existing.transaction = transaction;
 			existing.fileDate = fileDate;
+			existing.format = format;
 		}
 	}
 }

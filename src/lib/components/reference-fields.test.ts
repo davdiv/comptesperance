@@ -7,6 +7,7 @@ import { NO_CATEGORY } from '#lib/transaction-filters.ts';
 import { m } from '#lib/paraglide/messages.js';
 
 const config: DataConfig = {
+	rules: [],
 	app: { name: 'Custom name' },
 	categories: [
 		{ id: 'income', name: 'Income category', kind: 'income' },

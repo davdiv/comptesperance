@@ -127,7 +127,6 @@ export interface CachedTransaction extends ParsedTransaction {
 	source: AccountSource;
 	source_files: string[];
 	third_party_id: string | null;
-	third_party_is_guessed: boolean;
 	email: string | null;
 	notes: string;
 	category_id: string;
@@ -158,7 +157,41 @@ export interface Category extends PaymentMode {
 	kind: 'income' | 'expense';
 }
 export interface DataConfig {
+	rules: ImportRule[];
 	app: AppConfig;
 	categories: Category[];
 	paymentModes: PaymentMode[];
 }
+
+export type ClassificationField =
+	'third_party_id' | 'category_id' | 'payment_mode_id' | 'excluded' | 'allocations';
+export interface FieldSource {
+	source: 'explicit' | 'rule' | 'email' | 'alias' | 'guess' | 'none';
+	rule_id?: string;
+	rule_name?: string;
+}
+export interface ImportRule {
+	id: string;
+	name: string;
+	enabled?: boolean;
+	conditions: {
+		text?: string;
+		pattern?: string;
+		account_id?: string;
+		third_party_id?: string;
+		direction?: 'in' | 'out';
+		min_cents?: number;
+		max_cents?: number;
+		from_date?: string;
+		to_date?: string;
+		format?: CsvFormat;
+		record_type?: string;
+	};
+	set: Partial<
+		Record<'third_party_id' | 'category_id' | 'payment_mode_id' | 'project_id', string>
+	> & {
+		excluded?: boolean;
+	};
+}
+
+export type ImportRuleDraft = Omit<ImportRule, 'id'> & { id?: string };

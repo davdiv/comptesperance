@@ -5,17 +5,8 @@ export function annotationFromTransaction(
 	transaction: TransactionView,
 	overrides: Partial<TransactionAnnotation> = {}
 ): TransactionAnnotation {
-	return {
-		notes: transaction.notes || undefined,
-		category_id: transaction.category_is_guessed ? undefined : transaction.category_id,
-		payment_mode_id: transaction.payment_mode_is_guessed ? undefined : transaction.payment_mode_id,
-		allocations: transaction.allocations,
-		third_party_id: transaction.third_party_is_guessed ? undefined : transaction.third_party_id,
-		transfer_id: transaction.transfer_id,
-		evidence: transaction.evidence,
-		excluded: transaction.excluded,
-		...overrides
-	};
+	void transaction;
+	return overrides;
 }
 
 export function editedClassification(transaction: TransactionView, form: FormData) {
@@ -24,14 +15,18 @@ export function editedClassification(transaction: TransactionView, form: FormDat
 	const party = String(form.get('third_party_id') ?? '').trim() || null;
 	return {
 		category_id:
-			transaction.category_is_guessed && category === transaction.category_id
+			transaction.sources.category_id.source !== 'explicit' && category === transaction.category_id
 				? undefined
 				: category,
 		payment_mode_id:
-			transaction.payment_mode_is_guessed && mode === transaction.payment_mode_id
+			transaction.sources.payment_mode_id.source !== 'explicit' &&
+			mode === transaction.payment_mode_id
 				? undefined
 				: mode,
 		third_party_id:
-			transaction.third_party_is_guessed && party === transaction.third_party_id ? undefined : party
+			transaction.sources.third_party_id.source !== 'explicit' &&
+			party === transaction.third_party_id
+				? undefined
+				: party
 	};
 }

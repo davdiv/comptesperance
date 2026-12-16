@@ -1,30 +1,13 @@
-import { defaultCategory } from './transaction-defaults';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import type {
-	AppConfig,
-	Category,
-	DataConfig,
-	PaymentMode,
-	AccountFile,
-	Project,
-	TransactionAnnotation
-} from '#lib/types.ts';
+import type { AppConfig, Category, DataConfig, PaymentMode } from '#lib/types.ts';
 import { commitWithProjectOutputs, withRepoWriteLock } from '#lib/server/project-outputs.ts';
 import { getEnv } from './env';
-import { detectCsvFormat, parseCsvStatement } from './csv';
-import { STATEMENT_FILE } from './statement-checkpoints';
-import { guessPaymentMode } from './payment-modes';
-import {
-	listDirectoryNames,
-	listFilesRecursive,
-	pathExists,
-	readJsonFile,
-	readTextFile,
-	writeJsonFile
-} from './store';
+import { loadLedger } from './ledger';
+import { pathExists, readJsonFile, writeJsonFile } from './store';
 
 const defaults: DataConfig = {
+	rules: [],
 	app: { name: 'Comptesperance' },
 	categories: [
 		{ id: 'dons', name: 'Dons', kind: 'income' },
@@ -45,6 +28,7 @@ const defaults: DataConfig = {
 	]
 };
 const files = {
+	rules: 'rules.json',
 	app: 'app.json',
 	categories: 'categories.json',
 	paymentModes: 'payment-modes.json'
@@ -63,7 +47,7 @@ export async function ensureConfig(root: string): Promise<void> {
 async function initializeConfig(root: string): Promise<void> {
 	const changed = await withRepoWriteLock(root, async () => {
 		let wrote = false;
-		for (const key of ['app', 'categories', 'paymentModes'] as const) {
+		for (const key of ['app', 'categories', 'paymentModes', 'rules'] as const) {
 			const file = path.join(root, 'config', files[key]);
 			if (!(await pathExists(file))) {
 				await writeJsonFile(file, defaults[key]);
@@ -75,14 +59,21 @@ async function initializeConfig(root: string): Promise<void> {
 	if (changed) await commitWithProjectOutputs(root, 'data: initialize configuration');
 }
 
-export async function readConfig(root = getEnv().dataRepoPath): Promise<DataConfig> {
-	await ensureConfig(root);
+export async function readConfig(
+	root = getEnv().dataRepoPath,
+	initialize = true
+): Promise<DataConfig> {
+	if (initialize) await ensureConfig(root);
 	return {
+		rules: await readJsonFile(path.join(root, 'config/rules.json'), defaults.rules),
 		app: await readJsonFile<AppConfig>(path.join(root, 'config/app.json'), defaults.app),
-		categories: await readJsonFile<Category[]>(path.join(root, 'config/categories.json'), []),
+		categories: await readJsonFile<Category[]>(
+			path.join(root, 'config/categories.json'),
+			defaults.categories
+		),
 		paymentModes: await readJsonFile<PaymentMode[]>(
 			path.join(root, 'config/payment-modes.json'),
-			[]
+			defaults.paymentModes
 		)
 	};
 }
@@ -101,46 +92,14 @@ async function isUsed(
 	id: string,
 	config: DataConfig
 ): Promise<boolean> {
-	if (field === 'category_id')
-		for (const file of await listFilesRecursive(path.join(root, 'projects'), (name) =>
-			name.endsWith('.json')
-		)) {
-			const project = await readJsonFile<Project | null>(path.join(root, 'projects', file), null);
-			if (project?.budgets?.[id]) return true;
-		}
-	for (const accountId of await listDirectoryNames(path.join(root, 'accounts'))) {
-		const dir = path.join(root, 'accounts', accountId);
-		const file = await readJsonFile<AccountFile | null>(path.join(dir, 'account.json'), null);
-		if (!file) continue;
-		const annotations =
-			file.account.source === 'csv'
-				? await readJsonFile<Record<string, TransactionAnnotation>>(
-						path.join(dir, 'annotations.json'),
-						{}
-					)
-				: {};
-		const items = [...(file.transactions ?? []), ...Object.values(annotations)];
-		if (items.some((item) => item[field] === id)) return true;
-		if (file.account.source === 'csv') {
-			for (const statement of await listFilesRecursive(path.join(dir, 'statements'))) {
-				if (!STATEMENT_FILE.test(statement)) continue;
-				const content = await readTextFile(path.join(dir, 'statements', statement));
-				const format = detectCsvFormat(content);
-				if (!format) continue;
-				for (const transaction of parseCsvStatement(content, format, {
-					dateFormat: file.statement_date_formats?.[statement]
-				}).transactions) {
-					const effectiveValue =
-						annotations[transaction.id]?.[field] ??
-						(field === 'payment_mode_id'
-							? guessPaymentMode(transaction, config.paymentModes)
-							: defaultCategory(transaction, config.categories));
-					if (effectiveValue === id) return true;
-				}
-			}
-		}
-	}
-	return false;
+	if (config.rules.some((rule) => rule.set[field] === id)) return true;
+	const ledger = await loadLedger(root, { config });
+	if (field === 'category_id' && ledger.projects.some((project) => project.budgets?.[id]))
+		return true;
+	if (ledger.transactions.some((tx) => tx[field] === id)) return true;
+	return ledger.accounts.some((file) =>
+		Object.values(file.annotations ?? {}).some((annotation) => annotation[field] === id)
+	);
 }
 
 export async function mutateConfig(

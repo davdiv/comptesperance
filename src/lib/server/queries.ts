@@ -12,7 +12,9 @@ import type {
 	CachedTransaction,
 	Category,
 	Project,
-	BalanceCheckpoint
+	BalanceCheckpoint,
+	ClassificationField,
+	FieldSource
 } from '#lib/types.ts';
 import { calculateBalance, summarizeProjectAllocations, type BalanceResult } from './balances';
 import { getDatabase } from './cache';
@@ -27,8 +29,7 @@ export interface AccountWithTotals extends AccountTotals, BalanceResult {
 
 export interface TransactionView extends CachedTransaction {
 	is_pending: boolean;
-	category_is_guessed: boolean;
-	payment_mode_is_guessed: boolean;
+	sources: Record<ClassificationField, FieldSource>;
 	allocation_details: (CachedTransaction['allocations'][number] & {
 		project_name: string | null;
 	})[];
@@ -124,12 +125,10 @@ function transactionFromRow(row: Record<string, unknown>): TransactionView {
 		is_pending: row.source === 'manual' && row.account_source === 'csv',
 		source_files: parseJsonArray<string>(row.source_files_json),
 		third_party_id: stringOrNull(row.third_party_id),
-		third_party_is_guessed: Number(row.third_party_is_guessed) === 1,
 		email: stringOrNull(row.email),
 		notes: String(row.notes ?? ''),
 		category_id: String(row.category_id ?? ''),
-		category_is_guessed: Number(row.category_is_guessed) === 1,
-		payment_mode_is_guessed: Number(row.payment_mode_is_guessed) === 1,
+		sources: parseJsonObject(row.sources_json),
 		payment_mode_id: String(row.payment_mode_id ?? ''),
 		allocations: parseJsonArray(row.allocations_json),
 		allocation_details: parseJsonArray(row.named_allocations_json),
