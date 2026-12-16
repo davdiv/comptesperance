@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -18,11 +19,20 @@ export async function readJsonFile<T>(filePath: string, fallback: T): Promise<T>
 	}
 }
 
-export async function writeJsonFile(filePath: string, data: unknown): Promise<void> {
+export async function writeTextFileAtomic(filePath: string, data: string): Promise<void> {
 	await mkdir(path.dirname(filePath), { recursive: true });
-	const tmp = `${filePath}.tmp-${process.pid}-${Date.now()}`;
-	await writeFile(tmp, `${JSON.stringify(data, null, 2)}\n`, 'utf8');
-	await rename(tmp, filePath);
+	const tmp = `${filePath}.tmp-${process.pid}-${randomUUID()}`;
+	try {
+		await writeFile(tmp, data, 'utf8');
+		await rename(tmp, filePath);
+	} catch (error) {
+		await removeFile(tmp);
+		throw error;
+	}
+}
+
+export async function writeJsonFile(filePath: string, data: unknown): Promise<void> {
+	await writeTextFileAtomic(filePath, `${JSON.stringify(data, null, 2)}\n`);
 }
 
 export async function readTextFile(filePath: string): Promise<string> {

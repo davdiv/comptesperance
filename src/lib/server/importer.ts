@@ -13,6 +13,7 @@ import { canUploadCsv, requireWrite, type SessionUser } from '#lib/server/auth.t
 import { selectBalanceAnchor } from '#lib/server/balances.ts';
 import { autoCsvAccount, importIdentity } from '#lib/server/csv-accounts.ts';
 import { commitAll, git } from '#lib/server/git.ts';
+import { syncProjectOutputs } from '#lib/server/project-outputs.ts';
 import {
 	ensureDataRepo,
 	listStoredAccounts,
@@ -113,8 +114,12 @@ async function importStatement(
 	const commitMessage = `data: import ${format} csv into ${account.id}`;
 	const duplicateResult = async (file: string) => {
 		const relative = path.relative(repo, path.join(statementsDir, file));
-		if ((await git(repo, ['--literal-pathspecs', 'status', '--porcelain', '--', relative])).stdout)
+		if (
+			(await git(repo, ['--literal-pathspecs', 'status', '--porcelain', '--', relative])).stdout
+		) {
+			await syncProjectOutputs(repo);
 			await commitAll(repo, commitMessage);
+		}
 		return { path: relative, format, transactions: 0, errors: [], duplicate: true };
 	};
 	for (const file of await listCsvStatements(dir))
@@ -171,6 +176,7 @@ async function importStatement(
 		throw err;
 	});
 	if (!created) return duplicateResult(name);
+	await syncProjectOutputs(repo);
 	await commitAll(repo, commitMessage);
 	return {
 		path: path.relative(repo, target),

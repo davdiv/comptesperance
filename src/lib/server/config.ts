@@ -10,6 +10,7 @@ import type {
 	Project,
 	TransactionAnnotation
 } from '#lib/types.ts';
+import { syncProjectOutputs } from '#lib/server/project-outputs.ts';
 import { getEnv } from './env';
 import { commitAll } from './git';
 import { detectCsvFormat, parseCsvStatement } from './csv';
@@ -68,7 +69,10 @@ async function initializeConfig(root: string): Promise<void> {
 			changed = true;
 		}
 	}
-	if (changed) await commitAll(root, 'data: initialize configuration');
+	if (changed) {
+		await syncProjectOutputs(root);
+		await commitAll(root, 'data: initialize configuration');
+	}
 }
 
 export async function readConfig(root = getEnv().dataRepoPath): Promise<DataConfig> {
@@ -86,6 +90,7 @@ export async function readConfig(root = getEnv().dataRepoPath): Promise<DataConf
 export async function saveAppName(name: string, root = getEnv().dataRepoPath): Promise<void> {
 	if (!name.trim()) throw new Error('config_invalid');
 	await writeJsonFile(path.join(root, 'config/app.json'), { name: name.trim() });
+	await syncProjectOutputs(root);
 	await commitAll(root, 'data: update app name');
 }
 
@@ -176,5 +181,6 @@ export async function mutateConfig(
 				}
 			];
 	await writeJsonFile(path.join(root, 'config', files[collection]), next);
+	await syncProjectOutputs(root);
 	await commitAll(root, `data: update ${collection}`);
 }
