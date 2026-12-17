@@ -164,7 +164,7 @@ export function resolveImport(
 		allocations: []
 	};
 
-	// Pass 1: resolve third_party_id (explicit -> rule -> saved email -> saved alias -> automatic email -> automatic /FRM sender -> none)
+	// Pass 1: resolve third_party_id (explicit -> rule -> saved email -> saved alias -> automatic email -> automatic /FRM or /BEN counterparty -> none)
 	const texts = transactionMatchTexts(transaction, email);
 	if (Object.hasOwn(annotation, 'third_party_id')) {
 		values.third_party_id = resolveParty(annotation.third_party_id);

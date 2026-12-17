@@ -55,7 +55,7 @@ export function automaticThirdPartyName(
 	return find('customer_name') || find('resource_name') || find('customer_description') || email;
 }
 
-const SENDER_PREFIX = 'frm:';
+const SENDER_PREFIX = 'name:';
 
 export function senderKey(name: string): string {
 	return name
@@ -66,12 +66,12 @@ export function senderKey(name: string): string {
 		.toUpperCase();
 }
 
-/** Normalized `/FRM` sender name of a bank transaction, or null. */
+/** Normalized transfer counterparty (`/FRM` sender or `/BEN` beneficiary) of a bank transaction, or null. */
 export function transactionSender(
 	transaction: Pick<ParsedTransaction, 'record_type' | 'attributes'>
 ): string | null {
 	if (transaction.record_type !== 'bank') return null;
-	const sender = transaction.attributes?.FRM;
+	const sender = transaction.attributes?.FRM || transaction.attributes?.BEN;
 	return sender ? senderKey(sender) || null : null;
 }
 
@@ -79,12 +79,12 @@ export function automaticSenderThirdPartyId(sender: string): string {
 	return SENDER_PREFIX + sender;
 }
 
-/** Sender name of an automatic `/FRM` third party id, or null. */
+/** Counterparty name of an automatic `/FRM` or `/BEN` third party id, or null. */
 export function automaticThirdPartySender(id: string): string | null {
 	return id.startsWith(SENDER_PREFIX) ? id.slice(SENDER_PREFIX.length) : null;
 }
 
-/** Name of an automatic `/FRM` third party: the latest sender spelling. */
+/** Name of an automatic `/FRM` or `/BEN` third party: the latest spelling. */
 export function automaticSenderThirdPartyName(
 	sender: string,
 	transactions: Pick<ParsedTransaction, 'date' | 'attributes'>[]
@@ -92,7 +92,9 @@ export function automaticSenderThirdPartyName(
 	const latest = [...transactions].sort((a, b) => b.date.localeCompare(a.date));
 	return (
 		latest
-			.map((transaction) => transaction.attributes?.FRM?.replace(/\s+/g, ' ').trim())
+			.map((transaction) =>
+				(transaction.attributes?.FRM || transaction.attributes?.BEN)?.replace(/\s+/g, ' ').trim()
+			)
 			.find(Boolean) || sender
 	);
 }

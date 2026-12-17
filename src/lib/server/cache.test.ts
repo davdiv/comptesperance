@@ -996,7 +996,7 @@ it('names automatic third parties from the Stripe resource_name metadata', async
 	expect((await listTransactions({ search: 'someaddress@' })).total).toBe(2);
 });
 
-it('computes automatic third parties from CCP /FRM senders', async () => {
+it('computes automatic third parties from CCP /FRM senders and /BEN beneficiaries', async () => {
 	const account = await createAccount({ name: 'Senders', source: 'csv', csv_format: 'ccp' }, root);
 	const [header] = ccp.split('\n');
 	await writeFile(
@@ -1005,25 +1005,26 @@ it('computes automatic third parties from CCP /FRM senders', async () => {
 			header,
 			'13/09/2026;VIREMENT RECU;VIR SEPA RECU;VIR SEPA RECU /FRM Benoit  Martin /MOTIF COTISATION;13/09/2026;30,00',
 			'14/09/2026;VIREMENT RECU;VIR SEPA RECU;VIR SEPA RECU /FRM BENOIT MARTIN /MOTIF DON;14/09/2026;20,00',
-			'14/09/2026;VIREMENT EMIS;VIR SEPA EMIS;VIR SEPA EMIS /BEN DUPONT /MOTIF ACHAT;14/09/2026;-10,00'
+			'14/09/2026;VIREMENT EMIS;VIR SEPA EMIS;VIR SEPA EMIS /BEN BENOIT MARTIN /MOTIF ACHAT;14/09/2026;-10,00',
+			'15/09/2026;VIREMENT EMIS;VIR SEPA EMIS;VIR SEPA EMIS /MOTIF ACHAT;15/09/2026;-5,00'
 		].join('\n') + '\n'
 	);
 	expect(await listThirdPartiesWithCounts()).toEqual([
 		expect.objectContaining({
-			id: 'frm:BENOIT MARTIN',
+			id: 'name:BENOIT MARTIN',
 			name: 'BENOIT MARTIN',
 			aliases: [],
 			automatic: true,
-			transaction_count: 2
+			transaction_count: 3
 		})
 	]);
 	const { transactions } = await listTransactions({ account_id: account.id });
-	const debit = transactions.find((item) => item.amount_cents < 0)!;
+	const debit = transactions.find((item) => item.amount_cents === -500)!;
 	expect(debit.third_party_id).toBeNull();
 	const credit = transactions.find((item) => item.amount_cents === 3000)!;
 	expect(credit.sources.third_party_id).toEqual({ source: 'sender' });
 
-	await upsertAnnotation(account.id, credit.id, { third_party_id: 'frm:BENOIT MARTIN' }, root);
+	await upsertAnnotation(account.id, credit.id, { third_party_id: 'name:BENOIT MARTIN' }, root);
 	const saved = await createThirdParty({ name: 'Benoît', aliases: ['BENOIT MARTIN'] }, root);
 	vi.mocked(statusFingerprint).mockResolvedValue('claimed-sender');
 	expect(await getTransaction(account.id, credit.id)).toMatchObject({
@@ -1032,7 +1033,7 @@ it('computes automatic third parties from CCP /FRM senders', async () => {
 	});
 	expect(
 		(await listThirdPartiesWithCounts()).map((item) => [item.id, item.transaction_count])
-	).toEqual([[saved.id, 2]]);
+	).toEqual([[saved.id, 3]]);
 });
 
 it('keeps CSV classification defaults dynamic across unrelated annotation saves and preserves explicit clears', async () => {

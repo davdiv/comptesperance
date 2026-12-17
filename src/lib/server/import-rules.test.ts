@@ -374,7 +374,7 @@ it('uses third-party precedence: explicit -> rule -> saved email -> alias -> aut
 	expect(byDateAndParty.values.category_id).toBe('income');
 	expect(byDateAndParty.sources.category_id.source).toBe('rule');
 });
-it('falls back to an automatic /FRM sender third party for unclaimed bank credits', () => {
+it('falls back to an automatic /FRM or /BEN counterparty third party for unclaimed bank rows', () => {
 	const credit: ParsedTransaction = {
 		...transaction,
 		label: 'VIR SEPA RECU',
@@ -383,7 +383,18 @@ it('falls back to an automatic /FRM sender third party for unclaimed bank credit
 		attributes: { FRM: 'Jéan  Martin', MOTIF: 'COTISATION' }
 	};
 	const auto = resolveImport(credit, {}, 'a', 'ccp', config, [], projects);
-	expect(auto.values.third_party_id).toBe('frm:JEAN MARTIN');
+	expect(auto.values.third_party_id).toBe('name:JEAN MARTIN');
+	expect(
+		resolveImport(
+			{ ...credit, attributes: { BEN: 'JEAN MARTIN' } },
+			{},
+			'a',
+			'ccp',
+			config,
+			[],
+			projects
+		).values.third_party_id
+	).toBe('name:JEAN MARTIN');
 	expect(auto.sources.third_party_id).toEqual({ source: 'sender' });
 
 	const saved = [{ id: 'j', name: 'Jean', aliases: ['jean martin'] }] as ThirdParty[];
@@ -392,7 +403,7 @@ it('falls back to an automatic /FRM sender third party for unclaimed bank credit
 	});
 	const explicit = resolveImport(
 		credit,
-		{ third_party_id: 'frm:JEAN MARTIN' },
+		{ third_party_id: 'name:JEAN MARTIN' },
 		'a',
 		'ccp',
 		config,
