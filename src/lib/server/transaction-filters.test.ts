@@ -8,6 +8,7 @@ import {
 } from './transaction-list';
 vi.mock('./queries', () => ({
 	listAccountsWithTotals: vi.fn().mockResolvedValue([]),
+	listDistinctRecordTypes: vi.fn().mockResolvedValue([]),
 	listThirdPartiesWithCounts: vi.fn().mockResolvedValue([]),
 	listProjectsWithTotals: vi.fn().mockResolvedValue([]),
 	listTransactions: vi.fn()

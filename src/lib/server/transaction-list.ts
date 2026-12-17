@@ -4,6 +4,7 @@ import { parseTransactionFilters } from './transaction-filters';
 import { parseDecimalToCents } from './money';
 import {
 	listAccountsWithTotals,
+	listDistinctRecordTypes,
 	listThirdPartiesWithCounts,
 	listProjectsWithTotals,
 	listTransactions
@@ -14,12 +15,14 @@ export async function transactionFilterState(
 	fixed: Partial<TransactionFilters> = {},
 	defaults: Partial<TransactionFilters> = {}
 ) {
-	const [accounts, thirdParties, projects] = await Promise.all([
+	const [accounts, thirdParties, projects, existingRecordTypes] = await Promise.all([
 		listAccountsWithTotals(),
 		listThirdPartiesWithCounts(),
-		listProjectsWithTotals()
+		listProjectsWithTotals(),
+		listDistinctRecordTypes()
 	]);
 	const filters = parseTransactionFilters(url, fixed, defaults);
+	const recordTypes = [...new Set([...KNOWN_RECORD_TYPES, 'manual', ...existingRecordTypes])];
 	return {
 		filters,
 		fixedFilters: fixed,
@@ -28,7 +31,7 @@ export async function transactionFilterState(
 			accounts,
 			thirdParties,
 			projects,
-			recordTypes: [...KNOWN_RECORD_TYPES, 'manual']
+			recordTypes
 		},
 		includeTransfers: !!filters.include_transfers
 	};

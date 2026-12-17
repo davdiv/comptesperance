@@ -672,3 +672,13 @@ export async function listTransferGroups() {
 	}
 	return [...groups].map(([id, members]) => summarizeTransferGroup(id, members));
 }
+
+export async function listDistinctRecordTypes(): Promise<string[]> {
+	const db = await getDatabase();
+	const rows = db
+		.prepare(
+			"SELECT DISTINCT record_type FROM transactions WHERE COALESCE(record_type, '') != '' ORDER BY record_type"
+		)
+		.all() as { record_type: string }[];
+	return rows.map((row) => row.record_type);
+}
