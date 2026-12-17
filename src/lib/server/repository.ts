@@ -430,6 +430,7 @@ export async function replacePendingTransaction(
 		allocations: pending.allocations?.length ? pending.allocations : existing.allocations,
 		evidence: pending.evidence?.length ? pending.evidence : existing.evidence,
 		transfer_id: pending.transfer_id || existing.transfer_id,
+		no_auto_transfer: existing.no_auto_transfer,
 		excluded: pending.excluded || existing.excluded
 	});
 	if (merged.allocations) validateAllocations(bank.amount_cents, merged.allocations);
@@ -489,6 +490,15 @@ async function setTransferId(root: string, ref: TransactionRef, transfer_id: str
 	}
 	await writeStoredAccount(root, file);
 }
+async function optOutOfAutomaticTransfers(root: string, ref: TransactionRef): Promise<boolean> {
+	const file = await readStoredAccount(root, ref.account_id);
+	if (!file) return false;
+	const metadata = transactionMetadata(file, ref.transaction_id, 'transfer_invalid');
+	if (metadata.source !== 'csv') return false;
+	storeAnnotation(file, ref.transaction_id, { ...metadata.data, no_auto_transfer: true });
+	await writeStoredAccount(root, file);
+	return true;
+}
 async function removeTransferMemberInternal(root: string, ref: TransactionRef) {
 	const { transaction } = await transferRecord(root, ref);
 	if (!transaction.transfer_id) return;
@@ -544,18 +554,15 @@ export async function addTransferMember(
 export async function unlinkTransfer(ref: TransactionRef, root?: string): Promise<void> {
 	const repo = await repoRoot(root);
 	await removeTransferMemberInternal(repo, ref);
+	await optOutOfAutomaticTransfers(repo, ref);
 	await commitData(repo, 'data: remove transfer member');
 }
 /** Removes a row from a computed internal transfer and keeps it out of computed transfers. */
 export async function unlinkAutomaticTransfer(ref: TransactionRef, root?: string): Promise<void> {
 	const repo = await repoRoot(root);
-	const file = await readStoredAccount(repo, ref.account_id);
-	if (!file) throw new Error('transfer_invalid');
-	const metadata = transactionMetadata(file, ref.transaction_id, 'transfer_invalid');
-	if (metadata.source !== 'csv' || metadata.data.transfer_id) throw new Error('transfer_invalid');
-	await findCsvTransaction(file, ref.transaction_id);
-	storeAnnotation(file, ref.transaction_id, { ...metadata.data, no_auto_transfer: true });
-	await writeStoredAccount(repo, file);
+	const { transaction } = await transferRecord(repo, ref);
+	if (transaction.transfer_id || !(await optOutOfAutomaticTransfers(repo, ref)))
+		throw new Error('transfer_invalid');
 	await commitData(repo, 'data: remove automatic transfer member');
 }
 export async function linkTransfer(
