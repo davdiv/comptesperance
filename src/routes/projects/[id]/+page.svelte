@@ -61,7 +61,7 @@
 		transfers={data.transfer_cents}
 		totalLabel={m.project_total()}
 	/>
-	<AccountBreakdown accounts={data.by_account} />
+	<AccountBreakdown accounts={data.by_account} current={data.filterUrl} fixed={data.fixedFilters} />
 
 	<section class="table-wrap">
 		<h2 class="card-header card-title">{m.project_allocations()}</h2>

@@ -58,7 +58,8 @@ it('shows project and account income, expenses and net even with all transfer ro
 		formatMoney(-3000),
 		formatMoney(7000),
 		'Cash',
-		'href="/accounts/cash"'
+		'href="/projects/p?account_id=cash"',
+		'href="/accounts/cash?project_id=p"'
 	])
 		expect(html).toContain(text);
 	for (const amount of [10000, -3000, 7000])

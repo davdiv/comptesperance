@@ -2,10 +2,14 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import Amount from '#lib/components/Amount.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
+	import FilterLink from '#lib/components/FilterLink.svelte';
+	import { entityHref, type FixedFilters } from '#lib/transaction-filters.ts';
 
 	const {
 		accounts,
-		emptyMessage = m.project_no_allocations()
+		emptyMessage = m.project_no_allocations(),
+		current,
+		fixed = {}
 	}: {
 		accounts: {
 			account_id: string;
@@ -16,6 +20,8 @@
 			amount_cents: number;
 		}[];
 		emptyMessage?: string;
+		current: string;
+		fixed?: FixedFilters;
 	} = $props();
 </script>
 
@@ -25,9 +31,15 @@
 		{#each accounts as item (item.account_id)}
 			<li class="flex flex-wrap items-center justify-between gap-4 py-3">
 				<div class="min-w-0">
-					<a class="link font-medium" href="/accounts/{item.account_id}">
-						{item.account_name ?? item.account_id}
-					</a>
+					<FilterLink
+						field="account_id"
+						value={item.account_id}
+						label={item.account_name ?? item.account_id}
+						{current}
+						{fixed}
+						entityHref={entityHref('account_id', item.account_id, fixed)}
+						class="link font-medium"
+					/>
 					<div class="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-stone-500">
 						<span>
 							{m.account_incoming()}: <Amount
