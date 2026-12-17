@@ -128,7 +128,7 @@ function compileLeafToSql(leaf: ConditionLeaf, params: (string | number)[]): str
 		case 'format':
 			if (typeof value !== 'string') return '0';
 			params.push(value);
-			return `COALESCE(a.csv_format, '') = ?`;
+			return "(COALESCE(t.source, '') = 'csv' AND COALESCE(a.csv_format, '') = ?)";
 		case 'third_party_id':
 			if (operator === 'is_empty') return "COALESCE(t.third_party_id, '') = ''";
 			if (typeof value !== 'string') return '0';
