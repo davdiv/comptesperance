@@ -174,58 +174,74 @@ export function resolveImport(
 	}
 
 	// Pass 2: resolve category_id, payment_mode_id, excluded, allocations (with resolved third_party_id)
-	const matching = config.rules.filter((rule) =>
-		matchesImportRule(rule, transaction, accountId, format, {
-			email,
-			thirdPartyId: values.third_party_id
-		})
-	);
+	const defaults = {
+		category_id: values.category_id,
+		payment_mode_id: values.payment_mode_id,
+		excluded: values.excluded
+	};
+	const classify = () => {
+		const matching = config.rules.filter((rule) =>
+			matchesImportRule(rule, transaction, accountId, format, {
+				email,
+				thirdPartyId: values.third_party_id
+			})
+		);
 
-	for (const field of ['category_id', 'payment_mode_id', 'excluded'] as const) {
-		const rule = matching.find((item) => valid(field, item.set[field]));
-		let value: string | boolean = values[field];
-		let source: FieldSource = { source: field === 'excluded' ? 'guess' : 'none' };
-		if (rule) {
-			value = rule.set[field]!;
-			source = { source: 'rule', rule_id: rule.id, rule_name: rule.name };
+		for (const field of ['category_id', 'payment_mode_id', 'excluded'] as const) {
+			const rule = matching.find((item) => valid(field, item.set[field]));
+			let value: string | boolean = defaults[field];
+			let source: FieldSource = { source: field === 'excluded' ? 'guess' : 'none' };
+			if (rule) {
+				value = rule.set[field]!;
+				source = { source: 'rule', rule_id: rule.id, rule_name: rule.name };
+			}
+			if (Object.hasOwn(annotation, field)) {
+				value = annotation[field]!;
+				source = { source: 'explicit' };
+			}
+			Object.assign(values, { [field]: value });
+			sources[field] = source;
 		}
-		if (Object.hasOwn(annotation, field)) {
-			value = annotation[field]!;
-			source = { source: 'explicit' };
-		}
-		Object.assign(values, { [field]: value });
-		sources[field] = source;
-	}
-	if (
-		values.excluded &&
-		isAutomaticThirdParty(values.third_party_id) &&
-		['email', 'name'].includes(sources.third_party_id.source)
-	) {
-		values.third_party_id = null;
-		sources.third_party_id = { source: 'none' };
-	}
 
-	if (Object.hasOwn(annotation, 'allocations')) {
-		values.allocations = annotation.allocations ?? [];
-		sources.allocations = { source: 'explicit' };
-	} else if (!values.excluded && transaction.amount_cents !== 0) {
-		const projectRule = matching.find((item) => valid('project_id', item.set.project_id));
-		if (projectRule) {
-			values.allocations = [
-				{ project_id: projectRule.set.project_id!, amount_cents: transaction.amount_cents }
-			];
-			sources.allocations = {
-				source: 'rule',
-				rule_id: projectRule.id,
-				rule_name: projectRule.name
-			};
+		if (Object.hasOwn(annotation, 'allocations')) {
+			values.allocations = annotation.allocations ?? [];
+			sources.allocations = { source: 'explicit' };
+		} else if (!values.excluded && transaction.amount_cents !== 0) {
+			const projectRule = matching.find((item) => valid('project_id', item.set.project_id));
+			if (projectRule) {
+				values.allocations = [
+					{ project_id: projectRule.set.project_id!, amount_cents: transaction.amount_cents }
+				];
+				sources.allocations = {
+					source: 'rule',
+					rule_id: projectRule.id,
+					rule_name: projectRule.name
+				};
+			} else {
+				values.allocations = [];
+				sources.allocations = { source: 'none' };
+			}
 		} else {
 			values.allocations = [];
 			sources.allocations = { source: 'none' };
 		}
-	} else {
-		values.allocations = [];
-		sources.allocations = { source: 'none' };
+	};
+	classify();
+	// Excluded rows get no automatic third party; rules are evaluated again without it.
+	const automaticParty =
+		isAutomaticThirdParty(values.third_party_id) &&
+		['email', 'name'].includes(sources.third_party_id.source)
+			? { id: values.third_party_id, source: sources.third_party_id }
+			: null;
+	if (values.excluded && automaticParty) {
+		values.third_party_id = null;
+		sources.third_party_id = { source: 'none' };
+		classify();
+		if (!values.excluded) {
+			values.third_party_id = automaticParty.id;
+			sources.third_party_id = automaticParty.source;
+			classify();
+		}
 	}
 
 	return { values, sources };

@@ -470,6 +470,39 @@ it('gives no automatic third party to transfer members or excluded rows', () => 
 		excluded: true,
 		allocations: []
 	});
+	const noParty = rule(
+		{ field: 'third_party_id', operator: 'is_empty' },
+		{ category_id: 'income' }
+	);
+	const excluded = resolveImport(
+		stripeTx,
+		{ excluded: true },
+		'a',
+		'stripe',
+		{ ...config, rules: [noParty] },
+		[],
+		projects
+	);
+	expect(excluded.values).toMatchObject({ third_party_id: null, category_id: 'income' });
+	expect(
+		resolveImport(
+			stripeTx,
+			{},
+			'a',
+			'stripe',
+			{
+				...config,
+				rules: [
+					rule(
+						{ op: 'not', child: { field: 'third_party_id', operator: 'is_empty' } },
+						{ excluded: true }
+					)
+				]
+			},
+			[],
+			projects
+		).values
+	).toMatchObject({ third_party_id: 'name:ALICE DUPONT', excluded: true });
 });
 
 it('falls back to an automatic /FRM or /BEN counterparty third party for unclaimed bank rows', () => {
