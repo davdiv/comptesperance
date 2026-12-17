@@ -243,6 +243,8 @@ export function resolveImport(
 			classify();
 		}
 	}
+	if (values.excluded && sources.third_party_id.source === 'ambiguous')
+		sources.third_party_id = { source: 'none' };
 
 	return { values, sources };
 }
