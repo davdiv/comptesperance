@@ -361,6 +361,20 @@ it('converts a filter into a rule condition and reports omitted filter-only fiel
 		},
 		omittedFilterFields: ['category_id', 'notes']
 	});
+
+	const autoPartyFilter: ConditionNode = {
+		field: 'third_party_id',
+		operator: 'eq',
+		value: 'email:alice@example.com'
+	};
+	const autoPartyUrl = new URL(
+		`http://localhost/settings/rules?new=1&from_filter=${encodeURIComponent(JSON.stringify(autoPartyFilter))}`
+	);
+	expect(await load({ url: autoPartyUrl, locals: { user: writer } } as never)).toMatchObject({
+		editor: {
+			conditions: { field: 'email', operator: 'equals', value: 'alice@example.com' }
+		}
+	});
 });
 
 it('refuses all rule actions to readers and writers outside edit mode', async () => {
