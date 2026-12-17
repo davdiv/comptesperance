@@ -13,6 +13,7 @@ import {
 	formatCentsEur,
 	renderAccountCsv,
 	renderProjectCsv,
+	syncOutputsOnStartup,
 	syncProjectOutputs
 } from '#lib/server/project-outputs.ts';
 import {
@@ -541,4 +542,57 @@ it('stamps the post-commit fingerprint and swaps the temp SQLite DB into CACHE_D
 		else process.env.CACHE_DB_PATH = prevCache;
 		await rm(cacheDir, { recursive: true, force: true });
 	}
+});
+
+it('syncOutputsOnStartup backfills/updates drifted CSVs, commits only outputs/, and is a no-op when clean', async () => {
+	const project = await createProject({ name: 'Startup' }, root);
+	const cash = await createAccount({ name: 'Cash', source: 'manual' }, root);
+	await createManualTransaction(
+		cash.id,
+		{
+			date: '2026-10-15',
+			amount_cents: 1800,
+			label: 'Entry',
+			allocations: [{ project_id: project.id, amount_cents: 1800 }]
+		},
+		root
+	);
+
+	// Already up to date -> no-op
+	const headBefore = (await git(root, ['rev-parse', 'HEAD'])).stdout;
+	expect(await syncOutputsOnStartup(root)).toBe(false);
+	expect((await git(root, ['rev-parse', 'HEAD'])).stdout).toBe(headBefore);
+
+	// Simulate an existing repo with missing/stale committed CSVs, plus an unrelated dirty file
+	await rm(path.join(root, 'outputs', 'projects', `${project.id}.csv`));
+	await writeFile(path.join(root, 'outputs', 'accounts', `${cash.id}.csv`), 'stale\n', 'utf8');
+	await git(root, ['add', '-A', '--', 'outputs']);
+	await git(root, ['commit', '-m', 'test: stale outputs'], {
+		GIT_AUTHOR_NAME: 'Test',
+		GIT_AUTHOR_EMAIL: 'test@example.com',
+		GIT_COMMITTER_NAME: 'Test',
+		GIT_COMMITTER_EMAIL: 'test@example.com'
+	});
+	const headWithDrift = (await git(root, ['rev-parse', 'HEAD'])).stdout;
+	await writeFile(path.join(root, 'unrelated.txt'), 'keep me unstaged\n', 'utf8');
+
+	expect(await syncOutputsOnStartup(root)).toBe(true);
+	expect((await git(root, ['rev-parse', 'HEAD'])).stdout).not.toBe(headWithDrift);
+	expect((await git(root, ['log', '-1', '--pretty=%s'])).stdout).toBe('data: sync CSV outputs');
+
+	const committedFiles = (
+		await git(root, ['diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD'])
+	).stdout
+		.split('\n')
+		.sort();
+	expect(committedFiles).toEqual([
+		`outputs/accounts/${cash.id}.csv`,
+		`outputs/projects/${project.id}.csv`
+	]);
+	expect(await readProjectOutput(project.id)).toContain(',18.00,18.00,Entry,');
+	expect(await readAccountOutput(cash.id)).toContain('2026-10-15,,18.00,BALANCE,');
+	expect((await git(root, ['status', '--porcelain'])).stdout).toBe('?? unrelated.txt');
+
+	// Running again is a no-op
+	expect(await syncOutputsOnStartup(root)).toBe(false);
 });

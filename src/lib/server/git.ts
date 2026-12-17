@@ -48,19 +48,36 @@ async function initializeGitRepo(root: string): Promise<void> {
 	});
 }
 
-export async function commitAll(root: string, message: string): Promise<boolean> {
-	const status = await git(root, ['status', '--porcelain']);
-	if (!status.stdout) return false;
-	await git(root, ['add', '-A']);
+function commitEnv(): NodeJS.ProcessEnv {
 	const env = getEnv();
 	const committer = identityForUser({ name: env.gitAuthorName, email: env.gitAuthorEmail });
 	const author = getCommitAuthor() ?? committer;
-	await git(root, ['commit', '-m', message], {
+	return {
 		GIT_AUTHOR_NAME: author.name,
 		GIT_AUTHOR_EMAIL: author.email,
 		GIT_COMMITTER_NAME: committer.name,
 		GIT_COMMITTER_EMAIL: committer.email
-	});
+	};
+}
+
+export async function commitAll(root: string, message: string): Promise<boolean> {
+	const status = await git(root, ['status', '--porcelain']);
+	if (!status.stdout) return false;
+	await git(root, ['add', '-A']);
+	await git(root, ['commit', '-m', message], commitEnv());
+	return true;
+}
+
+export async function commitPaths(
+	root: string,
+	paths: string[],
+	message: string
+): Promise<boolean> {
+	if (!paths.length) return false;
+	const status = await git(root, ['status', '--porcelain', '--', ...paths]);
+	if (!status.stdout) return false;
+	await git(root, ['add', '-A', '--', ...paths]);
+	await git(root, ['commit', '-m', message, '--', ...paths], commitEnv());
 	return true;
 }
 

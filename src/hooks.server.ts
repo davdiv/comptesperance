@@ -1,8 +1,15 @@
-import type { Handle } from '@sveltejs/kit/hooks';
+import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
 import { paraglideMiddleware } from '#lib/paraglide/server.js';
 import { getTextDirection } from '#lib/paraglide/runtime.js';
 import { getSessionUser } from '#lib/server/auth.ts';
 import { withCommitAuthor } from '#lib/server/commit-author.ts';
+import { syncOutputsOnStartup } from '#lib/server/project-outputs.ts';
+import { ensureDataRepo } from '#lib/server/repository.ts';
+
+export const init: ServerInit = async () => {
+	const root = await ensureDataRepo();
+	await syncOutputsOnStartup(root);
+};
 
 const PUBLIC_PATHS = new Set(['/healthz', '/robots.txt', '/favicon.svg']);
 
