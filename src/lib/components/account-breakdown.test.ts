@@ -16,11 +16,15 @@ it('shows account income, expenses and net with shared styling, including net-ze
 					transfer_cents: 500,
 					amount_cents: 0
 				}
-			]
+			],
+			current: '/projects/p?project_id=p',
+			fixed: { project_id: 'p' }
 		}
 	}).body;
 	for (const text of [
-		'href="/accounts/cash"',
+		'href="/projects/p?project_id=p&amp;account_id=cash"',
+		'data-filter="account_id"',
+		'href="/accounts/cash?project_id=p"',
 		'Cash',
 		m.account_incoming(),
 		m.account_outgoing(),
@@ -38,11 +42,11 @@ it('shows account income, expenses and net with shared styling, including net-ze
 });
 
 it('preserves project and unallocated empty messages without rows', () => {
-	expect(render(AccountBreakdown, { props: { accounts: [] } }).body).toContain(
-		m.project_no_allocations()
-	);
+	expect(
+		render(AccountBreakdown, { props: { accounts: [], current: '/projects/p' } }).body
+	).toContain(m.project_no_allocations());
 	const empty = render(AccountBreakdown, {
-		props: { accounts: [], emptyMessage: m.empty_state() }
+		props: { accounts: [], emptyMessage: m.empty_state(), current: '/projects/unallocated' }
 	}).body;
 	expect(empty).toContain(m.empty_state());
 	expect(empty).not.toContain('href="/accounts/');
@@ -59,10 +63,12 @@ it('falls back to the account id when the display name is missing', () => {
 					outgoing_cents: -500,
 					amount_cents: -500
 				}
-			]
+			],
+			current: '/projects/unallocated'
 		}
 	}).body;
 	expect(html).toContain('href="/accounts/missing"');
+	expect(html).toContain('href="/projects/unallocated?account_id=missing"');
 	expect(html).toContain('missing</a>');
 	expect(html).toContain(formatMoney(-500));
 });

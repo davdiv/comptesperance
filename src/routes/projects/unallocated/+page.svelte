@@ -34,7 +34,12 @@
 		totalLabel={m.unallocated_net()}
 		totalLast
 	/>
-	<AccountBreakdown accounts={data.by_account} emptyMessage={m.empty_state()} />
+	<AccountBreakdown
+		accounts={data.by_account}
+		emptyMessage={m.empty_state()}
+		current={data.filterUrl}
+		fixed={data.fixedFilters}
+	/>
 	<section class="table-wrap">
 		<div class="flex items-center justify-between gap-3 border-b border-stone-200 p-4">
 			<h2 class="card-title">{m.stat_transactions()}</h2>
