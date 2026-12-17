@@ -199,7 +199,7 @@ it('places hints under edit fields with independent reset forms, or by read-only
 			const edit = html.match(/<form method="POST" action="\?\/save"[\s\S]*?<\/form>/)![0];
 			expect(edit).toContain('form="reset-category_id"');
 			expect(edit.match(/<form\b/g)).toHaveLength(1);
-			expect(edit.slice(edit.indexOf('id="allocations-editor"'))).toContain(
+			expect(edit.slice(edit.indexOf('id="allocations"'))).toContain(
 				m.import_source_rule({ name: 'Receipts' })
 			);
 		} else {
