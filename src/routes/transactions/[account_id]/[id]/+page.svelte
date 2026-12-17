@@ -180,17 +180,19 @@
 			{#if data.user.canWrite}
 				<section class="card p-4">
 					<h2 class="card-title">{m.common_edit()}</h2>
-					<TransactionForm
-						class="mt-3"
-						{transaction}
-						action="?/save"
-						submitLabel={m.common_save()}
-						categories={data.config.categories}
-						paymentModes={data.config.paymentModes}
-						projects={data.projects}
-						thirdParties={data.thirdParties}
-						documents={data.documents}
-					/>
+					{#key transaction.account_id + '/' + transaction.id}
+						<TransactionForm
+							class="mt-3"
+							{transaction}
+							action="?/save"
+							submitLabel={m.common_save()}
+							categories={data.config.categories}
+							paymentModes={data.config.paymentModes}
+							projects={data.projects}
+							thirdParties={data.thirdParties}
+							documents={data.documents}
+						/>
+					{/key}
 				</section>
 			{:else}
 				<section class="card p-4" id="allocations">
