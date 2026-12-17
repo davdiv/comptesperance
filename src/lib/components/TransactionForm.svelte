@@ -251,7 +251,12 @@
 		{#if linkable.length}
 			<label class="field">
 				<span class="field-label">{m.evidence_existing()}</span>
-				<select name="link_document" multiple size={Math.min(5, linkable.length)} class="control">
+				<select
+					name="link_document"
+					multiple
+					size={Math.min(10, Math.max(linkable.length, 4))}
+					class="control"
+				>
 					{#each linkable as document (document.path)}<option
 							value={document.path}
 							title={document.path}

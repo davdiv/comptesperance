@@ -106,7 +106,8 @@
 		@apply pr-9;
 	}
 
-	textarea.control {
+	textarea.control,
+	select[multiple].control {
 		@apply h-auto py-2;
 	}
 
