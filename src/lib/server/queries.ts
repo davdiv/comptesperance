@@ -479,19 +479,36 @@ export async function getProjectDetails(
 	};
 }
 
-export async function listThirdPartiesWithCounts(): Promise<ThirdPartyWithCounts[]> {
+export async function listThirdPartiesWithCounts(
+	filters: TransactionFilters = {}
+): Promise<ThirdPartyWithCounts[]> {
 	const db = await getDatabase();
+	const { where, params } = transactionWhere(filters);
+	const hasTransactionFilter = where.length > 0;
+	const txWhere =
+		hasTransactionFilter && !filters.include_transfers ? [...where, NON_TRANSFER_CONDITION] : where;
+	const join = hasTransactionFilter
+		? `INNER JOIN (
+				SELECT t.third_party_id, t.id, t.excluded, t.amount_cents
+				FROM transactions t
+				LEFT JOIN accounts a ON a.id = t.account_id
+				LEFT JOIN third_parties tp ON tp.id = t.third_party_id
+				LEFT JOIN categories c ON c.id = t.category_id
+				LEFT JOIN payment_modes pm ON pm.id = t.payment_mode_id
+				WHERE ${txWhere.join(' AND ')}
+			) t ON t.third_party_id = tp.id`
+		: 'LEFT JOIN transactions t ON t.third_party_id = tp.id';
 	const rows = db
 		.prepare(
 			`SELECT tp.id, tp.name, tp.aliases_json, tp.emails_json, tp.automatic,
 				COUNT(t.id) AS transaction_count,
 				COALESCE(SUM(CASE WHEN t.excluded = 0 THEN t.amount_cents ELSE 0 END), 0) AS total_cents
 			FROM third_parties tp
-			LEFT JOIN transactions t ON t.third_party_id = tp.id
+			${join}
 			GROUP BY tp.id
 			ORDER BY tp.name`
 		)
-		.all() as Record<string, unknown>[];
+		.all(...params) as Record<string, unknown>[];
 	return rows.map((row) => ({
 		id: String(row.id),
 		name: String(row.name),

@@ -1004,3 +1004,54 @@ describe('ConditionNode SQLite filtering', () => {
 		}
 	});
 });
+
+describe('listThirdPartiesWithCounts transaction filters', () => {
+	it('filters third parties by matching transactions and computes counts/totals over matches', async () => {
+		db.exec(`
+			ALTER TABLE third_parties ADD COLUMN aliases_json TEXT DEFAULT '[]';
+			ALTER TABLE third_parties ADD COLUMN emails_json TEXT DEFAULT '[]';
+			ALTER TABLE third_parties ADD COLUMN automatic INTEGER DEFAULT 0;
+		`);
+		db.prepare(
+			"INSERT INTO third_parties (id, name) VALUES ('alice', 'Alice'), ('bob', 'Bob'), ('empty', 'Empty Party')"
+		).run();
+		db.prepare("INSERT INTO projects (id, name) VALUES ('camp', 'Camp')").run();
+		db.prepare(
+			`INSERT INTO transactions (account_id, id, date, label, amount_cents, third_party_id, transfer_id, excluded)
+			VALUES
+				('cash', 't1', '2026-04-01', 'Camp fee', 2500, 'alice', NULL, 0),
+				('cash', 't2', '2026-04-02', 'Other fee', 1000, 'alice', NULL, 0),
+				('cash', 't3', '2026-04-03', 'Book purchase', -4000, 'bob', NULL, 0),
+				('cash', 't4', '2026-04-04', 'Transfer', 5000, 'bob', 'tr1', 0)`
+		).run();
+		db.prepare(
+			"INSERT INTO project_allocations (project_id, account_id, transaction_id, amount_cents) VALUES ('camp', 'cash', 't1', 2500)"
+		).run();
+
+		// Unfiltered includes all parties, including ones with 0 transactions
+		const all = await listThirdPartiesWithCounts();
+		expect(all.map((p) => p.id)).toEqual(['alice', 'bob', 'empty', 'party']);
+
+		// Filter by project_id returns only Alice with her Camp transaction count and total
+		const camp = await listThirdPartiesWithCounts({
+			filter: { field: 'project_id', operator: 'eq', value: 'camp' }
+		});
+		expect(camp).toEqual([
+			expect.objectContaining({ id: 'alice', transaction_count: 1, total_cents: -2500 })
+		]);
+
+		// Filter excludes transfers unless include_transfers is true
+		const withoutTransfers = await listThirdPartiesWithCounts({
+			filter: { field: 'label', operator: 'contains', value: 'Transfer' }
+		});
+		expect(withoutTransfers).toEqual([]);
+
+		const withTransfers = await listThirdPartiesWithCounts({
+			filter: { field: 'label', operator: 'contains', value: 'Transfer' },
+			include_transfers: true
+		});
+		expect(withTransfers).toEqual([
+			expect.objectContaining({ id: 'bob', transaction_count: 1, total_cents: -5000 })
+		]);
+	});
+});
