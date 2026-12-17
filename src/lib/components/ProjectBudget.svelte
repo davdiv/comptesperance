@@ -3,9 +3,22 @@
 	import Amount from '#lib/components/Amount.svelte';
 	import { formatPercent } from '#lib/format.ts';
 	import { budgetLineLabel } from '#lib/labels.ts';
-	import { budgetUsage, type BudgetAmounts, type BudgetSummary } from '#lib/project-budget.ts';
+	import {
+		budgetUsage,
+		type BudgetAmounts,
+		type BudgetLine,
+		type BudgetSummary
+	} from '#lib/project-budget.ts';
+	import { NO_CATEGORY, type FixedFilters } from '#lib/transaction-filters.ts';
+	import FilterLink from '#lib/components/FilterLink.svelte';
 
-	const { summary }: { summary: BudgetSummary } = $props();
+	const {
+		summary,
+		current,
+		fixed = {}
+	}: { summary: BudgetSummary; current: string; fixed?: FixedFilters } = $props();
+	const categoryFilter = (line: BudgetLine) =>
+		line.type === 'transfers' ? null : (line.category_id ?? NO_CATEGORY);
 	const kindLabel = { income: m.category_income(), expense: m.category_expense() };
 </script>
 
@@ -97,8 +110,18 @@
 					{/if}
 					{#each section.lines as line (line.type + (line.category_id ?? ''))}
 						{@const expense = section.kind === 'expense'}
+						{@const filter = categoryFilter(line)}
 						<tr>
-							<td class={section.kind ? 'pl-8' : ''}>{budgetLineLabel(line)}</td>
+							<td class={section.kind ? 'pl-8' : ''}>
+								{#if filter}<FilterLink
+										field="category_id"
+										value={filter}
+										label={budgetLineLabel(line)}
+										{current}
+										{fixed}
+										class={line.type === 'unknown' ? 'text-amber-700 hover:underline' : 'link'}
+									/>{:else}{budgetLineLabel(line)}{/if}
+							</td>
 							{@render amounts(line, expense)}
 							{@render usage(line, expense)}
 						</tr>

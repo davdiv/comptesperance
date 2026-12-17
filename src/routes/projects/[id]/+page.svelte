@@ -44,7 +44,7 @@
 		{/snippet}
 	</PageHeader>
 	{#if form?.error}<Alert tone="error">{form.error}</Alert>{/if}
-	<ProjectBudget summary={data.budget} />
+	<ProjectBudget summary={data.budget} current={data.filterUrl} fixed={data.fixedFilters} />
 
 	<TransactionFilters
 		filters={data.filters}
