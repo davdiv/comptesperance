@@ -3,6 +3,7 @@ import {
 	listAccountsWithTotals,
 	listIssues,
 	listOverduePendingTransactions,
+	listThirdPartiesWithCounts,
 	listTransferGroups,
 	type TransactionView
 } from './queries';
@@ -17,6 +18,7 @@ vi.mock('./queries', () => ({
 	listAccountsWithTotals: vi.fn(),
 	listIssues: vi.fn(),
 	listOverduePendingTransactions: vi.fn(),
+	listThirdPartiesWithCounts: vi.fn(),
 	listTransferGroups: vi.fn()
 }));
 beforeEach(() => {
@@ -25,6 +27,7 @@ beforeEach(() => {
 	vi.mocked(listTransferGroups).mockResolvedValue([]);
 	vi.mocked(listIssues).mockResolvedValue([]);
 	vi.mocked(listOverduePendingTransactions).mockResolvedValue([]);
+	vi.mocked(listThirdPartiesWithCounts).mockResolvedValue([]);
 });
 
 function group(id: string, incoming = 100, differentProjects = false) {
@@ -148,6 +151,48 @@ it('flags internal transfer members that have a third party', async () => {
 			href: '/transactions/a/party-0',
 			detail: 'Payout · Stripe',
 			date: '2026-11-06'
+		}
+	]);
+});
+
+it('flags e-mails and names shared by several saved third parties', async () => {
+	vi.mocked(listThirdPartiesWithCounts).mockResolvedValue([
+		{
+			id: 'jean',
+			name: 'Jean',
+			names: ['Jean Martin'],
+			emails: ['j@example.com'],
+			automatic: false
+		},
+		{
+			id: 'other',
+			name: 'Other',
+			names: ['JEAN MARTIN'],
+			emails: ['j@example.com'],
+			automatic: false
+		},
+		{
+			id: 'name:JEAN MARTIN',
+			name: 'JEAN MARTIN',
+			names: ['JEAN MARTIN'],
+			emails: [],
+			automatic: true
+		}
+	] as never);
+	expect(await listWarnings()).toEqual([
+		{
+			id: 'third_party_duplicate:email:j@example.com',
+			kind: 'third_party_duplicate',
+			subject: 'j@example.com',
+			href: '/third-parties/jean',
+			detail: 'Jean · Other'
+		},
+		{
+			id: 'third_party_duplicate:name:JEAN MARTIN',
+			kind: 'third_party_duplicate',
+			subject: 'JEAN MARTIN',
+			href: '/third-parties/jean',
+			detail: 'Jean · Other'
 		}
 	]);
 });

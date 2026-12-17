@@ -19,8 +19,8 @@ const rule = (
 	set: ImportRule['set'] = { category_id: 'income' }
 ): ImportRule => ({ id: 'r', name: 'School', conditions, set });
 const parties = [
-	{ id: 'z', name: 'Zed', aliases: ['ecole'] },
-	{ id: 'a', name: 'Alpha', aliases: ['CAFE'] }
+	{ id: 'z', name: 'Zed', names: ['Zed'] },
+	{ id: 'a', name: 'Alpha', names: ['Alice Dupont'] }
 ] as ThirdParty[];
 const projects = [{ id: 'p', name: 'Project' }] as Project[];
 const config: DataConfig = {
@@ -277,7 +277,7 @@ it('does not allocate a project for zero-amount CSV transactions', () => {
 	expect(result.sources.allocations).toEqual({ source: 'none' });
 	expect(result.values.category_id).toBe('income');
 });
-it('uses third-party precedence: explicit -> rule -> saved email -> alias -> automatic email -> none', () => {
+it('uses third-party precedence: explicit -> rule -> saved email -> saved name -> automatic email -> automatic name -> none', () => {
 	const partyList = [
 		...parties,
 		{ id: 'e', name: 'Email Party', emails: ['alice@example.com'] }
@@ -333,18 +333,65 @@ it('uses third-party precedence: explicit -> rule -> saved email -> alias -> aut
 	});
 	expect(byRule.values.allocations).toEqual([{ project_id: 'p', amount_cents: 1200 }]);
 
+	const byName = resolveImport(
+		stripeTx,
+		{},
+		'a',
+		'stripe',
+		config,
+		partyList,
+		projects,
+		'unknown@example.com'
+	);
+	expect(byName.values.third_party_id).toBe('a');
+	expect(byName.sources.third_party_id).toEqual({ source: 'name' });
+
 	const byAutoEmail = resolveImport(
 		stripeTx,
 		{},
 		'a',
 		'stripe',
 		config,
-		parties,
+		[],
 		projects,
 		'unknown@example.com'
 	);
 	expect(byAutoEmail.values.third_party_id).toBe('email:unknown@example.com');
 	expect(byAutoEmail.sources.third_party_id).toEqual({ source: 'email' });
+
+	const byAutoName = resolveImport(
+		{ ...stripeTx, attributes: { customer_name: 'Alice  Dupônt', resource_name: 'Other' } },
+		{},
+		'a',
+		'stripe',
+		config,
+		[],
+		projects
+	);
+	expect(byAutoName.values.third_party_id).toBe('name:ALICE DUPONT');
+	expect(byAutoName.sources.third_party_id).toEqual({ source: 'name' });
+	expect(
+		resolveImport(
+			{ ...stripeTx, attributes: { customer_name: 'Someone', resource_name: 'Alice Dupont' } },
+			{},
+			'a',
+			'stripe',
+			config,
+			partyList,
+			projects
+		).values.third_party_id
+	).toBe('a');
+	expect(
+		resolveImport(
+			{ ...stripeTx, attributes: { customer_description: 'Alice Dupont' } },
+			{},
+			'a',
+			'stripe',
+			config,
+			partyList,
+			projects
+		).values.third_party_id
+	).toBeNull();
 
 	const byDateAndParty = resolveImport(
 		stripeTx,
@@ -395,9 +442,24 @@ it('falls back to an automatic /FRM or /BEN counterparty third party for unclaim
 			projects
 		).values.third_party_id
 	).toBe('name:JEAN MARTIN');
-	expect(auto.sources.third_party_id).toEqual({ source: 'sender' });
+	expect(auto.sources.third_party_id).toEqual({ source: 'name' });
 
-	const saved = [{ id: 'j', name: 'Jean', aliases: ['jean martin'] }] as ThirdParty[];
+	const saved = [{ id: 'j', name: 'Jean', names: ['jean martin'] }] as ThirdParty[];
+	expect(
+		resolveImport(
+			credit,
+			{},
+			'a',
+			'ccp',
+			config,
+			[{ id: 'm', name: 'Martin', names: ['MARTIN'] }],
+			projects
+		).values.third_party_id
+	).toBe('name:JEAN MARTIN');
+	const duplicated = [...saved, { id: 'k', name: 'Other Jean', names: ['Jean Martin'] }];
+	expect(
+		resolveImport(credit, {}, 'a', 'ccp', config, duplicated, projects).values.third_party_id
+	).toBe('name:JEAN MARTIN');
 	expect(resolveImport(credit, {}, 'a', 'ccp', config, saved, projects).values).toMatchObject({
 		third_party_id: 'j'
 	});
@@ -421,19 +483,27 @@ it('falls back to an automatic /FRM or /BEN counterparty third party for unclaim
 	).toBeNull();
 });
 
-it('uses name-ordered aliases then defaults to none when no rules match', () => {
-	const result = resolveImport(transaction, {}, 'a', 'ccp', config, parties, projects);
+it('ignores names in labels and descriptions and defaults to none when no rules match', () => {
+	const result = resolveImport(
+		{ ...transaction, label: 'Zed', description: 'Alice Dupont' },
+		{},
+		'a',
+		'ccp',
+		config,
+		parties,
+		projects
+	);
 	expect(result.values).toEqual({
 		category_id: '',
 		payment_mode_id: '',
-		third_party_id: 'a',
+		third_party_id: null,
 		excluded: false,
 		allocations: []
 	});
 	expect(result.sources).toEqual({
 		category_id: { source: 'none' },
 		payment_mode_id: { source: 'none' },
-		third_party_id: { source: 'alias' },
+		third_party_id: { source: 'none' },
 		excluded: { source: 'guess' },
 		allocations: { source: 'none' }
 	});

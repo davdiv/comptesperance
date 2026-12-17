@@ -647,7 +647,7 @@ it('includes transfer members in account and third-party summaries', async () =>
 	db.exec(`
   ALTER TABLE accounts ADD COLUMN notes TEXT;
   CREATE TABLE balance_checkpoints (account_id TEXT);
-  ALTER TABLE third_parties ADD COLUMN aliases_json TEXT DEFAULT '[]';
+  ALTER TABLE third_parties ADD COLUMN names_json TEXT DEFAULT '[]';
   ALTER TABLE third_parties ADD COLUMN emails_json TEXT DEFAULT '[]';
   ALTER TABLE third_parties ADD COLUMN automatic INTEGER DEFAULT 0;
  `);
@@ -1008,7 +1008,7 @@ describe('ConditionNode SQLite filtering', () => {
 describe('listThirdPartiesWithCounts transaction filters', () => {
 	it('filters third parties by matching transactions and computes counts/totals over matches', async () => {
 		db.exec(`
-			ALTER TABLE third_parties ADD COLUMN aliases_json TEXT DEFAULT '[]';
+			ALTER TABLE third_parties ADD COLUMN names_json TEXT DEFAULT '[]';
 			ALTER TABLE third_parties ADD COLUMN emails_json TEXT DEFAULT '[]';
 			ALTER TABLE third_parties ADD COLUMN automatic INTEGER DEFAULT 0;
 		`);

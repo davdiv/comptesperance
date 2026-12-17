@@ -26,7 +26,13 @@ import {
 } from '#lib/server/account-transactions.ts';
 import { commitWithProjectOutputs, withRepoWriteLock } from '#lib/server/project-outputs.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { normalizeEmails } from '#lib/server/third-parties.ts';
+import {
+	automaticPartyNameKey,
+	automaticThirdPartyEmail,
+	nameKey,
+	normalizeEmails,
+	normalizeNames
+} from '#lib/server/third-parties.ts';
 import { pendingReplacementDistance } from '#lib/server/pending-transactions.ts';
 import {
 	normalizeCsvAccountSettings,
@@ -691,28 +697,41 @@ async function uniqueThirdPartyId(root: string, name: string): Promise<string> {
 	return candidate;
 }
 
-async function checkThirdPartyEmails(root: string, emails: string[], except?: string) {
-	const parties = await listThirdParties(root);
-	if (
-		parties.some(
-			(party) => party.id !== except && party.emails?.some((email) => emails.includes(email))
-		)
-	)
+/** E-mails and name keys already owned by saved third parties other than `except`. */
+async function ownedIdentifiers(root: string, except?: string) {
+	const parties = (await listThirdParties(root)).filter((party) => party.id !== except);
+	return {
+		emails: new Set(parties.flatMap((party) => normalizeEmails(party.emails))),
+		names: new Set(parties.flatMap((party) => normalizeNames(party.names).map(nameKey)))
+	};
+}
+
+async function checkThirdPartyIdentifiers(
+	root: string,
+	emails: string[],
+	names: string[],
+	except?: string
+) {
+	const owned = await ownedIdentifiers(root, except);
+	if (emails.some((email) => owned.emails.has(email)))
 		throw new Error(m.third_party_email_conflict());
+	if (names.some((name) => owned.names.has(nameKey(name))))
+		throw new Error(m.third_party_name_conflict());
 }
 
 export async function createThirdParty(
-	input: { name: string; aliases?: string[]; emails?: string[] },
+	input: { name: string; names?: string[]; emails?: string[] },
 	root?: string
 ): Promise<ThirdParty> {
 	const repo = await repoRoot(root);
 	const emails = normalizeEmails(input.emails);
-	await checkThirdPartyEmails(repo, emails);
+	const names = normalizeNames(input.names);
+	await checkThirdPartyIdentifiers(repo, emails, names);
 	const id = await uniqueThirdPartyId(repo, input.name);
 	const party: ThirdParty = {
 		id,
 		name: input.name.trim(),
-		aliases: input.aliases?.map((alias) => alias.trim()).filter(Boolean) ?? [],
+		...(names.length ? { names } : {}),
 		...(emails.length ? { emails } : {})
 	};
 	await withRepoWriteLock(repo, () =>
@@ -724,28 +743,87 @@ export async function createThirdParty(
 
 export async function updateThirdParty(
 	id: string,
-	patch: Partial<Pick<ThirdParty, 'name' | 'aliases' | 'emails'>>,
+	patch: Partial<Pick<ThirdParty, 'name' | 'names' | 'emails'>>,
 	root?: string
 ): Promise<ThirdParty> {
 	const repo = await repoRoot(root);
 	const party = await readThirdPartyFile(repo, id);
 	if (!party) throw new Error('Third party not found');
-	const emails = patch.emails === undefined ? party.emails : normalizeEmails(patch.emails);
-	await checkThirdPartyEmails(repo, emails ?? [], id);
+	const emails = normalizeEmails(patch.emails ?? party.emails);
+	const names = normalizeNames(patch.names ?? party.names);
+	await checkThirdPartyIdentifiers(repo, emails, names, id);
 	const next: ThirdParty = {
-		...party,
+		id: party.id,
 		name: patch.name?.trim() || party.name,
-		aliases:
-			patch.aliases === undefined
-				? party.aliases
-				: patch.aliases.map((alias) => alias.trim()).filter(Boolean),
-		emails: emails?.length ? emails : undefined
+		...(names.length ? { names } : {}),
+		...(emails.length ? { emails } : {})
 	};
 	await withRepoWriteLock(repo, () =>
 		writeJsonFile(entityFilePath(repo, 'third-parties', id), next)
 	);
 	await commitData(repo, `data: update third party ${id}`);
 	return next;
+}
+
+/** E-mails and names of the transactions given an automatic third party, with its own, minus those of other saved parties. */
+async function automaticPartyIdentifiers(root: string, id: string, except?: string) {
+	const ledger = await loadLedger(root);
+	const emails: (string | null)[] = [];
+	const names: (string | null)[] = [];
+	for (const item of ledger.csvItems)
+		if (item.resolved.values.third_party_id === id) {
+			emails.push(item.email);
+			names.push(...item.names);
+		}
+	emails.push(automaticThirdPartyEmail(id));
+	names.push(automaticPartyNameKey(id));
+	const owned = await ownedIdentifiers(root, except);
+	return {
+		emails: normalizeEmails(emails.filter((email): email is string => !!email)).filter(
+			(email) => !owned.emails.has(email)
+		),
+		names: normalizeNames(names.filter((name): name is string => !!name)).filter(
+			(name) => !owned.names.has(nameKey(name))
+		)
+	};
+}
+
+/** Saves an automatic third party as a new one, with every e-mail and name of its transactions. */
+export async function saveAutomaticThirdParty(
+	id: string,
+	input: { name: string; names?: string[]; emails?: string[] },
+	root?: string
+): Promise<ThirdParty> {
+	const repo = await repoRoot(root);
+	const found = await automaticPartyIdentifiers(repo, id);
+	return createThirdParty(
+		{
+			name: input.name,
+			names: [...(input.names ?? []), ...found.names],
+			emails: [...(input.emails ?? []), ...found.emails]
+		},
+		repo
+	);
+}
+
+/** Adds every e-mail and name of an automatic third party's transactions to a saved third party. */
+export async function linkAutomaticThirdParty(
+	id: string,
+	partyId: string,
+	root?: string
+): Promise<ThirdParty> {
+	const repo = await repoRoot(root);
+	const party = await readThirdPartyFile(repo, partyId);
+	if (!party) throw new Error('Third party not found');
+	const found = await automaticPartyIdentifiers(repo, id, partyId);
+	return updateThirdParty(
+		partyId,
+		{
+			names: [...(party.names ?? []), ...found.names],
+			emails: [...(party.emails ?? []), ...found.emails]
+		},
+		repo
+	);
 }
 
 export async function deleteThirdParty(id: string, root?: string): Promise<void> {

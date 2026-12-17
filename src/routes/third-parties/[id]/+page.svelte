@@ -26,8 +26,8 @@
 	>
 		{#snippet meta()}{#if data.party.automatic}<span class="badge badge-neutral">
 					{m.third_party_automatic()}
-				</span>{/if}{#each data.party.aliases as alias, i (i)}<span class="badge badge-neutral">
-					{alias}
+				</span>{/if}{#each data.party.names as name, i (i)}<span class="badge badge-neutral">
+					{name}
 				</span>{/each}{#each data.party.emails ?? [] as email (email)}<span
 					class="badge badge-neutral"
 				>
@@ -35,7 +35,7 @@
 				</span>{/each}{/snippet}
 	</PageHeader>
 	{#if form?.error}<Alert tone="error">{form.error}</Alert>{/if}
-	<p class="text-xs text-stone-500">{m.rules_alias_help()}</p>
+	<p class="text-xs text-stone-500">{m.third_party_match_help()}</p>
 
 	<p class="text-sm text-stone-500">{m.third_party_perspective()}</p>
 	<TransactionFilters
@@ -92,12 +92,13 @@
 						class="control md:col-span-2"
 					/>
 				</label>
-				<label class="field">
-					<span class="field-label">{m.third_party_aliases()}</span><input
-						name="aliases"
-						value={data.party.aliases.join(', ')}
-						class="control md:col-span-2"
-					/>
+				<label class="field sm:col-span-2">
+					<span class="field-label">{m.third_party_names()}</span><textarea
+						name="names"
+						rows="2"
+						value={data.party.names.join('\n')}
+						class="control"></textarea>
+					<span class="text-xs text-stone-600">{m.third_party_names_help()}</span>
 				</label>
 				<label class="field sm:col-span-2">
 					<span class="field-label">{m.third_party_emails()}</span><textarea
@@ -109,6 +110,24 @@
 				</label>
 				<button class="btn sm:col-span-2 sm:w-fit">{m.common_save()}</button>
 			</form>
+			{#if data.party.automatic && data.savedParties.length}<form
+					method="POST"
+					action="?/link"
+					class="flex flex-wrap items-end gap-3"
+				>
+					<label class="field">
+						<span class="field-label">{m.third_party_link()}</span><select
+							name="party_id"
+							required
+							class="control"
+						>
+							{#each data.savedParties as party (party.id)}<option value={party.id}>
+									{party.name}
+								</option>{/each}
+						</select>
+					</label>
+					<button class="btn-secondary">{m.third_party_link_submit()}</button>
+				</form>{/if}
 			{#if !data.party.automatic}<form
 					method="POST"
 					action="?/delete"

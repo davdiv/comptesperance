@@ -106,7 +106,7 @@ export function previewImportRule(
 		: [...context.config.rules, rule];
 
 	const evaluated = context.items
-		.map(({ transaction, account, annotation, format, email, resolved: current }) => {
+		.map(({ transaction, account, annotation, format, email, names, resolved: current }) => {
 			const next = resolveImport(
 				transaction,
 				annotation,
@@ -115,7 +115,8 @@ export function previewImportRule(
 				{ ...context.config, rules },
 				context.thirdParties,
 				context.projects,
-				email
+				email,
+				names
 			);
 			const matches = matchesImportRule(
 				{ ...rule, enabled: true },

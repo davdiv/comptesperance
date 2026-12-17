@@ -165,6 +165,7 @@ function chargeRows(charge: StripeApiCharge): ParsedTransaction[] | string {
 			customer_description: known?.description,
 			customer_email: known?.email ?? charge.billing_details?.email ?? charge.receipt_email,
 			customer_name: known?.name ?? charge.billing_details?.name,
+			billing_name: charge.billing_details?.name,
 			invoice_id: expandedId(charge.invoice),
 			transfer: expandedId(charge.transfer),
 			resource_name: charge.metadata?.resource_name

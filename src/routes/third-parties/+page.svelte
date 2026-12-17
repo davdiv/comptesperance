@@ -41,11 +41,12 @@
 						class="control"
 					/>
 				</label>
-				<label class="field">
-					<span class="field-label">{m.third_party_aliases()}</span><input
-						name="aliases"
-						class="control"
-					/>
+				<label class="field sm:col-span-2">
+					<span class="field-label">{m.third_party_names()}</span><textarea
+						name="names"
+						rows="2"
+						class="control"></textarea>
+					<span class="text-xs text-stone-600">{m.third_party_names_help()}</span>
 				</label>
 				<label class="field sm:col-span-2">
 					<span class="field-label">{m.third_party_emails()}</span><textarea
@@ -64,7 +65,7 @@
 			<thead>
 				<tr>
 					<th>{m.third_party_name()}</th>
-					<th>{m.third_party_aliases()}</th>
+					<th>{m.third_party_names()}</th>
 					<th>{m.third_party_emails()}</th>
 					<th class="num">{m.third_party_transactions()}</th>
 					<th class="num">{m.transactions_total()}</th>
@@ -85,8 +86,8 @@
 						</td>
 						<td class="px-4 py-3 text-stone-600">
 							<div class="flex flex-wrap gap-1">
-								{#each party.aliases as alias, i (i)}<span class="badge badge-neutral">
-										{alias}
+								{#each party.names as name, i (i)}<span class="badge badge-neutral">
+										{name}
 									</span>{:else}—{/each}
 							</div>
 						</td>
