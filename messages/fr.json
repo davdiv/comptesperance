@@ -46,7 +46,7 @@
 	"condition_operator_eq": "est",
 	"condition_operator_gte": "≥",
 	"condition_operator_lte": "≤",
-	"rules_outputs_help": "Les valeurs explicites ne sont jamais remplacées. Un projet impute automatiquement le montant total (ignoré pour les opérations exclues). Dans un transfert interne entre deux opérations, une opération sans imputation reçoit l'imputation opposée de l'autre. Les opérations exclues et les membres d'un transfert interne ne reçoivent pas de tiers automatique.",
+	"rules_outputs_help": "Les valeurs explicites ne sont jamais remplacées. Un projet impute automatiquement le montant total (ignoré pour les opérations exclues). Dans un transfert interne entre deux opérations, une opération sans imputation reçoit l'imputation opposée de l'autre. Les membres d'un transfert interne ne reçoivent pas de tiers par les règles, ni d'après leur e-mail ou leur nom, et les opérations exclues ne reçoivent pas de tiers automatique.",
 	"rules_text": "Texte contenant",
 	"rules_pattern": "Expression régulière (sans /…/)",
 	"rules_direction": "Sens",

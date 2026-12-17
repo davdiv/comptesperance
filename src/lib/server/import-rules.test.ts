@@ -432,22 +432,53 @@ it('uses third-party precedence: explicit -> rule -> saved email -> saved name -
 	expect(byDateAndParty.values.category_id).toBe('income');
 	expect(byDateAndParty.sources.category_id.source).toBe('rule');
 });
-it('gives no automatic third party to transfer members or excluded rows', () => {
+it('gives no matched third party to transfer members and no automatic one to excluded rows', () => {
 	const stripeTx: ParsedTransaction = {
 		...transaction,
 		attributes: { customer_name: 'Alice Dupont' }
 	};
-	const saved = [{ id: 'a', name: 'Alice', names: ['Alice Dupont'] }] as ThirdParty[];
+	const saved = [
+		{ id: 'a', name: 'Alice', names: ['Alice Dupont'], emails: ['a@example.com'] }
+	] as ThirdParty[];
 	for (const annotation of [{ transfer_id: 'x' }, { excluded: true }]) {
 		expect(
 			resolveImport(stripeTx, annotation, 'a', 'stripe', config, [], projects, 'a@example.com')
 				.values.third_party_id
 		).toBeNull();
+	}
+	for (const email of [null, 'a@example.com']) {
 		expect(
-			resolveImport(stripeTx, annotation, 'a', 'stripe', config, saved, projects).values
-				.third_party_id
+			resolveImport(stripeTx, { transfer_id: 'x' }, 'a', 'stripe', config, saved, projects, email)
+				.sources.third_party_id
+		).toEqual({ source: 'none' });
+		expect(
+			resolveImport(stripeTx, { excluded: true }, 'a', 'stripe', config, saved, projects, email)
+				.values.third_party_id
 		).toBe('a');
 	}
+	const partyRule = rule(
+		{ field: 'format', operator: 'eq', value: 'stripe' },
+		{ third_party_id: 'a' }
+	);
+	const withRule = { ...config, rules: [partyRule] };
+	expect(
+		resolveImport(stripeTx, { transfer_id: 'x' }, 'a', 'stripe', withRule, saved, projects).sources
+			.third_party_id
+	).toEqual({ source: 'none' });
+	expect(
+		resolveImport(stripeTx, {}, 'a', 'stripe', withRule, saved, projects).sources.third_party_id
+	).toMatchObject({ source: 'rule' });
+	expect(
+		resolveImport(
+			stripeTx,
+			{ transfer_id: 'x', third_party_id: 'a' },
+			'a',
+			'stripe',
+			config,
+			saved,
+			projects
+		).values.third_party_id
+	).toBe('a');
 	const excludedByRule = resolveImport(
 		stripeTx,
 		{},
