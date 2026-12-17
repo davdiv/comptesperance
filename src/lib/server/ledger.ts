@@ -454,14 +454,18 @@ function linkAutomaticTransfers(
 	const payouts = pool.filter((item) => payoutKeys.has(key(item.account_id, item.id)));
 	for (const [payout, credit] of automaticTransferPairs(payouts, pool)) {
 		const id = AUTOMATIC_TRANSFER_PREFIX + payout.id;
-		for (const member of [payout, credit]) {
-			member.transfer_id = id;
+		// Members with a counterparty third party are resolved again as transfer members, without it.
+		const updates = [payout, credit].flatMap((member) => {
 			const item = items.get(key(member.account_id, member.id));
-			if (!item || member.sources.third_party_id.source !== 'sender') continue;
-			// Resolve again as a transfer member, without the counterparty third party.
-			item.resolved = resolve(item, { ...item.annotation, transfer_id: id });
-			Object.assign(member, item.resolved.values, { sources: item.resolved.sources });
+			if (!item || member.sources.third_party_id.source !== 'sender') return [];
+			return [{ member, item, resolved: resolve(item, { ...item.annotation, transfer_id: id }) }];
+		});
+		if (updates.some(({ resolved }) => resolved.values.excluded)) continue;
+		for (const { member, item, resolved } of updates) {
+			item.resolved = resolved;
+			Object.assign(member, resolved.values, { sources: resolved.sources });
 		}
+		payout.transfer_id = credit.transfer_id = id;
 		mirrorAllocations(payout, credit);
 		mirrorAllocations(credit, payout);
 	}

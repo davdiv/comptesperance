@@ -1225,6 +1225,30 @@ it('links Stripe payouts to the bank credit quoting their trace id and mirrors a
 			(await readFile(path.join(root, 'accounts', bank.id, 'annotations.json'), 'utf8'))
 	).not.toContain('auto:');
 
+	const exclusion = await saveImportRule(
+		{
+			name: 'Exclude bank rows without party',
+			conditions: {
+				op: 'and',
+				children: [
+					{ field: 'third_party_id', operator: 'is_empty' },
+					{ field: 'account_id', operator: 'eq', value: bank.id }
+				]
+			},
+			set: { excluded: true }
+		},
+		root
+	);
+	vi.mocked(statusFingerprint).mockResolvedValue('automatic-transfer-excluded');
+	expect(await getTransaction(stripe.id, 'myId')).toMatchObject({ transfer_id: null });
+	expect(await getTransaction(bank.id, tracedId)).toMatchObject({
+		transfer_id: null,
+		excluded: false,
+		third_party_id: expect.stringMatching(/^name:/)
+	});
+	await deleteImportRule(exclusion.id, root);
+	vi.mocked(statusFingerprint).mockResolvedValue('automatic-transfer-relinked');
+
 	await unlinkAutomaticTransfer({ account_id: bank.id, transaction_id: tracedId }, root);
 	vi.mocked(statusFingerprint).mockResolvedValue('automatic-transfer-unlinked');
 	expect(await getTransaction(stripe.id, 'myId')).toMatchObject({ transfer_id: null });
