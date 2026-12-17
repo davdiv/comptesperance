@@ -9,6 +9,7 @@ import { importCsvFile } from './importer';
 import { getDatabase } from './cache';
 import {
 	createAccount,
+	addTransferMember,
 	createThirdParty,
 	linkAutomaticThirdParty,
 	saveAutomaticThirdParty,
@@ -44,6 +45,7 @@ import {
 import { parseCsvStatement } from './csv';
 import { mutateConfig } from './config';
 import { listWarnings } from './warnings';
+import { loadRuleContext, previewImportRule } from './rules-editor';
 import { annotationFromTransaction, editedClassification } from './annotations';
 import {
 	listOverduePendingTransactions,
@@ -930,11 +932,15 @@ it('links customer e-mails to third parties unless a manual choice overrides it'
 			automatic: false,
 			transaction_count: 2
 		}),
-		expect.objectContaining(automatic('a@b.com')),
 		expect.objectContaining(automatic('someaddress@example.com')),
 		expect.objectContaining(automatic('someotheraddress@example.com')),
 		expect.objectContaining(automatic('thirdaddress@example.com'))
 	]);
+	expect(await getTransaction(account.id, 'someId1')).toMatchObject({
+		excluded: true,
+		third_party_id: null,
+		email: 'a@b.com'
+	});
 	expect(await getTransaction(account.id, 'someOtherId')).toMatchObject({
 		third_party_id: 'email:someotheraddress@example.com',
 		sources: { third_party_id: { source: 'email' } }
@@ -970,8 +976,7 @@ it('links customer e-mails to third parties unless a manual choice overrides it'
 		(await listThirdPartiesWithCounts()).map((item) => [item.id, item.transaction_count])
 	).toEqual([
 		[party.id, 2],
-		[third.id, 2],
-		['email:a@b.com', 1]
+		[third.id, 2]
 	]);
 });
 
@@ -1214,6 +1219,47 @@ it('reports issues for orphaned annotations and ignored statement checkpoints, n
 	);
 });
 
+it('mirrors allocations in saved two-member transfer groups only', async () => {
+	const bank = await createAccount({ name: 'Bank', source: 'csv', csv_format: 'ccp' }, root);
+	await writeFile(path.join(root, 'accounts', bank.id, 'statements', 'bank.csv'), ccp);
+	const debit = parseCsvStatement(ccp, 'ccp').transactions[0];
+	const cash = await createAccount({ name: 'Cash', source: 'manual' }, root);
+	const project = await createProject({ name: 'Mirror' }, root);
+	const manual = await createManualTransaction(
+		cash.id,
+		{ date: debit.date, label: 'Transfer', amount_cents: -debit.amount_cents },
+		root
+	);
+	await setTransactionAllocations(
+		{ account_id: cash.id, transaction_id: manual.id },
+		[{ project_id: project.id, amount_cents: -debit.amount_cents }],
+		root
+	);
+	const id = await linkTransfer(
+		{ account_id: bank.id, transaction_id: debit.id },
+		{ account_id: cash.id, transaction_id: manual.id },
+		root
+	);
+	vi.mocked(statusFingerprint).mockResolvedValue('saved-pair');
+	expect(await getTransaction(bank.id, debit.id)).toMatchObject({
+		transfer_id: id,
+		third_party_id: null,
+		allocations: [{ project_id: project.id, amount_cents: debit.amount_cents }],
+		sources: { allocations: { source: 'transfer' } }
+	});
+	const third = await createManualTransaction(
+		cash.id,
+		{ date: debit.date, label: 'Third', amount_cents: 0 },
+		root
+	);
+	await addTransferMember(id, { account_id: cash.id, transaction_id: third.id }, root);
+	vi.mocked(statusFingerprint).mockResolvedValue('saved-triple');
+	expect(await getTransaction(bank.id, debit.id)).toMatchObject({
+		allocations: [],
+		sources: { allocations: { source: 'none' } }
+	});
+});
+
 it('links Stripe payouts to the bank credit quoting their trace id and mirrors allocations', async () => {
 	const stripe = await createAccount({ name: 'Stripe', source: 'csv', csv_format: 'stripe' }, root);
 	const bank = await createAccount({ name: 'Bank', source: 'csv', csv_format: 'ccp' }, root);
@@ -1269,6 +1315,28 @@ it('links Stripe payouts to the bank credit quoting their trace id and mirrors a
 		category_id: ''
 	});
 	expect(await getTransaction(stripe.id, 'myFailedId')).toMatchObject({ transfer_id: null });
+	const context = await loadRuleContext(root);
+	const draft = {
+		name: 'Bank rows without party',
+		conditions: {
+			op: 'and' as const,
+			children: [
+				{ field: 'third_party_id' as const, operator: 'is_empty' as const },
+				{ field: 'account_id' as const, operator: 'eq' as const, value: bank.id }
+			]
+		},
+		set: { project_id: project.id }
+	};
+	expect(previewImportRule(draft, context).rows).toEqual(
+		expect.arrayContaining([
+			expect.objectContaining({
+				id: tracedId,
+				changes: [
+					expect.objectContaining({ field: 'project_id', before: project.id, after: project.id })
+				]
+			})
+		])
+	);
 	expect(
 		(await listWarnings()).filter(
 			(item) => item.kind.startsWith('transfer') && item.kind !== 'transfer_category'

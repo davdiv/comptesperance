@@ -21,6 +21,7 @@ import {
 	automaticPartyNameKey,
 	automaticThirdPartyEmail,
 	automaticThirdPartyId,
+	isAutomaticThirdParty,
 	matchingParties,
 	partyIndex,
 	transactionNames
@@ -159,7 +160,7 @@ export function resolveImport(
 				sources.third_party_id = annotation.transfer_id
 					? { source: 'none' }
 					: { source: 'ambiguous', party_ids: matches.ids };
-			} else if (email) {
+			} else if (email && !annotation.transfer_id) {
 				values.third_party_id = automaticThirdPartyId(email);
 				sources.third_party_id = { source: 'email' };
 			} else if (names.length && !annotation.transfer_id) {
@@ -194,6 +195,14 @@ export function resolveImport(
 		}
 		Object.assign(values, { [field]: value });
 		sources[field] = source;
+	}
+	if (
+		values.excluded &&
+		isAutomaticThirdParty(values.third_party_id) &&
+		['email', 'name'].includes(sources.third_party_id.source)
+	) {
+		values.third_party_id = null;
+		sources.third_party_id = { source: 'none' };
 	}
 
 	if (Object.hasOwn(annotation, 'allocations')) {

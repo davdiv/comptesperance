@@ -432,6 +432,46 @@ it('uses third-party precedence: explicit -> rule -> saved email -> saved name -
 	expect(byDateAndParty.values.category_id).toBe('income');
 	expect(byDateAndParty.sources.category_id.source).toBe('rule');
 });
+it('gives no automatic third party to transfer members or excluded rows', () => {
+	const stripeTx: ParsedTransaction = {
+		...transaction,
+		attributes: { customer_name: 'Alice Dupont' }
+	};
+	const saved = [{ id: 'a', name: 'Alice', names: ['Alice Dupont'] }] as ThirdParty[];
+	for (const annotation of [{ transfer_id: 'x' }, { excluded: true }]) {
+		expect(
+			resolveImport(stripeTx, annotation, 'a', 'stripe', config, [], projects, 'a@example.com')
+				.values.third_party_id
+		).toBeNull();
+		expect(
+			resolveImport(stripeTx, annotation, 'a', 'stripe', config, saved, projects).values
+				.third_party_id
+		).toBe('a');
+	}
+	const excludedByRule = resolveImport(
+		stripeTx,
+		{},
+		'a',
+		'stripe',
+		{
+			...config,
+			rules: [
+				rule(
+					{ field: 'format', operator: 'eq', value: 'stripe' },
+					{ excluded: true, project_id: 'p' }
+				)
+			]
+		},
+		[],
+		projects
+	);
+	expect(excludedByRule.values).toMatchObject({
+		third_party_id: null,
+		excluded: true,
+		allocations: []
+	});
+});
+
 it('falls back to an automatic /FRM or /BEN counterparty third party for unclaimed bank rows', () => {
 	const credit: ParsedTransaction = {
 		...transaction,
