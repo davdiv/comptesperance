@@ -11,7 +11,8 @@
 		filtersToCondition,
 		flatFiltersToNodes,
 		resetFilterHref,
-		thirdPartyHref,
+		entityHref,
+		type EntityField,
 		type TransactionFilters,
 		type FixedFilters,
 		type FilterField
@@ -47,6 +48,11 @@
 		thirdPartyPerspective?: boolean;
 	} = $props();
 
+	const openLinks: [EntityField, string][] = [
+		['account_id', m.filters_open_account()],
+		['project_id', m.filters_open_project()],
+		['third_party_id', m.filters_open_party()]
+	];
 	const hidden = $derived(new Set<string>([...Object.keys(fixed), ...hide]));
 	const url = $derived(new URL(current, 'http://localhost'));
 	const active = $derived(
@@ -125,17 +131,11 @@
 				{m.rules_from_filter()}
 			</a>
 		{/if}
-		{#if filters.project_id && !hidden.has('project_id')}<a
-				class="link text-sm"
-				href="/projects/{filters.project_id}"
-			>
-				{m.filters_open_project()}
-			</a>{/if}
-		{#if filters.third_party_id && !hidden.has('third_party_id')}<a
-				class="link text-sm"
-				href={thirdPartyHref(filters.third_party_id, fixed)}
-			>
-				{m.filters_open_party()}
-			</a>{/if}
+		{#each openLinks as [field, label] (field)}{#if filters[field] && !hidden.has(field)}<a
+					class="link text-sm"
+					href={entityHref(field, filters[field], fixed)}
+				>
+					{label}
+				</a>{/if}{/each}
 	{/snippet}
 </FilterPanel>

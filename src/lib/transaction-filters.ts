@@ -150,10 +150,22 @@ export function filterHref(
 	}
 	return url.pathname + url.search + url.hash;
 }
-/** Third-party page link that keeps the project filter of a project page. */
-export function thirdPartyHref(id: string, fixed: FixedFilters = {}): string {
-	const href = `/third-parties/${encodeURIComponent(id)}`;
-	return fixed.project_id ? `${href}?project_id=${encodeURIComponent(fixed.project_id)}` : href;
+const entityPaths = {
+	account_id: '/accounts',
+	third_party_id: '/third-parties',
+	project_id: '/projects'
+} as const;
+export type EntityField = keyof typeof entityPaths;
+
+/** Page of an account, third party or project, keeping the other entity filters fixed by the current page. */
+export function entityHref(field: EntityField, id: string, fixed: FixedFilters = {}): string {
+	const params = new URLSearchParams();
+	for (const key of Object.keys(entityPaths) as EntityField[]) {
+		const value = fixed[key];
+		if (key !== field && value) params.set(key, value);
+	}
+	const query = params.toString();
+	return `${entityPaths[field]}/${encodeURIComponent(id)}${query ? `?${query}` : ''}`;
 }
 
 export function resetFilterHref(current: string) {

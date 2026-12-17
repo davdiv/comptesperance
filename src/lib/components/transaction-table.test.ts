@@ -164,3 +164,35 @@ it('keeps the project filter on third-party links from a project page', () => {
 		'href="/third-parties/a%20b"'
 	);
 });
+it('links every entity column to its filter and its page, keeping the entity fixed by the page', () => {
+	const tx = {
+		...row,
+		category_id: 'c',
+		category_name: 'Category',
+		third_party_id: 't',
+		third_party_name: 'Party',
+		allocation_details: [{ project_id: 'p', project_name: 'Project', amount_cents: 1000 }]
+	};
+	const html = render(TransactionTable, {
+		props: {
+			transactions: [tx],
+			accountNames: { cash: 'Cash' },
+			filterUrl: '/transactions',
+			fixedFilters: {}
+		}
+	}).body;
+	for (const filter of ['account_id=cash', 'third_party_id=t', 'project_id=p', 'category_id=c'])
+		expect(html).toContain(`href="/transactions?${filter}"`);
+	for (const page of ['/accounts/cash"', '/third-parties/t"', '/projects/p"'])
+		expect(html).toContain(`href="${page}`);
+	const fromParty = render(TransactionTable, {
+		props: {
+			transactions: [tx],
+			accountNames: { cash: 'Cash' },
+			filterUrl: '/third-parties/t',
+			fixedFilters: { third_party_id: 't' }
+		}
+	}).body;
+	expect(fromParty).toContain('href="/accounts/cash?third_party_id=t"');
+	expect(fromParty).toContain('href="/projects/p?third_party_id=t"');
+});

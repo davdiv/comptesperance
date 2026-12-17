@@ -420,6 +420,7 @@
 	"filters_not_excluded": "Non exclues",
 	"filters_only_excluded": "Exclues uniquement",
 	"filters_record_type": "Type d’écriture",
+	"filters_open_account": "Ouvrir le compte",
 	"filters_open_project": "Ouvrir le projet",
 	"filters_open_party": "Ouvrir le tiers",
 	"filters_open_entity": "Ouvrir {name}",
