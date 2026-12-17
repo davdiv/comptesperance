@@ -1,6 +1,8 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import {
 	emptyConditionGroup,
+	isConditionGroup,
+	isConditionNot,
 	normalizeConditionNode,
 	stripFilterOnlyConditions,
 	type ConditionField,
@@ -9,6 +11,7 @@ import {
 import { requireWrite } from '#lib/server/auth.ts';
 import { readConfig } from '#lib/server/config.ts';
 import { saveImportRule, deleteImportRule, reorderImportRules } from '#lib/server/repository.ts';
+import { automaticThirdPartyEmail } from '#lib/server/third-parties.ts';
 import {
 	loadRuleContext,
 	previewImportRule,
@@ -18,6 +21,22 @@ import {
 } from '#lib/server/rules-editor.ts';
 import type { ImportRuleDraft } from '#lib/server/import-rule-validation.ts';
 import type { Actions, PageServerLoad } from './$types';
+
+function rewriteAutomaticThirdParties(node: ConditionNode): ConditionNode {
+	if (isConditionGroup(node)) {
+		return { op: node.op, children: node.children.map(rewriteAutomaticThirdParties) };
+	}
+	if (isConditionNot(node)) {
+		return { op: 'not', child: rewriteAutomaticThirdParties(node.child) };
+	}
+	if (node.field === 'third_party_id' && node.operator === 'eq' && typeof node.value === 'string') {
+		const email = automaticThirdPartyEmail(node.value);
+		if (email) {
+			return { field: 'email', operator: 'equals', value: email };
+		}
+	}
+	return node;
+}
 
 export const load: PageServerLoad = async ({ url, locals }) => {
 	const context = await loadRuleContext();
@@ -33,7 +52,9 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 			try {
 				const parsed = normalizeConditionNode(JSON.parse(raw));
 				const stripped = stripFilterOnlyConditions(parsed);
-				editor.conditions = stripped.condition ?? emptyConditionGroup();
+				editor.conditions = stripped.condition
+					? rewriteAutomaticThirdParties(stripped.condition)
+					: emptyConditionGroup();
 				omittedFilterFields = stripped.omitted;
 			} catch {
 				// ignore malformed from_filter
