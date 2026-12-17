@@ -7,9 +7,16 @@ import { readCsvAccountFields } from '#lib/server/csv-accounts.ts';
 import { ImportConfirmationRequired } from '#lib/server/importer.ts';
 import { hasStripeApiKey, syncStripeAccount } from '#lib/server/stripe-api.ts';
 import { parseDecimalToCents } from '#lib/server/money.ts';
-import { getAccountWithTotals, listIssues, listTransactions } from '#lib/server/queries.ts';
+import { saveTransactionForm } from '#lib/server/transaction-form.ts';
 import {
-	createManualTransaction,
+	getAccountWithTotals,
+	listIssues,
+	listProjectsWithTotals,
+	listThirdPartiesWithCounts,
+	listTransactions
+} from '#lib/server/queries.ts';
+import {
+	listDocuments,
 	readStoredAccountById,
 	updateAccount,
 	addManualCheckpoint,
@@ -26,16 +33,23 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		{ account_id: params.account_id },
 		{ include_transfers: true }
 	);
-	const [transactions, issues, stored] = await Promise.all([
+	const canWrite = locals.user.canWrite;
+	const [transactions, issues, stored, projects, thirdParties, documents] = await Promise.all([
 		listTransactions(state.filters),
 		listIssues(account.account_id),
-		account.source === 'csv' ? readStoredAccountById(account.account_id) : null
+		account.source === 'csv' ? readStoredAccountById(account.account_id) : null,
+		canWrite ? listProjectsWithTotals() : [],
+		canWrite ? listThirdPartiesWithCounts() : [],
+		canWrite ? listDocuments() : []
 	]);
 	return {
 		...state,
 		...transactions,
 		account,
 		issues,
+		projects,
+		thirdParties,
+		documents,
 		canUploadCsv: !!stored && canUploadCsv(locals.user, stored.account),
 		csvSettings:
 			stored && locals.user.canWrite
@@ -153,24 +167,6 @@ export const actions: Actions = {
 		requireWrite(locals.user);
 		const account = await getAccountWithTotals(params.account_id);
 		if (!account) error(404, 'Account not found');
-		const form = await request.formData();
-		const amount = parseDecimalToCents(String(form.get('amount') ?? ''));
-		const date = String(form.get('date') ?? '').trim();
-		if (!amount || !date) return fail(400, { error: 'Date and amount are required' });
-		try {
-			await createManualTransaction(account.account_id, {
-				date,
-				amount_cents: amount,
-				label: String(form.get('label') ?? '').trim() || 'Manual transaction',
-				description: String(form.get('description') ?? '').trim() || undefined,
-				category_id: String(form.get('category_id') ?? '').trim() || undefined,
-				payment_mode_id: String(form.get('payment_mode_id') ?? '').trim() || undefined,
-				notes: String(form.get('notes') ?? '').trim() || undefined,
-				excluded: form.get('excluded') === 'on'
-			});
-		} catch (e) {
-			return fail(400, { error: e instanceof Error ? e.message : 'Create failed' });
-		}
-		return { ok: true };
+		return saveTransactionForm(request, account.account_id);
 	}
 };

@@ -290,44 +290,120 @@ function cleanManualTransaction(transaction: ManualTransaction): ManualTransacti
 	};
 }
 
+export type TransactionPatch = Partial<Omit<ManualTransaction, 'id'>>;
+export type DocumentUpload = { name: string; data: Uint8Array };
+
+function patchManualTransaction(
+	file: StoredAccountFile,
+	transactionId: string,
+	patch: TransactionPatch
+): ManualTransaction {
+	const transactions = file.transactions ?? [];
+	const index = transactions.findIndex((transaction) => transaction.id === transactionId);
+	if (index === -1) throw new Error('Transaction not found');
+	const current = transactions[index];
+	const next = cleanManualTransaction({ ...current, ...patch, id: current.id });
+	transactions[index] = next;
+	file.transactions = transactions;
+	return next;
+}
+
+async function patchAnnotation(
+	file: StoredAccountFile,
+	transactionId: string,
+	annotation: TransactionAnnotation
+): Promise<void> {
+	if (file.account.source !== 'csv') throw new Error('Account does not use CSV annotations');
+	const transaction = await findCsvTransaction(file, transactionId);
+	if (annotation.allocations) validateAllocations(transaction.amount_cents, annotation.allocations);
+	const patch = Object.fromEntries(
+		Object.entries(annotation).filter(([, value]) => value !== undefined)
+	);
+	const cleaned = cleanAnnotation({ ...file.annotations?.[transactionId], ...patch });
+	if (isEmptyAnnotation(cleaned)) {
+		if (file.annotations) delete file.annotations[transactionId];
+	} else storeAnnotation(file, transactionId, cleaned);
+}
+
+function annotationPatch(patch: TransactionPatch): TransactionAnnotation {
+	const { notes, category_id, payment_mode_id, third_party_id, excluded, allocations, evidence } =
+		patch;
+	return { notes, category_id, payment_mode_id, third_party_id, excluded, allocations, evidence };
+}
+
+/**
+ * Creates (`transactionId` null) or edits a transaction in one commit: manual fields or CSV
+ * annotation, allocations, linked documents and new evidence uploads.
+ */
+export async function saveTransaction(
+	accountId: string,
+	transactionId: string | null,
+	patch: TransactionPatch,
+	uploads: DocumentUpload[] = [],
+	root?: string
+): Promise<string> {
+	checkEvidenceFiles(uploads);
+	const repo = await repoRoot(root);
+	const file = await readStoredAccount(repo, accountId);
+	if (!file) throw new Error('Account not found');
+	const current = transactionId ? transactionMetadata(file, transactionId) : null;
+	const previous = current?.data.evidence ?? [];
+	const added = patch.evidence?.filter((item) => !previous.includes(item)) ?? [];
+	if (added.length) {
+		const documents = new Set((await listDocumentsInRoot(repo)).map((item) => item.path));
+		if (added.some((item) => !documents.has(item))) throw new Error('Document not found');
+	}
+	const next: TransactionPatch = { ...patch };
+	if (patch.evidence) next.evidence = [...new Set(patch.evidence)];
+	if (patch.allocations)
+		next.allocations = await existingProjectAllocations(repo, patch.allocations);
+	const id = transactionId ?? randomUUID();
+	const paths = await writeDocumentFiles(repo, uploads);
+	try {
+		if (paths.length) next.evidence = [...new Set([...(next.evidence ?? previous), ...paths])];
+		if (!current)
+			file.transactions = [
+				...(file.transactions ?? []),
+				cleanManualTransaction({ ...(next as Omit<ManualTransaction, 'id'>), id })
+			];
+		else if (current.source === 'manual') patchManualTransaction(file, id, next);
+		else await patchAnnotation(file, id, annotationPatch(next));
+		await writeStoredAccount(repo, file);
+	} catch (error) {
+		await removeDocumentFiles(repo, paths);
+		throw error;
+	}
+	await commitData(
+		repo,
+		!current
+			? `data: add transaction to ${accountId}`
+			: current.source === 'manual'
+				? `data: update transaction ${id} in ${accountId}`
+				: `data: annotate transaction ${id} in ${accountId}`
+	);
+	return id;
+}
+
 export async function createManualTransaction(
 	accountId: string,
 	input: Omit<ManualTransaction, 'id'>,
 	root?: string
 ): Promise<ManualTransaction> {
 	const repo = await repoRoot(root);
-	const file = await readStoredAccount(repo, accountId);
-	if (!file) throw new Error('Account not found');
-	const transaction: ManualTransaction = cleanManualTransaction({
-		...input,
-		id: randomUUID()
-	});
-	file.transactions = [...(file.transactions ?? []), transaction];
-	await writeStoredAccount(repo, file);
-	await commitData(repo, `data: add transaction to ${accountId}`);
-	return transaction;
+	const id = await saveTransaction(accountId, null, input, [], repo);
+	return manualTransaction((await readStoredAccount(repo, accountId))!, id)!;
 }
 
 export async function updateManualTransaction(
 	accountId: string,
 	transactionId: string,
-	patch: Partial<Omit<ManualTransaction, 'id'>>,
+	patch: TransactionPatch,
 	root?: string
 ): Promise<ManualTransaction> {
 	const repo = await repoRoot(root);
 	const file = await readStoredAccount(repo, accountId);
 	if (!file) throw new Error('Account not found');
-	const transactions = file.transactions ?? [];
-	const index = transactions.findIndex((transaction) => transaction.id === transactionId);
-	if (index === -1) throw new Error('Transaction not found');
-	const current = transactions[index];
-	const next = cleanManualTransaction({
-		...current,
-		...patch,
-		id: current.id
-	});
-	transactions[index] = next;
-	file.transactions = transactions;
+	const next = patchManualTransaction(file, transactionId, patch);
 	await writeStoredAccount(repo, file);
 	await commitData(repo, `data: update transaction ${transactionId} in ${accountId}`);
 	return next;
@@ -396,20 +472,7 @@ export async function upsertAnnotation(
 	const repo = await repoRoot(root);
 	const file = await readStoredAccount(repo, accountId);
 	if (!file) throw new Error('Account not found');
-	if (file.account.source !== 'csv') throw new Error('Account does not use CSV annotations');
-	if (annotation.allocations)
-		validateAllocations(
-			(await findCsvTransaction(file, transactionId)).amount_cents,
-			annotation.allocations
-		);
-	await findCsvTransaction(file, transactionId);
-	const patch = Object.fromEntries(
-		Object.entries(annotation).filter(([, value]) => value !== undefined)
-	);
-	const cleaned = cleanAnnotation({ ...file.annotations?.[transactionId], ...patch });
-	if (isEmptyAnnotation(cleaned)) {
-		if (file.annotations) delete file.annotations[transactionId];
-	} else storeAnnotation(file, transactionId, cleaned);
+	await patchAnnotation(file, transactionId, annotation);
 	await writeStoredAccount(repo, file);
 	await commitData(repo, `data: annotate transaction ${transactionId} in ${accountId}`);
 }
@@ -926,90 +989,37 @@ export async function saveDocument(
 	return (await saveDocuments([{ name: fileName, data }], root))[0];
 }
 
-export async function saveDocuments(
-	files: { name: string; data: Uint8Array }[],
-	root?: string
-): Promise<string[]> {
-	if (!files.length) throw new Error('Select at least one file');
-	const repo = await repoRoot(root);
-	const paths: string[] = [];
-	try {
-		for (const file of files) {
-			const documentPath = `documents/${safeDocumentName(file.name)}`;
-			paths.push(documentPath);
-			await writeBinaryFile(safeJoin(repo, documentPath), file.data);
-		}
-	} catch (error) {
-		await Promise.all(paths.map((documentPath) => removeFile(safeJoin(repo, documentPath))));
-		throw error;
-	}
-	await commitData(repo, `data: add ${paths.length} documents`);
-	return paths;
-}
-
-async function appendEvidence(root: string, ref: TransactionRef, paths: string[]): Promise<void> {
-	const file = await readStoredAccount(root, ref.account_id);
-	if (!file) throw new Error('Account not found');
-	const metadata = transactionMetadata(file, ref.transaction_id);
-	const evidence = [...new Set([...(metadata.data.evidence ?? []), ...paths])];
-	if (metadata.source === 'manual') {
-		metadata.data.evidence = evidence;
-	} else {
-		storeAnnotation(file, ref.transaction_id, {
-			...metadata.data,
-			evidence
-		});
-	}
-	await writeStoredAccount(root, file);
-}
-
-export async function linkDocument(
-	ref: TransactionRef,
-	documentPath: string,
-	root?: string
-): Promise<void> {
-	const repo = await repoRoot(root);
-	if (!(await listDocuments(repo)).some((document) => document.path === documentPath)) {
-		throw new Error('Document not found');
-	}
-	await appendEvidence(repo, ref, [documentPath]);
-	await commitData(repo, `data: link document to ${ref.account_id}/${ref.transaction_id}`);
-}
-
-export async function uploadEvidence(
-	ref: TransactionRef,
-	files: { name: string; data: Uint8Array }[],
-	root?: string
-): Promise<string[]> {
-	if (!files.length) throw new Error('Select at least one file');
+function checkEvidenceFiles(files: DocumentUpload[]): void {
 	for (const file of files) {
 		if (!/\.(pdf|png|jpe?g|webp)$/i.test(file.name)) throw new Error('Unsupported file type');
 		if (file.data.byteLength > getEnv().maxEvidenceBytes) throw new Error('File is too large');
 	}
-	const repo = await repoRoot(root);
-	const account = await readStoredAccount(repo, ref.account_id);
-	if (
-		!account ||
-		(account.account.source === 'manual' && !manualTransaction(account, ref.transaction_id))
-	) {
-		throw new Error('Transaction not found');
-	}
+}
+
+async function removeDocumentFiles(root: string, paths: string[]): Promise<void> {
+	await Promise.all(paths.map((documentPath) => removeFile(safeJoin(root, documentPath))));
+}
+
+async function writeDocumentFiles(root: string, files: DocumentUpload[]): Promise<string[]> {
 	const paths: string[] = [];
 	try {
 		for (const file of files) {
 			const documentPath = `documents/${safeDocumentName(file.name)}`;
 			paths.push(documentPath);
-			await writeBinaryFile(safeJoin(repo, documentPath), file.data);
+			await writeBinaryFile(safeJoin(root, documentPath), file.data);
 		}
-		await appendEvidence(repo, ref, paths);
 	} catch (error) {
-		await Promise.all(paths.map((documentPath) => removeFile(safeJoin(repo, documentPath))));
+		await removeDocumentFiles(root, paths);
 		throw error;
 	}
-	await commitData(
-		repo,
-		`data: attach ${paths.length} documents to ${ref.account_id}/${ref.transaction_id}`
-	);
+	return paths;
+}
+
+export async function saveDocuments(files: DocumentUpload[], root?: string): Promise<string[]> {
+	if (!files.length) throw new Error('Select at least one file');
+	const repo = await repoRoot(root);
+	const paths = await writeDocumentFiles(repo, files);
+	await commitData(repo, `data: add ${paths.length} documents`);
 	return paths;
 }
 
@@ -1084,34 +1094,22 @@ async function findCsvTransaction(file: StoredAccountFile, id: string) {
 	throw new Error('Transaction not found');
 }
 
+async function existingProjectAllocations(
+	root: string,
+	allocations: ProjectAllocation[]
+): Promise<ProjectAllocation[]> {
+	const existing: ProjectAllocation[] = [];
+	for (const allocation of allocations)
+		if (await readProjectFile(root, allocation.project_id)) existing.push(allocation);
+	return existing;
+}
+
 export async function setTransactionAllocations(
 	ref: TransactionRef,
 	allocations: ProjectAllocation[],
 	root?: string
 ): Promise<void> {
-	const repo = await repoRoot(root);
-	const existingAllocations: ProjectAllocation[] = [];
-	for (const allocation of allocations) {
-		if (await readProjectFile(repo, allocation.project_id)) existingAllocations.push(allocation);
-	}
-	const file = await readStoredAccount(repo, ref.account_id);
-	if (!file) throw new Error('Account not found');
-	const metadata = transactionMetadata(file, ref.transaction_id);
-	if (metadata.source === 'manual') {
-		await updateManualTransaction(
-			ref.account_id,
-			ref.transaction_id,
-			{ allocations: existingAllocations },
-			repo
-		);
-	} else {
-		await upsertAnnotation(
-			ref.account_id,
-			ref.transaction_id,
-			{ ...metadata.data, allocations: existingAllocations },
-			repo
-		);
-	}
+	await saveTransaction(ref.account_id, ref.transaction_id, { allocations }, [], root);
 }
 
 function validateCheckpoint(input: Omit<ManualCheckpoint, 'id'>): void {

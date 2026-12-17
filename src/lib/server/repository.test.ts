@@ -28,8 +28,7 @@ import {
 	addTransferMember,
 	unlinkTransfer,
 	createManualTransaction,
-	uploadEvidence,
-	linkDocument,
+	saveTransaction,
 	deleteDocument,
 	listDocuments,
 	saveDocuments
@@ -87,6 +86,24 @@ beforeEach(async () => {
 afterEach(async () => {
 	await rm(root, { recursive: true, force: true });
 });
+async function evidenceOf(ref: { account_id: string; transaction_id: string }) {
+	const file = await readStoredAccountById(ref.account_id, root);
+	return (
+		(
+			file?.transactions?.find((item) => item.id === ref.transaction_id) ??
+			file?.annotations?.[ref.transaction_id]
+		)?.evidence ?? []
+	);
+}
+async function uploadEvidence(
+	ref: { account_id: string; transaction_id: string },
+	files: { name: string; data: Uint8Array }[],
+	repo: string
+) {
+	const before = await evidenceOf(ref);
+	await saveTransaction(ref.account_id, ref.transaction_id, {}, files, repo);
+	return (await evidenceOf(ref)).filter((item) => !before.includes(item));
+}
 
 it('deletes the transaction, its allocations and transfer membership in one commit', async () => {
 	await deleteManualTransaction('cash', 'sale', root);
@@ -238,7 +255,6 @@ it('uploads several files, appends evidence and commits once', async () => {
 
 it('rejects empty, invalid and oversized batches without saving files', async () => {
 	const ref = { account_id: 'cash', transaction_id: 'sale' };
-	await expect(uploadEvidence(ref, [], root)).rejects.toThrow('Select at least one file');
 	await expect(
 		uploadEvidence(
 			ref,
@@ -256,24 +272,73 @@ it('rejects empty, invalid and oversized batches without saving files', async ()
 	expect(commitAll).not.toHaveBeenCalled();
 });
 
-it('links existing documents without duplicates and preserves other annotations', async () => {
+it('links existing documents without duplicates and preserves other fields', async () => {
 	const [document] = await uploadEvidence(
 		{ account_id: 'cash', transaction_id: 'sale' },
 		[{ name: 'shared.pdf', data: new Uint8Array([1]) }],
 		root
 	);
-	const ref = { account_id: 'bank', transaction_id: 'other' };
-	await linkDocument(ref, document, root);
-	await linkDocument(ref, document, root);
-	const annotations = JSON.parse(
-		await readFile(path.join(root, 'accounts/bank/annotations.json'), 'utf8')
-	);
-	expect(annotations.other.evidence).toEqual([document]);
-	expect(annotations.other.notes).toBe('Keep notes');
+	const ref = { account_id: 'cash', transaction_id: 'keep' };
+	await saveTransaction('cash', 'keep', { evidence: [document, document] }, [], root);
+	await saveTransaction('cash', 'keep', { evidence: [document] }, [], root);
+	expect(await evidenceOf(ref)).toEqual([document]);
+	expect(await evidenceOf({ account_id: 'cash', transaction_id: 'sale' })).toEqual([document]);
 	expect(await readFile(path.join(root, document))).toEqual(Buffer.from([1]));
-	await expect(linkDocument(ref, 'documents/missing.pdf', root)).rejects.toThrow(
-		'Document not found'
+	await expect(
+		saveTransaction('cash', 'keep', { evidence: ['documents/missing.pdf'] }, [], root)
+	).rejects.toThrow('Document not found');
+});
+
+it('creates a transaction with allocations and evidence in one commit', async () => {
+	const [document] = await uploadEvidence(
+		{ account_id: 'cash', transaction_id: 'keep' },
+		[{ name: 'existing.pdf', data: new Uint8Array([1]) }],
+		root
 	);
+	vi.clearAllMocks();
+	const id = await saveTransaction(
+		'cash',
+		null,
+		{
+			date: '2026-10-05',
+			amount_cents: -1500,
+			label: 'Purchase',
+			third_party_id: 'supplier',
+			allocations: [
+				{ project_id: 'project', amount_cents: -1000, note: 'Part' },
+				{ project_id: 'deleted', amount_cents: -500 }
+			],
+			evidence: [document]
+		},
+		[{ name: 'receipt.pdf', data: new Uint8Array([2]) }],
+		root
+	);
+	const created = (await readStoredAccountById('cash', root))?.transactions?.find(
+		(item) => item.id === id
+	);
+	expect(created).toMatchObject({
+		label: 'Purchase',
+		third_party_id: 'supplier',
+		allocations: [{ project_id: 'project', amount_cents: -1000, note: 'Part' }]
+	});
+	expect(created?.evidence).toHaveLength(2);
+	expect(created?.evidence?.[0]).toBe(document);
+	expect(commitAll).toHaveBeenCalledExactlyOnceWith(root, 'data: add transaction to cash');
+	await expect(
+		saveTransaction(
+			'cash',
+			null,
+			{
+				date: '2026-10-05',
+				amount_cents: 100,
+				label: 'Bad',
+				allocations: [{ project_id: 'project', amount_cents: 200 }]
+			},
+			[{ name: 'receipt.pdf', data: new Uint8Array([3]) }],
+			root
+		)
+	).rejects.toThrow('allocation_exceeded');
+	expect(await listDocuments(root)).toHaveLength(2);
 });
 
 it('deleting a shared document unlinks manual and CSV references in one commit', async () => {
@@ -282,7 +347,12 @@ it('deleting a shared document unlinks manual and CSV references in one commit',
 		[{ name: 'shared.pdf', data: new Uint8Array([1]) }],
 		root
 	);
-	await linkDocument({ account_id: 'bank', transaction_id: 'other' }, document, root);
+	await writeFile(
+		path.join(root, 'accounts', 'bank', 'annotations.json'),
+		JSON.stringify({
+			other: { transfer_id: 'transfer', notes: 'Keep notes', evidence: [document] }
+		})
+	);
 	vi.clearAllMocks();
 	await deleteDocument(document, root);
 	const account = JSON.parse(await readFile(path.join(root, 'accounts/cash/account.json'), 'utf8'));

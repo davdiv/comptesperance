@@ -1,23 +1,6 @@
 import { render } from 'svelte/server';
 import { expect, it } from 'vitest';
-import AllocationEditor from './AllocationEditor.svelte';
 import TransferSuggestion from './TransferSuggestion.svelte';
-it('renders inline amount and note values with separate save and remove operations', () => {
-	const html = render(AllocationEditor, {
-		props: {
-			accountId: 'cash',
-			transactionId: 'sale',
-			projectId: 'project',
-			amount: -1234,
-			note: 'Note'
-		}
-	}).body;
-	expect(html).toContain('value="-12.34"');
-	expect(html).toContain('value="Note"');
-	expect(html).toContain('value="save"');
-	expect(html).toContain('value="remove"');
-	expect(html).toContain('formnovalidate');
-});
 it('shows a strong-match reference but no form to readers', () => {
 	const first = {
 		account_id: 'cash',
