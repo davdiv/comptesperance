@@ -184,3 +184,18 @@ it('negates third-party transactions, allocations and total, swapping incoming/o
 	} as never);
 	expect(Object.is(empty.total_cents, -0)).toBe(false);
 });
+
+it('preserves valid filter leaves when another leaf in the builder is blank or invalid', () => {
+	const raw = JSON.stringify({
+		op: 'and',
+		children: [
+			{ field: 'label', operator: 'contains', value: 'EDF' },
+			{ field: 'description', operator: 'contains', value: '' },
+			{ field: 'label', operator: 'matches', value: '[' }
+		]
+	});
+	const parsed = parseTransactionFilters(
+		new URL(`http://localhost/transactions?filter=${encodeURIComponent(raw)}`)
+	);
+	expect(parsed.filter).toEqual({ field: 'label', operator: 'contains', value: 'EDF' });
+});

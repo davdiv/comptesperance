@@ -337,6 +337,22 @@ export function stripFilterOnlyConditions(node: ConditionNode | null | undefined
 	return { condition: walk(node), omitted: [...omittedSet] };
 }
 
+export function sanitizeFilterCondition(node: ConditionNode): ConditionNode | null {
+	if (isConditionLeaf(node)) {
+		return validateConditionNode(node, 'filter') === null ? node : null;
+	}
+	if (isConditionNot(node)) {
+		const inner = sanitizeFilterCondition(node.child);
+		return inner ? { op: 'not', child: inner } : null;
+	}
+	const children = node.children
+		.map((child) => sanitizeFilterCondition(child))
+		.filter((child): child is ConditionNode => child !== null);
+	if (!children.length) return null;
+	if (children.length === 1) return children[0];
+	return { op: node.op, children };
+}
+
 export function negateAmountPerspective(node: ConditionNode): ConditionNode {
 	if (isConditionGroup(node)) {
 		return { op: node.op, children: node.children.map(negateAmountPerspective) };
