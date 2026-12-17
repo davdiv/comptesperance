@@ -1,3 +1,5 @@
+import { negateAmountPerspective } from '#lib/conditions.ts';
+import { KNOWN_RECORD_TYPES } from './import-rules';
 import { parseTransactionFilters } from './transaction-filters';
 import { parseDecimalToCents } from './money';
 import {
@@ -22,7 +24,7 @@ export async function transactionFilterState(
 		filters,
 		fixedFilters: fixed,
 		filterUrl: url.pathname + url.search,
-		filterOptions: { accounts, thirdParties, projects },
+		filterOptions: { accounts, thirdParties, projects, recordTypes: [...KNOWN_RECORD_TYPES] },
 		includeTransfers: !!filters.include_transfers
 	};
 }
@@ -34,6 +36,7 @@ export function thirdPartyQueryFilters(filters: TransactionFilters): Transaction
 	};
 	return {
 		...filters,
+		...(filters.filter ? { filter: negateAmountPerspective(filters.filter) } : {}),
 		amount_min: negate(filters.amount_max),
 		amount_max: negate(filters.amount_min)
 	};

@@ -52,6 +52,7 @@
 		config={data.config}
 		current={data.filterUrl}
 		fixed={data.fixedFilters}
+		canWrite={data.user.canWrite}
 	/>
 	<FinancialSummary
 		total={data.total_cents}

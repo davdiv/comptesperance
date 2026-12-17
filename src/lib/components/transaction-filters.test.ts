@@ -4,21 +4,22 @@ import TransactionFilters from './TransactionFilters.svelte';
 import FilterLink from './FilterLink.svelte';
 import TransactionPagination from './Pagination.svelte';
 import TransferFilters from './TransferFilters.svelte';
-it('collapses empty filters, opens active ones and hides fixed fields', () => {
+it('collapses empty filters, opens active ones, hides fixed fields and shows create-rule link when writable', () => {
 	expect(render(TransactionFilters).body).not.toContain(' open');
 	const html = render(TransactionFilters, {
 		props: {
 			current: '/third-parties/t?search=cake&mode=custom',
 			filters: { search: 'cake', third_party_id: 't' },
-			fixed: { third_party_id: 't' }
+			fixed: { third_party_id: 't' },
+			canWrite: true
 		}
 	}).body;
 	expect(html).toContain(' open');
-	expect(html).not.toContain('name="third_party_id"');
-	expect(html).toContain('name="search"');
-	expect(html).toContain('name="amount_min"');
-	expect(html).toContain('name="amount_max"');
+	expect(html).not.toContain('data-condition-leaf="third_party_id"');
+	expect(html).toContain('name="filter"');
+	expect(html).toContain('cake');
 	expect(html).toContain('name="mode" value="custom"');
+	expect(html).toContain('/settings/rules?new=1&amp;from_filter=');
 	const withAmount = render(TransactionFilters, {
 		props: {
 			current: '/transactions?amount_min=-10&amount_max=50',
@@ -26,8 +27,9 @@ it('collapses empty filters, opens active ones and hides fixed fields', () => {
 		}
 	}).body;
 	expect(withAmount).toContain(' open');
-	expect(withAmount).toContain('value="-10"');
-	expect(withAmount).toContain('value="50"');
+	expect(withAmount).toContain('value="-10.00"');
+	expect(withAmount).toContain('value="50.00"');
+	expect(withAmount).not.toContain('/settings/rules?new=1&amp;from_filter=');
 });
 it('adds a filter while retaining navigation and renders fixed dimensions as text', () => {
 	const props = {

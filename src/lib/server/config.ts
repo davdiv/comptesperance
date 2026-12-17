@@ -1,64 +1,81 @@
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { normalizeConditionNode, type ConditionNode } from '#lib/conditions.ts';
 import type { AppConfig, Category, DataConfig, ImportRule, PaymentMode } from '#lib/types.ts';
 import { commitWithProjectOutputs, withRepoWriteLock } from '#lib/server/project-outputs.ts';
 import { getEnv } from './env';
 import { loadLedger } from './ledger';
 import { pathExists, readJsonFile, writeJsonFile } from './store';
 
+function bankPatternCondition(pattern: string): ConditionNode {
+	return {
+		op: 'and',
+		children: [
+			{ field: 'record_type', operator: 'eq', value: 'bank' },
+			{
+				op: 'or',
+				children: [
+					{ field: 'label', operator: 'matches', value: pattern },
+					{ field: 'description', operator: 'matches', value: pattern }
+				]
+			}
+		]
+	};
+}
+
 export const DEFAULT_IMPORT_RULES: ImportRule[] = [
 	{
 		id: 'default-fee',
 		name: 'Frais bancaires',
-		conditions: { record_type: 'fee' },
+		conditions: { field: 'record_type', operator: 'eq', value: 'fee' },
 		set: { category_id: 'frais-bancaires', payment_mode_id: 'prelevement' }
 	},
 	{
 		id: 'default-sale-card',
 		name: 'Ventes par carte',
-		conditions: { record_type: 'vente' },
+		conditions: { field: 'record_type', operator: 'eq', value: 'vente' },
 		set: { payment_mode_id: 'carte' }
 	},
 	{
 		id: 'default-refund-card',
 		name: 'Remboursements par carte',
-		conditions: { record_type: 'refund' },
+		conditions: { field: 'record_type', operator: 'eq', value: 'refund' },
 		set: { payment_mode_id: 'carte' }
 	},
 	{
 		id: 'default-payout-transfer',
 		name: 'Virements (reversements)',
-		conditions: { record_type: 'virement' },
+		conditions: { field: 'record_type', operator: 'eq', value: 'virement' },
 		set: { payment_mode_id: 'virement' }
 	},
 	{
 		id: 'default-bank-transfer',
 		name: 'Virements bancaires',
-		conditions: { record_type: 'bank', pattern: '^(virement|vir)\\b' },
+		conditions: bankPatternCondition('^(virement|vir)\\b'),
 		set: { payment_mode_id: 'virement' }
 	},
 	{
 		id: 'default-bank-cash',
 		name: 'Espèces bancaires',
-		conditions: { record_type: 'bank', pattern: '^(versement especes|retrait)\\b' },
+		conditions: bankPatternCondition('^(versement especes|retrait)\\b'),
 		set: { payment_mode_id: 'especes' }
 	},
 	{
 		id: 'default-bank-check',
 		name: 'Chèques bancaires',
-		conditions: { record_type: 'bank', pattern: '^(cheque|remise cheque)\\b' },
+		conditions: bankPatternCondition('^(cheque|remise cheque)\\b'),
 		set: { payment_mode_id: 'cheque' }
 	},
 	{
 		id: 'default-bank-direct-debit',
 		name: 'Prélèvements bancaires',
-		conditions: { record_type: 'bank', pattern: '^prelevement\\b' },
+		conditions: bankPatternCondition('^prelevement\\b'),
 		set: { payment_mode_id: 'prelevement' }
 	},
 	{
 		id: 'default-bank-card',
 		name: 'Paiements par carte',
-		conditions: { record_type: 'bank', pattern: '^(cb|carte|achat cb)\\b' },
+		conditions: bankPatternCondition('^(cb|carte|achat cb)\\b'),
 		set: { payment_mode_id: 'carte' }
 	}
 ];
@@ -147,8 +164,15 @@ export async function readConfig(
 	initialize = true
 ): Promise<DataConfig> {
 	if (initialize) await ensureConfig(root);
+	const rawRules = await readJsonFile<ImportRule[]>(
+		path.join(root, 'config/rules.json'),
+		defaults.rules
+	);
 	return {
-		rules: await readJsonFile(path.join(root, 'config/rules.json'), defaults.rules),
+		rules: rawRules.map((rule) => ({
+			...rule,
+			conditions: normalizeConditionNode(rule.conditions)
+		})),
 		app: await readJsonFile<AppConfig>(path.join(root, 'config/app.json'), defaults.app),
 		categories: await readJsonFile<Category[]>(
 			path.join(root, 'config/categories.json'),

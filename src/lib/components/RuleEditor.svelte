@@ -1,22 +1,26 @@
 <script lang="ts">
-	import { CSV_FORMATS, type ImportRuleDraft } from '#lib/types.ts';
+	import type { ConditionField } from '#lib/conditions.ts';
+	import type { ImportRuleDraft } from '#lib/types.ts';
 	import type { RuleOptions, RulePreview } from '#lib/rule-display.ts';
-	import { ruleFieldLabel, ruleValue } from '#lib/rule-display.ts';
+	import { conditionFieldLabel, ruleFieldLabel, ruleValue } from '#lib/rule-display.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatDate } from '#lib/format.ts';
+	import Alert from './Alert.svelte';
 	import Amount from './Amount.svelte';
+	import ConditionBuilder from './ConditionBuilder.svelte';
+
 	const {
 		draft,
 		options,
-		preview
-	}: { draft: ImportRuleDraft; options: RuleOptions; preview?: RulePreview } = $props();
-	const c = $derived(draft.conditions);
-	const formatLabels: Record<(typeof CSV_FORMATS)[number], string> = {
-		ccp: 'CCP',
-		sumup: 'SumUp',
-		stripe: 'Stripe'
-	};
-	const recordTypes = $derived(options.recordTypes ?? []);
+		preview,
+		omittedFilterFields = []
+	}: {
+		draft: ImportRuleDraft;
+		options: RuleOptions;
+		preview?: RulePreview;
+		omittedFilterFields?: ConditionField[];
+	} = $props();
+
 	const targets = $derived([
 		{ field: 'third_party_id' as const, entries: options.thirdParties },
 		{
@@ -37,6 +41,15 @@
 
 <section class="card max-w-5xl p-5" id="editor">
 	<h2 class="card-title mb-4">{draft.id ? m.rules_edit() : m.rules_create()}</h2>
+	{#if omittedFilterFields.length}
+		<div class="mb-4">
+			<Alert tone="info">
+				{m.rules_from_filter_omitted({
+					fields: omittedFilterFields.map(conditionFieldLabel).join(', ')
+				})}
+			</Alert>
+		</div>
+	{/if}
 	<form method="POST" action="?/save" id="rule-editor" class="space-y-5">
 		<input type="hidden" name="id" value={draft.id ?? ''} />
 		<div class="flex flex-wrap items-end gap-4">
@@ -60,133 +73,7 @@
 		<fieldset class="space-y-3">
 			<legend class="mb-2 font-semibold">{m.rules_conditions()}</legend>
 			<p class="text-xs text-stone-500">{m.rules_conditions_help()}</p>
-			<div class="grid gap-3 sm:grid-cols-2">
-				<label class="field">
-					<span class="field-label">{m.rules_text()}</span><input
-						class="control"
-						name="condition_text"
-						value={c.text ?? ''}
-					/>
-				</label>
-				<label class="field">
-					<span class="field-label">{m.rules_pattern()}</span><input
-						class="control"
-						name="condition_pattern"
-						value={c.pattern ?? ''}
-					/>
-				</label>
-				<label class="field">
-					<span class="field-label">{m.project_allocation_account()}</span><select
-						class="control"
-						name="condition_account_id"
-					>
-						<option value="">
-							{m.common_all()}
-						</option>{#if c.account_id && !options.accounts.some((account) => account.id === c.account_id)}<option
-								value={c.account_id}
-								selected
-							>
-								{m.config_unknown()} ({c.account_id})
-							</option>{/if}{#each options.accounts.filter((account) => account.source === 'csv' || account.id === c.account_id) as account (account.id)}<option
-								value={account.id}
-								selected={c.account_id === account.id}
-							>
-								{account.name}
-							</option>{/each}
-					</select>
-				</label>
-				<label class="field">
-					<span class="field-label">{m.common_third_party()}</span><select
-						class="control"
-						name="condition_third_party_id"
-					>
-						<option value="">
-							{m.common_all()}
-						</option>{#if c.third_party_id && !options.thirdParties.some((party) => party.id === c.third_party_id)}<option
-								value={c.third_party_id}
-								selected
-							>
-								{m.config_unknown()} ({c.third_party_id})
-							</option>{/if}{#each options.thirdParties as party (party.id)}<option
-								value={party.id}
-								selected={c.third_party_id === party.id}
-							>
-								{party.name}
-							</option>{/each}
-					</select>
-				</label>
-				<label class="field">
-					<span class="field-label">{m.rules_direction()}</span><select
-						class="control"
-						name="condition_direction"
-					>
-						<option value="">{m.common_all()}</option><option
-							value="in"
-							selected={c.direction === 'in'}
-						>
-							{m.account_incoming()}
-						</option><option value="out" selected={c.direction === 'out'}>
-							{m.account_outgoing()}
-						</option>
-					</select>
-				</label>
-				<label class="field">
-					<span class="field-label">{m.account_csv_format()}</span><select
-						class="control"
-						name="condition_format"
-					>
-						<option value="">{m.common_all()}</option>{#each CSV_FORMATS as format (format)}<option
-								value={format}
-								selected={c.format === format}
-							>
-								{formatLabels[format]}
-							</option>{/each}
-					</select>
-				</label>
-				<label class="field">
-					<span class="field-label">{m.rules_min_amount()}</span><input
-						class="control"
-						inputmode="decimal"
-						name="min_amount"
-						value={c.min_cents === undefined ? '' : (c.min_cents / 100).toFixed(2)}
-					/>
-				</label>
-				<label class="field">
-					<span class="field-label">{m.rules_max_amount()}</span><input
-						class="control"
-						inputmode="decimal"
-						name="max_amount"
-						value={c.max_cents === undefined ? '' : (c.max_cents / 100).toFixed(2)}
-					/>
-				</label>
-				<label class="field">
-					<span class="field-label">{m.rules_from_date()}</span><input
-						class="control"
-						type="date"
-						name="condition_from_date"
-						value={c.from_date ?? ''}
-					/>
-				</label>
-				<label class="field">
-					<span class="field-label">{m.rules_to_date()}</span><input
-						class="control"
-						type="date"
-						name="condition_to_date"
-						value={c.to_date ?? ''}
-					/>
-				</label>
-				<label class="field">
-					<span class="field-label">{m.rules_record_type()}</span><input
-						class="control"
-						name="condition_record_type"
-						list="rule-record-types"
-						value={c.record_type ?? ''}
-					/>
-				</label>
-				{#if recordTypes.length}<datalist id="rule-record-types">
-						{#each recordTypes as type (type)}<option value={type}></option>{/each}
-					</datalist>{/if}
-			</div>
+			<ConditionBuilder initial={draft.conditions} mode="rule" name="conditions_json" {options} />
 		</fieldset>
 		<fieldset class="space-y-3">
 			<legend class="mb-2 font-semibold">{m.rules_outputs()}</legend>

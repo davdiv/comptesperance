@@ -234,7 +234,8 @@ test('writer edit mode, account, transaction, allocation, large evidence and CSV
 	await page.getByRole('link', { name: 'New rule', exact: true }).click();
 	const ruleEditor = page.locator('#rule-editor');
 	await ruleEditor.locator('[name="name"]').fill('E2E cash classification');
-	await ruleEditor.locator('[name="condition_text"]').fill('VERSEMENT ESPECES');
+	await ruleEditor.getByRole('button', { name: '+ Add condition', exact: true }).click();
+	await ruleEditor.locator('[data-condition-leaf="label"] input').fill('VERSEMENT ESPECES');
 	await ruleEditor.locator('[name="set_category_id"]').selectOption('ventes');
 	await ruleEditor.getByRole('button', { name: 'Preview', exact: true }).click();
 	await expect(
@@ -309,11 +310,15 @@ test('writer edit mode, account, transaction, allocation, large evidence and CSV
 			await page
 				.getByRole('link', { name: 'Create rule from this transaction', exact: true })
 				.click();
-			await expect(ruleEditor.locator('[name="condition_text"]')).toHaveValue('VERSEMENT ESPECES');
-			await expect(ruleEditor.locator('[name="condition_account_id"]')).toHaveValue(
-				csvAccountUrl.split('/').pop()!
+			await expect(ruleEditor.locator('[data-condition-leaf="label"] input')).toHaveValue(
+				'VERSEMENT ESPECES'
 			);
-			await expect(ruleEditor.locator('[name="condition_direction"]')).toHaveValue('in');
+			await expect(
+				ruleEditor.locator('[data-condition-leaf="account_id"] select').last()
+			).toHaveValue(csvAccountUrl.split('/').pop()!);
+			await expect(
+				ruleEditor.locator('[data-condition-leaf="direction"] select').last()
+			).toHaveValue('in');
 			await expect(ruleEditor.locator('[name="set_category_id"]')).toHaveValue('dons');
 			await ruleEditor.getByRole('button', { name: 'Preview', exact: true }).click();
 			await expect(

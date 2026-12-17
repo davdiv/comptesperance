@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
+import { collectReferencedIds } from '#lib/conditions.ts';
 import type {
 	Account,
 	AccountFile,
@@ -733,7 +734,9 @@ export async function deleteThirdParty(id: string, root?: string): Promise<void>
 	const config = await readConfig(repo, false);
 	if (
 		config.rules.some(
-			(rule) => rule.set.third_party_id === id || rule.conditions.third_party_id === id
+			(rule) =>
+				rule.set.third_party_id === id ||
+				collectReferencedIds(rule.conditions, 'third_party_id').has(id)
 		)
 	)
 		throw new Error('config_in_use');

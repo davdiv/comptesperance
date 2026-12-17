@@ -23,6 +23,7 @@
 		config={data.config}
 		current={data.filterUrl}
 		fixed={data.fixedFilters}
+		canWrite={data.user.canWrite}
 	/>
 	<FinancialSummary
 		class="grid gap-4 sm:grid-cols-3"

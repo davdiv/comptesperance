@@ -58,14 +58,65 @@ it('seeds default rules filtered to existing categories and payment modes', asyn
 		{
 			id: 'default-fee',
 			name: 'Frais bancaires',
-			conditions: { record_type: 'fee' },
+			conditions: { field: 'record_type', operator: 'eq', value: 'fee' },
 			set: { payment_mode_id: 'prelevement' }
 		},
 		{
 			id: 'default-bank-direct-debit',
 			name: 'Prélèvements bancaires',
-			conditions: { record_type: 'bank', pattern: '^prelevement\\b' },
+			conditions: {
+				op: 'and',
+				children: [
+					{ field: 'record_type', operator: 'eq', value: 'bank' },
+					{
+						op: 'or',
+						children: [
+							{ field: 'label', operator: 'matches', value: '^prelevement\\b' },
+							{ field: 'description', operator: 'matches', value: '^prelevement\\b' }
+						]
+					}
+				]
+			},
 			set: { payment_mode_id: 'prelevement' }
+		}
+	]);
+});
+
+it('auto-migrates legacy flat rule conditions when reading config/rules.json', async () => {
+	await writeFile(
+		path.join(root, 'config/rules.json'),
+		JSON.stringify([
+			{
+				id: 'legacy-1',
+				name: 'Legacy',
+				conditions: { text: 'ecole', format: 'ccp', min_cents: 500 },
+				set: { excluded: true }
+			}
+		])
+	);
+	const rules = (await readConfig(root)).rules;
+	expect(rules).toEqual([
+		{
+			id: 'legacy-1',
+			name: 'Legacy',
+			conditions: {
+				op: 'and',
+				children: [
+					{
+						op: 'or',
+						children: [
+							{ field: 'label', operator: 'contains', value: 'ecole' },
+							{ field: 'description', operator: 'contains', value: 'ecole' },
+							{ field: 'email', operator: 'contains', value: 'ecole' },
+							{ field: 'payer_name', operator: 'contains', value: 'ecole' },
+							{ field: 'payer_description', operator: 'contains', value: 'ecole' }
+						]
+					},
+					{ field: 'abs_amount_cents', operator: 'gte', value: 500 },
+					{ field: 'format', operator: 'eq', value: 'ccp' }
+				]
+			},
+			set: { excluded: true }
 		}
 	]);
 });

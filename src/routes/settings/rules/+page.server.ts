@@ -1,4 +1,11 @@
 import { error, fail, redirect } from '@sveltejs/kit';
+import {
+	emptyConditionGroup,
+	normalizeConditionNode,
+	stripFilterOnlyConditions,
+	type ConditionField,
+	type ConditionNode
+} from '#lib/conditions.ts';
 import { requireWrite } from '#lib/server/auth.ts';
 import { readConfig } from '#lib/server/config.ts';
 import { saveImportRule, deleteImportRule, reorderImportRules } from '#lib/server/repository.ts';
@@ -15,12 +22,23 @@ import type { Actions, PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ url, locals }) => {
 	const context = await loadRuleContext();
 	let editor: ImportRuleDraft | null = null;
+	let omittedFilterFields: ConditionField[] = [];
 	if (locals.user.canWrite && url.searchParams.has('edit')) {
 		editor = context.config.rules.find((rule) => rule.id === url.searchParams.get('edit')) ?? null;
 		if (!editor) error(404, 'Not found');
 	} else if (locals.user.canWrite && url.searchParams.has('new')) {
-		editor = { name: '', enabled: true, conditions: {}, set: {} };
-		if (url.searchParams.has('from_transaction')) {
+		editor = { name: '', enabled: true, conditions: emptyConditionGroup(), set: {} };
+		if (url.searchParams.has('from_filter')) {
+			const raw = url.searchParams.get('from_filter') ?? '';
+			try {
+				const parsed = normalizeConditionNode(JSON.parse(raw));
+				const stripped = stripFilterOnlyConditions(parsed);
+				editor.conditions = stripped.condition ?? emptyConditionGroup();
+				omittedFilterFields = stripped.omitted;
+			} catch {
+				// ignore malformed from_filter
+			}
+		} else if (url.searchParams.has('from_transaction')) {
 			const item = context.items.find(
 				({ account, transaction }) =>
 					account.id === url.searchParams.get('from_account') &&
@@ -29,13 +47,25 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 			if (!item) error(404, 'Not found');
 			const current = item.resolved;
 			editor.name = item.transaction.label;
-			editor.conditions = {
-				text: item.transaction.label,
-				account_id: item.account.id,
-				...(item.transaction.amount_cents
-					? { direction: item.transaction.amount_cents > 0 ? 'in' : 'out' }
-					: {})
-			};
+			const children: ConditionNode[] = [
+				{ field: 'label', operator: 'contains', value: item.transaction.label }
+			];
+			if (item.transaction.description?.trim()) {
+				children.push({
+					field: 'description',
+					operator: 'contains',
+					value: item.transaction.description.trim()
+				});
+			}
+			children.push({ field: 'account_id', operator: 'eq', value: item.account.id });
+			if (item.transaction.amount_cents) {
+				children.push({
+					field: 'direction',
+					operator: 'eq',
+					value: item.transaction.amount_cents > 0 ? 'in' : 'out'
+				});
+			}
+			editor.conditions = { op: 'and', children };
 			for (const field of ['third_party_id', 'category_id', 'payment_mode_id'] as const) {
 				const value = current.values[field];
 				if (
@@ -66,7 +96,8 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 			paymentModes: context.config.paymentModes,
 			recordTypes: context.recordTypes
 		},
-		editor
+		editor,
+		omittedFilterFields
 	};
 };
 

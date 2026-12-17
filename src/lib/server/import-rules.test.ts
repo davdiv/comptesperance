@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import type { ConditionNode } from '#lib/conditions.ts';
 import type { DataConfig, ImportRule, ParsedTransaction, ThirdParty, Project } from '#lib/types.ts';
 import { DEFAULT_IMPORT_RULES } from './config';
 import { matchesImportRule, resolveImport } from './import-rules';
@@ -14,7 +15,7 @@ const transaction: ParsedTransaction = {
 	excluded: false
 };
 const rule = (
-	conditions: ImportRule['conditions'] = { text: 'ecole' },
+	conditions: ConditionNode = { field: 'label', operator: 'contains', value: 'ecole' },
 	set: ImportRule['set'] = { category_id: 'income' }
 ): ImportRule => ({ id: 'r', name: 'School', conditions, set });
 const parties = [
@@ -35,42 +36,89 @@ const config: DataConfig = {
 	]
 };
 it.each([
-	[{ text: 'ÉCOLE' }, true],
-	[{ text: 'CAFE' }, true],
-	[{ text: 'absent' }, false],
-	[{ pattern: 'école \\d+' }, true],
-	[{ pattern: '^café' }, true],
-	[{ pattern: 'nonexistent' }, false],
-	[{ account_id: 'a' }, true],
-	[{ account_id: 'b' }, false],
-	[{ direction: 'in' }, true],
-	[{ direction: 'out' }, false],
-	[{ min_cents: 1200, max_cents: 1200 }, true],
-	[{ min_cents: 1201 }, false],
-	[{ max_cents: 1199 }, false],
-	[{ format: 'ccp' }, true],
-	[{ format: 'sumup' }, false],
-	[{ record_type: 'virement' }, true],
-	[{ record_type: 'fee' }, false],
-	[{}, false],
-	[{ text: 'ecole', account_id: 'b' }, false]
-] as [ImportRule['conditions'], boolean][])(
-	'matches every present condition: %j',
-	(conditions, result) => {
-		expect(matchesImportRule(rule(conditions), transaction, 'a', 'ccp')).toBe(result);
-	}
-);
-it('matches absolute amounts, excludes zero from directions and skips disabled rules', () => {
+	[{ field: 'label', operator: 'contains', value: 'ÉCOLE' }, true],
+	[{ field: 'label', operator: 'contains', value: 'CAFE' }, false],
+	[{ field: 'description', operator: 'contains', value: 'CAFE' }, true],
+	[{ field: 'label', operator: 'contains', value: 'absent' }, false],
+	[{ field: 'label', operator: 'matches', value: 'école \\d+' }, true],
+	[{ field: 'description', operator: 'matches', value: '^café' }, true],
+	[{ field: 'label', operator: 'matches', value: 'nonexistent' }, false],
+	[{ field: 'account_id', operator: 'eq', value: 'a' }, true],
+	[{ field: 'account_id', operator: 'eq', value: 'b' }, false],
+	[{ field: 'direction', operator: 'eq', value: 'in' }, true],
+	[{ field: 'direction', operator: 'eq', value: 'out' }, false],
+	[
+		{
+			op: 'and',
+			children: [
+				{ field: 'abs_amount_cents', operator: 'gte', value: 1200 },
+				{ field: 'abs_amount_cents', operator: 'lte', value: 1200 }
+			]
+		},
+		true
+	],
+	[{ field: 'abs_amount_cents', operator: 'gte', value: 1201 }, false],
+	[{ field: 'abs_amount_cents', operator: 'lte', value: 1199 }, false],
+	[{ field: 'amount_cents', operator: 'eq', value: 1200 }, true],
+	[{ field: 'amount_cents', operator: 'lte', value: 0 }, false],
+	[{ field: 'format', operator: 'eq', value: 'ccp' }, true],
+	[{ field: 'format', operator: 'eq', value: 'sumup' }, false],
+	[{ field: 'record_type', operator: 'eq', value: 'virement' }, true],
+	[{ field: 'record_type', operator: 'eq', value: 'fee' }, false],
+	[{ op: 'and', children: [] }, false],
+	[
+		{
+			op: 'and',
+			children: [
+				{ field: 'label', operator: 'contains', value: 'ecole' },
+				{ field: 'account_id', operator: 'eq', value: 'b' }
+			]
+		},
+		false
+	],
+	[
+		{
+			op: 'or',
+			children: [
+				{ field: 'account_id', operator: 'eq', value: 'b' },
+				{ op: 'not', child: { field: 'record_type', operator: 'eq', value: 'fee' } }
+			]
+		},
+		true
+	]
+] as [ConditionNode, boolean][])('matches every present condition: %j', (conditions, result) => {
+	expect(matchesImportRule(rule(conditions), transaction, 'a', 'ccp')).toBe(result);
+});
+it('matches absolute and signed amounts, excludes zero from directions and skips disabled rules', () => {
 	expect(
 		matchesImportRule(
-			rule({ min_cents: 1200, direction: 'out' }),
+			rule({
+				op: 'and',
+				children: [
+					{ field: 'abs_amount_cents', operator: 'gte', value: 1200 },
+					{ field: 'direction', operator: 'eq', value: 'out' }
+				]
+			}),
 			{ ...transaction, amount_cents: -1200 },
 			'a',
 			'ccp'
 		)
 	).toBe(true);
 	expect(
-		matchesImportRule(rule({ direction: 'in' }), { ...transaction, amount_cents: 0 }, 'a', 'ccp')
+		matchesImportRule(
+			rule({ field: 'amount_cents', operator: 'lte', value: -1000 }),
+			{ ...transaction, amount_cents: -1200 },
+			'a',
+			'ccp'
+		)
+	).toBe(true);
+	expect(
+		matchesImportRule(
+			rule({ field: 'direction', operator: 'eq', value: 'in' }),
+			{ ...transaction, amount_cents: 0 },
+			'a',
+			'ccp'
+		)
 	).toBe(false);
 	expect(matchesImportRule({ ...rule(), enabled: false }, transaction, 'a', 'ccp')).toBe(false);
 });
@@ -78,7 +126,7 @@ it('resolves first wins per field, skipping disabled, archived and missing targe
 	const rules = [
 		{ ...rule(), enabled: false },
 		rule(
-			{ text: 'ecole' },
+			{ field: 'label', operator: 'contains', value: 'ecole' },
 			{
 				category_id: 'archived',
 				third_party_id: 'missing',
@@ -89,7 +137,7 @@ it('resolves first wins per field, skipping disabled, archived and missing targe
 		rule(),
 		{
 			...rule(
-				{ text: 'cafe' },
+				{ field: 'description', operator: 'contains', value: 'cafe' },
 				{
 					category_id: 'archived',
 					third_party_id: 'z',
@@ -123,7 +171,10 @@ it('resolves first wins per field, skipping disabled, archived and missing targe
 	expect(result.sources.allocations).toEqual({ source: 'none' });
 });
 it('applies automatic project allocations unless excluded, transfer, zero-amount or explicit', () => {
-	const projectRule = rule({ text: 'ecole' }, { project_id: 'p', category_id: 'income' });
+	const projectRule = rule(
+		{ field: 'label', operator: 'contains', value: 'ecole' },
+		{ project_id: 'p', category_id: 'income' }
+	);
 	const applied = resolveImport(
 		transaction,
 		{},
@@ -180,7 +231,7 @@ it('explicit empty values beat rules, including null, false and empty allocation
 			...config,
 			rules: [
 				rule(
-					{ text: 'ecole' },
+					{ field: 'label', operator: 'contains', value: 'ecole' },
 					{
 						category_id: 'income',
 						payment_mode_id: 'cash',
@@ -210,7 +261,15 @@ it('does not allocate a project for zero-amount CSV transactions', () => {
 		{},
 		'a',
 		'ccp',
-		{ ...config, rules: [rule({ text: 'ecole' }, { project_id: 'p', category_id: 'income' })] },
+		{
+			...config,
+			rules: [
+				rule(
+					{ field: 'label', operator: 'contains', value: 'ecole' },
+					{ project_id: 'p', category_id: 'income' }
+				)
+			]
+		},
 		parties,
 		projects
 	);
@@ -219,10 +278,6 @@ it('does not allocate a project for zero-amount CSV transactions', () => {
 	expect(result.values.category_id).toBe('income');
 });
 it('uses third-party precedence: explicit -> rule -> saved email -> alias -> automatic email -> none', () => {
-	const withEmail = {
-		...parties,
-		2: { id: 'e', name: 'Email Party', emails: ['alice@example.com'] }
-	};
 	const partyList = [
 		...parties,
 		{ id: 'e', name: 'Email Party', emails: ['alice@example.com'] }
@@ -233,7 +288,6 @@ it('uses third-party precedence: explicit -> rule -> saved email -> alias -> aut
 		description: '',
 		attributes: { customer_email: 'alice@example.com', resource_name: 'Alice Dupont' }
 	};
-	void withEmail;
 	const byEmail = resolveImport(
 		stripeTx,
 		{},
@@ -255,7 +309,16 @@ it('uses third-party precedence: explicit -> rule -> saved email -> alias -> aut
 		{
 			...config,
 			rules: [
-				rule({ text: 'alice dupont', format: 'stripe' }, { third_party_id: 'z', project_id: 'p' })
+				rule(
+					{
+						op: 'and',
+						children: [
+							{ field: 'payer_name', operator: 'contains', value: 'alice dupont' },
+							{ field: 'format', operator: 'eq', value: 'stripe' }
+						]
+					},
+					{ third_party_id: 'z', project_id: 'p' }
+				)
 			]
 		},
 		partyList,
@@ -292,7 +355,14 @@ it('uses third-party precedence: explicit -> rule -> saved email -> alias -> aut
 			...config,
 			rules: [
 				rule(
-					{ third_party_id: 'e', from_date: '2026-01-01', to_date: '2026-01-31' },
+					{
+						op: 'and',
+						children: [
+							{ field: 'third_party_id', operator: 'eq', value: 'e' },
+							{ field: 'date', operator: 'gte', value: '2026-01-01' },
+							{ field: 'date', operator: 'lte', value: '2026-01-31' }
+						]
+					},
 					{ category_id: 'income' }
 				)
 			]

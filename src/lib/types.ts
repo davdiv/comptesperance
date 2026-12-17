@@ -174,19 +174,7 @@ export interface ImportRule {
 	id: string;
 	name: string;
 	enabled?: boolean;
-	conditions: {
-		text?: string;
-		pattern?: string;
-		account_id?: string;
-		third_party_id?: string;
-		direction?: 'in' | 'out';
-		min_cents?: number;
-		max_cents?: number;
-		from_date?: string;
-		to_date?: string;
-		format?: CsvFormat;
-		record_type?: string;
-	};
+	conditions: import('./conditions').ConditionNode;
 	set: Partial<
 		Record<'third_party_id' | 'category_id' | 'payment_mode_id' | 'project_id', string>
 	> & {

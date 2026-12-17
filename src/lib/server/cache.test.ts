@@ -83,12 +83,20 @@ it('makes one commit for each rules CRUD or reorder mutation and preserves updat
 	const initialIds = (await readConfig(root)).rules.map((rule) => rule.id);
 	vi.mocked(commitAll).mockClear();
 	const first = await saveImportRule(
-		{ name: 'First', conditions: { text: 'first' }, set: { excluded: true } },
+		{
+			name: 'First',
+			conditions: { field: 'label', operator: 'contains', value: 'first' },
+			set: { excluded: true }
+		},
 		root
 	);
 	expect(commitAll).toHaveBeenCalledTimes(1);
 	const second = await saveImportRule(
-		{ name: 'Second', conditions: { text: 'second' }, set: { excluded: false } },
+		{
+			name: 'Second',
+			conditions: { field: 'label', operator: 'contains', value: 'second' },
+			set: { excluded: false }
+		},
 		root
 	);
 	expect(commitAll).toHaveBeenCalledTimes(2);
@@ -122,7 +130,7 @@ it('persists ordered rules, resolves retroactively, resets keys, preserves autom
 	)!;
 	const input = {
 		name: 'Sales',
-		conditions: { record_type: 'vente' },
+		conditions: { field: 'record_type' as const, operator: 'eq' as const, value: 'vente' },
 		set: {
 			third_party_id: party.id,
 			category_id: 'ventes',
@@ -248,13 +256,19 @@ it('persists ordered rules, resolves retroactively, resets keys, preserves autom
 	]);
 	const commits = vi.mocked(commitAll).mock.calls.length;
 	for (const invalid of [
-		{ ...input, conditions: {} },
-		{ ...input, conditions: { pattern: '[' } },
-		{ ...input, conditions: { min_cents: -1 } },
+		{ ...input, conditions: { op: 'and' as const, children: [] } },
+		{ ...input, conditions: { field: 'label' as const, operator: 'matches' as const, value: '[' } },
+		{
+			...input,
+			conditions: { field: 'abs_amount_cents' as const, operator: 'gte' as const, value: -1 }
+		},
 		{ ...input, set: { project_id: 'missing' } },
-		{ ...input, conditions: { account_id: 'missing' } },
-		{ ...input, conditions: { direction: '' as 'in' } },
-		{ ...input, conditions: { format: '' as 'ccp' } }
+		{
+			...input,
+			conditions: { field: 'account_id' as const, operator: 'eq' as const, value: 'missing' }
+		},
+		{ ...input, conditions: { field: 'direction' as const, operator: 'eq' as const, value: '' } },
+		{ ...input, conditions: { field: 'format' as const, operator: 'eq' as const, value: '' } }
 	])
 		await expect(saveImportRule(invalid, root)).rejects.toThrow('config_invalid');
 	await expect(reorderImportRules([second.id, second.id], root)).rejects.toThrow('config_invalid');

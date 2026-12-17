@@ -2,6 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
+import type { ConditionNode } from '#lib/conditions.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { actions, load } from '../../routes/settings/rules/+page.server';
 import { commitAll } from './git';
@@ -30,10 +31,15 @@ let root: string;
 let accountId: string;
 let transactionId: string;
 const writer = { canEdit: true, editMode: true, canWrite: true };
+const labelText = 'VERSEMENT ESPECES';
+const defaultCondition: ConditionNode = {
+	op: 'and',
+	children: [{ field: 'label', operator: 'contains', value: labelText }]
+};
 const values = {
 	name: 'Cash receipts',
 	enabled: 'on',
-	condition_text: 'VERSEMENT ESPECES',
+	conditions_json: JSON.stringify(defaultCondition),
 	set_category_id: 'ventes'
 };
 beforeEach(async () => {
@@ -43,14 +49,14 @@ beforeEach(async () => {
 	accountId = account.id;
 	const content = await readFile(new URL('./csv/testdata/ccp-sample.csv', import.meta.url), 'utf8');
 	transactionId = parseCsvStatement(content, 'ccp').transactions.find(
-		(item) => item.label === values.condition_text
+		(item) => item.label === labelText
 	)!.id;
 	for (const name of ['sample.csv', 'duplicate.csv'])
 		await writeFile(path.join(root, 'accounts', accountId, 'statements', name), content);
 	const manual = await createAccount({ name: 'Manual', source: 'manual' }, root);
 	await createManualTransaction(
 		manual.id,
-		{ date: '2026-01-01', label: values.condition_text, amount_cents: 100 },
+		{ date: '2026-01-01', label: labelText, amount_cents: 100 },
 		root
 	);
 	await readConfig(root);
@@ -80,7 +86,7 @@ it('previews deduplicated CSV rows without commits or changing stored rules', as
 			rows: [
 				{
 					account_id: accountId,
-					label: values.condition_text,
+					label: labelText,
 					amount_cents: 12000,
 					changes: [{ field: 'category_id', before: '', after: 'ventes', explicit: false }]
 				}
@@ -89,20 +95,29 @@ it('previews deduplicated CSV rows without commits or changing stored rules', as
 	});
 	expect((await readConfig(root)).rules).toHaveLength(initialRuleCount);
 	expect(commitAll).not.toHaveBeenCalled();
-	expect(await submit('preview', { ...values, condition_text: 'Nothing matches' })).toMatchObject({
+	expect(
+		await submit('preview', {
+			...values,
+			conditions_json: JSON.stringify({
+				field: 'label',
+				operator: 'contains',
+				value: 'Nothing matches'
+			})
+		})
+	).toMatchObject({
 		preview: { count: 0, rows: [] }
 	});
 });
 
 it('keeps explicit values untouched and previews in actual rule order', async () => {
 	const first = await saveImportRule(
-		{ name: 'First', conditions: { text: values.condition_text }, set: { category_id: 'dons' } },
+		{ name: 'First', conditions: defaultCondition, set: { category_id: 'dons' } },
 		root
 	);
 	const context = await loadRuleContext(root);
 	const draft = {
 		name: 'Later',
-		conditions: { text: values.condition_text },
+		conditions: defaultCondition,
 		set: { category_id: 'ventes' }
 	};
 	expect(previewImportRule(draft, context).rows[0].changes[0]).toMatchObject({
@@ -138,7 +153,7 @@ it('counts disabled conditions but previews no effect and caps previews at eight
 		id: 'new',
 		name: 'Disabled',
 		enabled: false,
-		conditions: { text: values.condition_text },
+		conditions: defaultCondition,
 		set: { category_id: 'ventes' }
 	};
 	expect(ruleMatchCount(draft, context)).toBe(1);
@@ -151,7 +166,7 @@ it('counts disabled conditions but previews no effect and caps previews at eight
 		transaction: {
 			...context.items[0].transaction,
 			id: String(index),
-			label: values.condition_text
+			label: labelText
 		}
 	}));
 	const preview = previewImportRule({ ...draft, id: undefined }, context);
@@ -162,13 +177,48 @@ it('counts disabled conditions but previews no effect and caps previews at eight
 it('returns friendly validation errors from save and preview, retaining the draft', async () => {
 	for (const action of ['save', 'preview']) {
 		for (const [overrides, error] of [
-			[{ condition_pattern: '[' }, m.rules_error_pattern()],
-			[{ condition_text: '' }, m.rules_error_conditions()],
+			[
+				{
+					conditions_json: JSON.stringify({ field: 'label', operator: 'matches', value: '[' })
+				},
+				m.rules_error_pattern()
+			],
+			[
+				{ conditions_json: JSON.stringify({ op: 'and', children: [] }) },
+				m.rules_error_conditions()
+			],
 			[{ set_category_id: '' }, m.rules_error_outputs()],
 			[{ set_category_id: 'missing' }, m.rules_error_reference()],
-			[{ condition_account_id: 'missing' }, m.rules_error_reference()],
-			[{ min_amount: '20', max_amount: '10' }, m.rules_error_invalid()],
-			[{ min_amount: 'invalid' }, m.rules_error_invalid()]
+			[
+				{
+					conditions_json: JSON.stringify({
+						field: 'account_id',
+						operator: 'eq',
+						value: 'missing'
+					})
+				},
+				m.rules_error_reference()
+			],
+			[
+				{
+					conditions_json: JSON.stringify({
+						field: 'abs_amount_cents',
+						operator: 'gte',
+						value: -100
+					})
+				},
+				m.rules_error_invalid()
+			],
+			[
+				{
+					conditions_json: JSON.stringify({
+						field: 'date',
+						operator: 'gte',
+						value: 'not-a-date'
+					})
+				},
+				m.rules_error_invalid()
+			]
 		] as [Record<string, string>, string][])
 			expect(await submit(action, { ...values, ...overrides })).toMatchObject({
 				status: 400,
@@ -178,17 +228,24 @@ it('returns friendly validation errors from save and preview, retaining the draf
 	expect(commitAll).not.toHaveBeenCalled();
 });
 
-it('parses explicit false, optional amounts and unused fields correctly', () => {
+it('parses JSON conditions and explicit false correctly', () => {
+	const tree: ConditionNode = {
+		op: 'and',
+		children: [
+			{ field: 'label', operator: 'contains', value: labelText },
+			{ field: 'abs_amount_cents', operator: 'gte', value: 0 },
+			{ field: 'abs_amount_cents', operator: 'lte', value: 1234 }
+		]
+	};
 	const form = new FormData();
 	for (const [key, value] of Object.entries({
 		...values,
-		min_amount: '0',
-		max_amount: '12,34',
+		conditions_json: JSON.stringify(tree),
 		set_excluded: 'false'
 	}))
 		form.set(key, value);
 	expect(ruleDraftFromForm(form)).toMatchObject({
-		conditions: { text: values.condition_text, min_cents: 0, max_cents: 1234 },
+		conditions: tree,
 		set: { category_id: 'ventes', excluded: false }
 	});
 	form.set('set_excluded', 'invalid');
@@ -236,11 +293,11 @@ it('creates, edits, toggles, reorders and deletes with one commit per action', a
 	expect(commitAll).toHaveBeenCalledTimes(1);
 });
 
-it('prefills the editor from current CSV values and hides it outside edit mode', async () => {
+it('prefills the editor from current CSV values (including description) and hides it outside edit mode', async () => {
 	await saveImportRule(
 		{
 			name: 'Current',
-			conditions: { text: values.condition_text },
+			conditions: defaultCondition,
 			set: { category_id: 'ventes' }
 		},
 		root
@@ -251,8 +308,15 @@ it('prefills the editor from current CSV values and hides it outside edit mode',
 	const result = await load({ url, locals: { user: writer } } as never);
 	expect(result).toMatchObject({
 		editor: {
-			name: values.condition_text,
-			conditions: { text: values.condition_text, account_id: accountId, direction: 'in' },
+			name: labelText,
+			conditions: {
+				op: 'and',
+				children: expect.arrayContaining([
+					{ field: 'label', operator: 'contains', value: labelText },
+					{ field: 'account_id', operator: 'eq', value: accountId },
+					{ field: 'direction', operator: 'eq', value: 'in' }
+				])
+			},
 			set: { category_id: 'ventes', payment_mode_id: 'especes' }
 		},
 		rules: expect.arrayContaining([expect.objectContaining({ name: 'Current', matchCount: 1 })])
@@ -263,6 +327,39 @@ it('prefills the editor from current CSV values and hides it outside edit mode',
 	url.searchParams.set('from_transaction', 'missing');
 	await expect(load({ url, locals: { user: writer } } as never)).rejects.toMatchObject({
 		status: 404
+	});
+});
+
+it('converts a filter into a rule condition and reports omitted filter-only fields', async () => {
+	const filter: ConditionNode = {
+		op: 'and',
+		children: [
+			{ field: 'label', operator: 'contains', value: 'EDF' },
+			{ field: 'category_id', operator: 'is_empty' },
+			{
+				op: 'or',
+				children: [
+					{ field: 'notes', operator: 'contains', value: 'urgent' },
+					{ field: 'account_id', operator: 'eq', value: accountId }
+				]
+			}
+		]
+	};
+	const url = new URL(
+		`http://localhost/settings/rules?new=1&from_filter=${encodeURIComponent(JSON.stringify(filter))}`
+	);
+	const loaded = await load({ url, locals: { user: writer } } as never);
+	expect(loaded).toMatchObject({
+		editor: {
+			conditions: {
+				op: 'and',
+				children: [
+					{ field: 'label', operator: 'contains', value: 'EDF' },
+					{ field: 'account_id', operator: 'eq', value: accountId }
+				]
+			}
+		},
+		omittedFilterFields: ['category_id', 'notes']
 	});
 });
 
@@ -290,25 +387,24 @@ it('supports date ranges, third_party_id, Stripe format, richer preview counts, 
 		options: { recordTypes: expect.arrayContaining(['bank', 'vente', 'fee']) }
 	});
 
-	const badDates = await submit('preview', {
-		...values,
-		condition_from_date: '2026-12-31',
-		condition_to_date: '2026-01-01'
-	});
-	expect(badDates).toMatchObject({ status: 400, data: { error: m.rules_error_invalid() } });
-
+	const stripeTree: ConditionNode = {
+		op: 'and',
+		children: [
+			{ field: 'format', operator: 'eq', value: 'stripe' },
+			{ field: 'date', operator: 'gte', value: '2026-01-01' },
+			{ field: 'date', operator: 'lte', value: '2026-12-31' }
+		]
+	};
 	const form = new FormData();
 	for (const [k, v] of Object.entries({
 		name: 'Stripe event',
 		enabled: 'on',
-		condition_format: 'stripe',
-		condition_from_date: '2026-01-01',
-		condition_to_date: '2026-12-31',
+		conditions_json: JSON.stringify(stripeTree),
 		set_project_id: project.id
 	}))
 		form.set(k, v);
 	expect(ruleDraftFromForm(form)).toMatchObject({
-		conditions: { format: 'stripe', from_date: '2026-01-01', to_date: '2026-12-31' },
+		conditions: stripeTree,
 		set: { project_id: project.id }
 	});
 
@@ -316,7 +412,7 @@ it('supports date ranges, third_party_id, Stripe format, richer preview counts, 
 	const preview = previewImportRule(
 		{
 			name: 'All CCP',
-			conditions: { format: 'ccp' },
+			conditions: { field: 'format', operator: 'eq', value: 'ccp' },
 			set: { project_id: project.id }
 		},
 		context

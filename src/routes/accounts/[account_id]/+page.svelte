@@ -140,6 +140,7 @@
 		config={data.config}
 		current={data.filterUrl}
 		fixed={data.fixedFilters}
+		canWrite={data.user.canWrite}
 	/>
 </div>
 <section class="table-wrap mb-6">
