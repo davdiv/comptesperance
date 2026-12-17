@@ -1053,5 +1053,12 @@ describe('listThirdPartiesWithCounts transaction filters', () => {
 		expect(withTransfers).toEqual([
 			expect.objectContaining({ id: 'bob', transaction_count: 1, total_cents: -5000 })
 		]);
+
+		// Explicit include_transfers: false without other conditions excludes transfers from counts/totals
+		const hideTransfersOnly = await listThirdPartiesWithCounts({ include_transfers: false });
+		expect(hideTransfersOnly.find((p) => p.id === 'bob')).toMatchObject({
+			transaction_count: 1,
+			total_cents: 4000
+		});
 	});
 });
