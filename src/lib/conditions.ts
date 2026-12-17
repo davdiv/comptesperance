@@ -349,7 +349,6 @@ export function sanitizeFilterCondition(node: ConditionNode): ConditionNode | nu
 		.map((child) => sanitizeFilterCondition(child))
 		.filter((child): child is ConditionNode => child !== null);
 	if (!children.length) return null;
-	if (children.length === 1) return children[0];
 	return { op: node.op, children };
 }
 
