@@ -16,7 +16,13 @@ import type {
 	ThirdParty,
 	TransactionAnnotation
 } from '#lib/types.ts';
-import { automaticThirdPartyEmail, automaticThirdPartyId } from './third-parties';
+import {
+	automaticSenderThirdPartyId,
+	automaticThirdPartyEmail,
+	automaticThirdPartyId,
+	automaticThirdPartySender,
+	transactionSender
+} from './third-parties';
 
 export { importPattern, normalizeImportText };
 
@@ -50,6 +56,40 @@ export function transactionMatchTexts(
 		transaction.attributes?.customer_description
 	];
 	return [...new Set(raw.filter((item): item is string => Boolean(item)).map(normalizeImportText))];
+}
+
+function partyEmails(parties: ThirdParty[]): Map<string, string> {
+	return new Map(
+		parties.flatMap((party) =>
+			(party.emails ?? []).map((addr) => [addr.trim().toLowerCase(), party.id])
+		)
+	);
+}
+
+function aliasMatch(parties: ThirdParty[], texts: string[]): ThirdParty | undefined {
+	return [...parties]
+		.sort((a, b) => a.name.localeCompare(b.name))
+		.find((party) =>
+			party.aliases.some((alias) => {
+				const needle = normalizeImportText(alias);
+				return needle && texts.some((text) => text.includes(needle));
+			})
+		);
+}
+
+/** Maps automatic third party ids to the saved third party claiming their e-mail or sender name. */
+export function automaticPartyResolver(
+	parties: ThirdParty[]
+): (id: string | null | undefined) => string | null {
+	const emailParties = partyEmails(parties);
+	return (id) => {
+		if (!id) return null;
+		const email = automaticThirdPartyEmail(id);
+		if (email) return emailParties.get(email) ?? id;
+		const sender = automaticThirdPartySender(id);
+		if (sender) return aliasMatch(parties, [sender])?.id ?? id;
+		return id;
+	};
 }
 
 export interface MatchRuleContext {
@@ -100,15 +140,8 @@ export function resolveImport(
 	values: ResolvedImportValues;
 	sources: Record<ClassificationField, FieldSource>;
 } {
-	const emailParties = new Map(
-		parties.flatMap((party) =>
-			(party.emails ?? []).map((addr) => [addr.trim().toLowerCase(), party.id])
-		)
-	);
-	const resolveParty = (id: string | null | undefined): string | null => {
-		const addr = id ? automaticThirdPartyEmail(id) : null;
-		return addr ? (emailParties.get(addr) ?? id!) : (id ?? null);
-	};
+	const emailParties = partyEmails(parties);
+	const resolveParty = automaticPartyResolver(parties);
 	const valid = (field: string, value: unknown): boolean => {
 		if (field === 'excluded') return typeof value === 'boolean';
 		const entries =
@@ -131,7 +164,7 @@ export function resolveImport(
 		allocations: []
 	};
 
-	// Pass 1: resolve third_party_id (explicit -> rule -> saved email -> saved alias -> automatic email -> none)
+	// Pass 1: resolve third_party_id (explicit -> rule -> saved email -> saved alias -> automatic email -> automatic /FRM sender -> none)
 	const texts = transactionMatchTexts(transaction, email);
 	if (Object.hasOwn(annotation, 'third_party_id')) {
 		values.third_party_id = resolveParty(annotation.third_party_id);
@@ -154,20 +187,17 @@ export function resolveImport(
 			values.third_party_id = emailParties.get(email)!;
 			sources.third_party_id = { source: 'email' };
 		} else {
-			const aliasParty = [...parties]
-				.sort((a, b) => a.name.localeCompare(b.name))
-				.find((party) =>
-					party.aliases.some((alias) => {
-						const needle = normalizeImportText(alias);
-						return needle && texts.some((text) => text.includes(needle));
-					})
-				);
+			const sender = transactionSender(transaction);
+			const aliasParty = aliasMatch(parties, sender ? [...texts, sender] : texts);
 			if (aliasParty) {
 				values.third_party_id = aliasParty.id;
 				sources.third_party_id = { source: 'alias' };
 			} else if (email) {
 				values.third_party_id = automaticThirdPartyId(email);
 				sources.third_party_id = { source: 'email' };
+			} else if (sender && !annotation.transfer_id) {
+				values.third_party_id = automaticSenderThirdPartyId(sender);
+				sources.third_party_id = { source: 'sender' };
 			} else {
 				values.third_party_id = null;
 				sources.third_party_id = { source: 'none' };

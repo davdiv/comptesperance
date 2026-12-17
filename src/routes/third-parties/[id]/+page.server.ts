@@ -9,7 +9,11 @@ import type { Actions, PageServerLoad } from './$types';
 import { requireWrite } from '#lib/server/auth.ts';
 import { getThirdParty, listTransactions } from '#lib/server/queries.ts';
 import { createThirdParty, deleteThirdParty, updateThirdParty } from '#lib/server/repository.ts';
-import { automaticThirdPartyEmail, readThirdPartyFields } from '#lib/server/third-parties.ts';
+import {
+	automaticThirdPartyEmail,
+	automaticThirdPartySender,
+	readThirdPartyFields
+} from '#lib/server/third-parties.ts';
 
 export const load: PageServerLoad = async ({ params, url }) => {
 	const state = await transactionFilterState(url, { third_party_id: params.id });
@@ -31,11 +35,18 @@ export const actions: Actions = {
 		requireWrite(locals.user);
 		const { name, aliases, emails } = readThirdPartyFields(await request.formData());
 		const automaticEmail = automaticThirdPartyEmail(params.id);
-		if (automaticEmail) {
+		const automaticSender = automaticThirdPartySender(params.id);
+		if (automaticEmail || automaticSender) {
 			if (!name) return fail(400, { error: 'Name is required' });
 			let id: string;
 			try {
-				id = (await createThirdParty({ name, aliases, emails: [automaticEmail, ...emails] })).id;
+				id = (
+					await createThirdParty({
+						name,
+						aliases: automaticSender ? [...new Set([automaticSender, ...aliases])] : aliases,
+						emails: automaticEmail ? [automaticEmail, ...emails] : emails
+					})
+				).id;
 			} catch (e) {
 				return fail(400, { error: e instanceof Error ? e.message : 'Creation failed' });
 			}

@@ -20,7 +20,7 @@ import type {
 } from '#lib/types.ts';
 import { detectCsvFormat, parseCsvStatement } from './csv';
 import { enrichSumupSales } from './csv/sumup';
-import { explicitSources, resolveImport } from './import-rules';
+import { automaticPartyResolver, explicitSources, resolveImport } from './import-rules';
 import { automaticTransferPairs } from './transfer-matcher';
 import { AUTOMATIC_TRANSFER_PREFIX } from '#lib/transfers.ts';
 import {
@@ -39,9 +39,12 @@ import {
 	safeJoin
 } from './store';
 import {
+	automaticSenderThirdPartyName,
 	automaticThirdPartyEmail,
 	automaticThirdPartyName,
-	transactionEmail
+	automaticThirdPartySender,
+	transactionEmail,
+	transactionSender
 } from './third-parties';
 
 export interface LedgerAccount extends AccountFile {
@@ -210,21 +213,14 @@ export async function loadLedger(
 		readLedgerAccounts(root)
 	]);
 
-	const emailParties = new Map(
-		thirdParties.flatMap((party) =>
-			(party.emails ?? []).map((email) => [email.trim().toLowerCase(), party.id])
-		)
-	);
-	const resolveParty = (id: string | null | undefined): string | null => {
-		const email = id ? automaticThirdPartyEmail(id) : null;
-		return email ? (emailParties.get(email) ?? id!) : (id ?? null);
-	};
+	const resolveParty = automaticPartyResolver(thirdParties);
 
 	const transactions: LedgerTransaction[] = [];
 	const csvItems: LedgerCsvItem[] = [];
 	const checkpoints: LedgerCheckpoint[] = [];
 	const issues: LedgerIssue[] = [];
 	const emailTransactions = new Map<string, ParsedTransaction[]>();
+	const senderTransactions = new Map<string, ParsedTransaction[]>();
 
 	for (const accountFile of accounts) {
 		const account = accountFile.account;
@@ -315,6 +311,10 @@ export async function loadLedger(
 			if (email) {
 				emailTransactions.set(email, [...(emailTransactions.get(email) ?? []), transaction]);
 			}
+			const sender = transactionSender(transaction);
+			if (sender) {
+				senderTransactions.set(sender, [...(senderTransactions.get(sender) ?? []), transaction]);
+			}
 			const annotation = accountFile.annotations?.[transaction.id] ?? {};
 			const resolved = resolveImport(
 				transaction,
@@ -361,7 +361,9 @@ export async function loadLedger(
 		...new Set(
 			transactions
 				.map((tx) => tx.third_party_id)
-				.filter((id): id is string => Boolean(id && automaticThirdPartyEmail(id)))
+				.filter((id): id is string =>
+					Boolean(id && (automaticThirdPartyEmail(id) || automaticThirdPartySender(id)))
+				)
 		)
 	].sort();
 
@@ -372,6 +374,16 @@ export async function loadLedger(
 			automatic: false
 		})),
 		...automaticIds.map((id) => {
+			const sender = automaticThirdPartySender(id);
+			if (sender) {
+				return {
+					id,
+					name: automaticSenderThirdPartyName(sender, senderTransactions.get(sender) ?? []),
+					aliases: [sender],
+					emails: [],
+					automatic: true
+				};
+			}
 			const email = automaticThirdPartyEmail(id)!;
 			return {
 				id,

@@ -54,3 +54,45 @@ export function automaticThirdPartyName(
 		latest.map((transaction) => transaction.attributes?.[field]?.trim()).find(Boolean);
 	return find('customer_name') || find('resource_name') || find('customer_description') || email;
 }
+
+const SENDER_PREFIX = 'frm:';
+
+export function senderKey(name: string): string {
+	return name
+		.normalize('NFD')
+		.replace(/\p{Diacritic}/gu, '')
+		.replace(/\s+/g, ' ')
+		.trim()
+		.toUpperCase();
+}
+
+/** Normalized `/FRM` sender name of a bank transaction, or null. */
+export function transactionSender(
+	transaction: Pick<ParsedTransaction, 'record_type' | 'attributes'>
+): string | null {
+	if (transaction.record_type !== 'bank') return null;
+	const sender = transaction.attributes?.FRM;
+	return sender ? senderKey(sender) || null : null;
+}
+
+export function automaticSenderThirdPartyId(sender: string): string {
+	return SENDER_PREFIX + sender;
+}
+
+/** Sender name of an automatic `/FRM` third party id, or null. */
+export function automaticThirdPartySender(id: string): string | null {
+	return id.startsWith(SENDER_PREFIX) ? id.slice(SENDER_PREFIX.length) : null;
+}
+
+/** Name of an automatic `/FRM` third party: the latest sender spelling. */
+export function automaticSenderThirdPartyName(
+	sender: string,
+	transactions: Pick<ParsedTransaction, 'date' | 'attributes'>[]
+): string {
+	const latest = [...transactions].sort((a, b) => b.date.localeCompare(a.date));
+	return (
+		latest
+			.map((transaction) => transaction.attributes?.FRM?.replace(/\s+/g, ' ').trim())
+			.find(Boolean) || sender
+	);
+}
