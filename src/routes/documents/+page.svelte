@@ -6,6 +6,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import DocumentLink from '#lib/components/DocumentLink.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
+	import TransactionLink from '#lib/components/TransactionLink.svelte';
 	import type { PageProps } from './$types';
 
 	const { data, form }: PageProps = $props();
@@ -25,17 +26,9 @@
 </script>
 
 {#snippet linkedTransactions(document: DocumentRow)}
-	<ul class="space-y-1">
+	<ul class="space-y-2">
 		{#each document.transactions as transaction (transaction.account_id + transaction.id)}
-			<li>
-				<a
-					class="link text-sm [overflow-wrap:anywhere]"
-					href="/transactions/{transaction.account_id}/{transaction.id}"
-				>
-					{transaction.label}
-					<span class="text-xs text-stone-500">· {transaction.account_name}</span>
-				</a>
-			</li>
+			<li><TransactionLink {transaction} accountName={transaction.account_name} /></li>
 		{:else}
 			<li class="text-stone-400">—</li>
 		{/each}

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatDate, formatMoney } from '#lib/format.ts';
-	import { thirdPartyHref, type FixedFilters } from '#lib/transaction-filters.ts';
+	import { entityHref, type FixedFilters } from '#lib/transaction-filters.ts';
 	import FilterLink from './FilterLink.svelte';
 	import Amount from './Amount.svelte';
 	import EmptyState from './EmptyState.svelte';
@@ -62,8 +62,19 @@
 			label={tx.third_party_name ?? tx.third_party_id}
 			current={filterUrl}
 			fixed={fixedFilters}
-			entityHref={thirdPartyHref(tx.third_party_id, fixedFilters)}
+			entityHref={entityHref('third_party_id', tx.third_party_id, fixedFilters)}
 		/>{:else}—{/if}
+{/snippet}
+{#snippet account(tx: Row, className = 'link')}
+	<FilterLink
+		field="account_id"
+		value={tx.account_id}
+		label={accountNames?.[tx.account_id] ?? tx.account_id}
+		current={filterUrl}
+		fixed={fixedFilters}
+		entityHref={entityHref('account_id', tx.account_id, fixedFilters)}
+		class={className}
+	/>
 {/snippet}
 {#snippet category(tx: Row)}
 	{#if tx.category_id}<FilterLink
@@ -72,7 +83,7 @@
 			label={tx.category_name ?? m.config_unknown() + ' (' + tx.category_id + ')'}
 			current={filterUrl}
 			fixed={fixedFilters}
-			class={tx.category_name ? '' : 'text-amber-700'}
+			class={tx.category_name ? 'link' : 'text-amber-700 hover:underline'}
 		/>{:else}—{/if}
 {/snippet}
 {#snippet payment(tx: Row)}
@@ -122,7 +133,7 @@
 						<td class="min-w-0 [overflow-wrap:anywhere] sm:w-full sm:min-w-48">
 							<div class="mb-1 text-xs text-stone-500 sm:hidden">
 								{formatDate(tx.date)}{#if accountNames}
-									· {accountNames[tx.account_id] ?? tx.account_id}{/if}
+									· {@render account(tx, 'hover:underline')}{/if}
 							</div>
 							<a
 								href="/transactions/{tx.account_id}/{tx.id}"
@@ -153,7 +164,7 @@
 													label={a.project_name ?? a.project_id}
 													current={filterUrl}
 													fixed={fixedFilters}
-													entityHref="/projects/{a.project_id}"
+													entityHref={entityHref('project_id', a.project_id, fixedFilters)}
 													class="hover:underline"
 												/>{/if}
 											{#if isPartial}<span class="shrink-0 tabular-nums">
@@ -193,7 +204,7 @@
 							</div>
 						</td>
 						{#if accountNames}<td class="hidden whitespace-nowrap text-stone-600 sm:table-cell">
-								{accountNames[tx.account_id] ?? tx.account_id}
+								{@render account(tx)}
 							</td>{/if}
 						<td class="hidden whitespace-nowrap sm:table-cell">{@render category(tx)}</td>
 						{#if !compact && !('third_party_id' in fixedFilters)}<td

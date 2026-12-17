@@ -4,6 +4,7 @@
 	import TransferGroupCard from '#lib/components/TransferGroupCard.svelte';
 	import TransferSuggestion from '#lib/components/TransferSuggestion.svelte';
 	import TransactionForm from '#lib/components/TransactionForm.svelte';
+	import TransactionLink from '#lib/components/TransactionLink.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatDate, formatMoney } from '#lib/format.ts';
 	import { accountSourceLabel } from '#lib/labels.ts';
@@ -323,12 +324,10 @@
 								cents={Number(transaction.attributes?.payout_cents)}
 							/>
 						</div>
-						{#each [data.saleLinks.fee, data.saleLinks.refund, data.saleLinks.payout] as item}{#if item}<a
-									class="row-link block"
-									href="/transactions/{item.account_id}/{item.id}"
-								>
-									{item.label} · {formatDate(item.date)}
-								</a>{/if}{/each}
+						{#each [data.saleLinks.fee, data.saleLinks.refund, data.saleLinks.payout] as item}{#if item}<TransactionLink
+									transaction={item}
+									accountName={account.name}
+								/>{/if}{/each}
 					</div>
 				</section>{/if}
 			{#if transaction.source === 'csv' && transaction.raw.some((value) => value.trim().length > 0)}<div

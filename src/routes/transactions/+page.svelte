@@ -8,6 +8,7 @@
 	import TransferSuggestion from '#lib/components/TransferSuggestion.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import TransactionTable from '#lib/components/TransactionTable.svelte';
+	import TransactionLink from '#lib/components/TransactionLink.svelte';
 	import type { PageProps } from './$types';
 	import StatCard from '#lib/components/StatCard.svelte';
 	import Amount from '#lib/components/Amount.svelte';
@@ -26,12 +27,10 @@
 			<div class="grid gap-4 lg:grid-cols-2">
 				{#each data.suggestions as suggestion (suggestion.first.account_id + suggestion.first.id + suggestion.transaction.account_id + suggestion.transaction.id)}
 					<div class="space-y-2">
-						<a
-							class="link text-sm"
-							href="/transactions/{suggestion.first.account_id}/{suggestion.first.id}"
-						>
-							{accountNames[suggestion.first.account_id]} · {suggestion.first.label}
-						</a>
+						<TransactionLink
+							transaction={suggestion.first}
+							accountName={accountNames[suggestion.first.account_id]}
+						/>
 						<TransferSuggestion
 							first={suggestion.first}
 							match={suggestion}

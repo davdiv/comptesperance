@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
-	import { formatDate, formatMoney } from '#lib/format.ts';
 	import type { TransferMatch, TransferTransaction } from '#lib/server/transfer-matcher.ts';
+	import TransactionLink from './TransactionLink.svelte';
 	const {
 		first,
 		match,
@@ -18,11 +18,10 @@
 </script>
 
 <div class="space-y-3 rounded-lg border border-stone-200 bg-stone-50 p-3 text-sm">
-	<a class="link block" href="/transactions/{match.transaction.account_id}/{match.transaction.id}">
-		{accountNames[match.transaction.account_id] ?? match.transaction.account_id} · {formatDate(
-			match.transaction.date
-		)} · {match.transaction.label} · {formatMoney(match.transaction.amount_cents)}
-	</a>
+	<TransactionLink
+		transaction={match.transaction}
+		accountName={accountNames[match.transaction.account_id] ?? match.transaction.account_id}
+	/>
 	{#if match.reference}<p class="text-xs text-stone-500">
 			{m.transfer_reference({ reference: match.reference })}
 		</p>{/if}

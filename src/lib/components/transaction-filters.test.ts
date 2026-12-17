@@ -98,3 +98,14 @@ it('keeps the project filter on the open-third-party link of a project page', ()
 	}).body;
 	expect(html).toContain('href="/third-parties/t?project_id=p"');
 });
+it('opens the filtered account while keeping the third party fixed by the page', () => {
+	const html = render(TransactionFilters, {
+		props: {
+			current: '/third-parties/t?account_id=a',
+			filters: { third_party_id: 't', account_id: 'a' },
+			fixed: { third_party_id: 't' }
+		}
+	}).body;
+	expect(html).toContain('href="/accounts/a?third_party_id=t"');
+	expect(html).toContain('Open account');
+});

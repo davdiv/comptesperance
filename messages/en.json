@@ -420,6 +420,7 @@
 	"filters_not_excluded": "Not excluded",
 	"filters_only_excluded": "Excluded only",
 	"filters_record_type": "Record type",
+	"filters_open_account": "Open account",
 	"filters_open_project": "Open project",
 	"filters_open_party": "Open third party",
 	"filters_open_entity": "Open {name}",

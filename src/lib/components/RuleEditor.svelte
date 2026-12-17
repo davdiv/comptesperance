@@ -4,9 +4,8 @@
 	import type { RuleOptions, RulePreview } from '#lib/rule-display.ts';
 	import { conditionFieldLabel, ruleFieldLabel, ruleValue } from '#lib/rule-display.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { formatDate } from '#lib/format.ts';
 	import Alert from './Alert.svelte';
-	import Amount from './Amount.svelte';
+	import TransactionLink from './TransactionLink.svelte';
 	import ConditionBuilder from './ConditionBuilder.svelte';
 
 	const {
@@ -145,12 +144,7 @@
 		<ul class="mt-4 divide-y divide-stone-200">
 			{#each preview.rows as row (row.account_id + '/' + row.id)}
 				<li class="py-3 text-sm">
-					<div class="flex flex-wrap justify-between gap-2">
-						<a class="link font-medium" href={`/transactions/${row.account_id}/${row.id}`}>
-							{row.label}
-						</a><Amount cents={row.amount_cents} />
-					</div>
-					<p class="text-xs text-stone-500">{formatDate(row.date)} · {row.account_name}</p>
+					<TransactionLink transaction={row} accountName={row.account_name} />
 					<ul class="mt-2 space-y-1 text-xs">
 						{#each row.changes as change (change.field)}<li>
 								<span class="font-medium">{ruleFieldLabel(change.field)}:</span>

@@ -664,7 +664,7 @@ export async function listDocumentsWithLinks() {
 	const [documents, db] = await Promise.all([listDocuments(), getDatabase()]);
 	const rows = db
 		.prepare(
-			`SELECT t.account_id, t.id, t.label, a.name AS account_name, e.value AS document_path
+			`SELECT t.account_id, t.id, t.label, t.date, t.amount_cents, a.name AS account_name, e.value AS document_path
  FROM transactions t
  JOIN accounts a ON a.id = t.account_id
  JOIN json_each(t.evidence_json) e
@@ -679,6 +679,8 @@ export async function listDocumentsWithLinks() {
 				account_id: String(row.account_id),
 				id: String(row.id),
 				label: String(row.label || row.id),
+				date: String(row.date),
+				amount_cents: Number(row.amount_cents),
 				account_name: String(row.account_name)
 			}))
 	}));
