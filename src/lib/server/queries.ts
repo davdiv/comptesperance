@@ -322,6 +322,28 @@ export async function listPendingReplacementCandidates(pending: TransactionView)
 		.sort((a, b) => a.distance - b.distance);
 }
 
+export async function listAmbiguousThirdPartyTransactions() {
+	const db = await getDatabase();
+	const rows = db
+		.prepare(
+			`SELECT t.account_id, a.name AS account_name, t.id, t.label, t.date,
+				json_extract(t.sources_json, '$.third_party_id.party_ids') AS party_ids
+			FROM transactions t
+			JOIN accounts a ON a.id = t.account_id
+			WHERE json_extract(t.sources_json, '$.third_party_id.source') = 'ambiguous'
+			ORDER BY t.date, t.account_id, t.id`
+		)
+		.all();
+	return rows.map((row) => ({
+		account_id: String(row.account_id),
+		account_name: String(row.account_name),
+		id: String(row.id),
+		label: String(row.label),
+		date: String(row.date),
+		party_ids: JSON.parse(String(row.party_ids ?? '[]')) as string[]
+	}));
+}
+
 export async function listOverduePendingTransactions() {
 	const db = await getDatabase();
 	const rows = db

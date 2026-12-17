@@ -25,12 +25,12 @@ import {
 	type StoredAccountFile
 } from '#lib/server/account-transactions.ts';
 import { commitWithProjectOutputs, withRepoWriteLock } from '#lib/server/project-outputs.ts';
-import { m } from '#lib/paraglide/messages.js';
 import {
 	automaticPartyNameKey,
 	automaticThirdPartyEmail,
 	nameKey,
 	normalizeEmails,
+	SharedIdentifiersError,
 	normalizeNames
 } from '#lib/server/third-parties.ts';
 import { pendingReplacementDistance } from '#lib/server/pending-transactions.ts';
@@ -713,20 +713,21 @@ async function checkThirdPartyIdentifiers(
 	except?: string
 ) {
 	const owned = await ownedIdentifiers(root, except);
-	if (emails.some((email) => owned.emails.has(email)))
-		throw new Error(m.third_party_email_conflict());
-	if (names.some((name) => owned.names.has(nameKey(name))))
-		throw new Error(m.third_party_name_conflict());
+	const shared = [
+		...emails.filter((email) => owned.emails.has(email)),
+		...names.filter((name) => owned.names.has(nameKey(name)))
+	];
+	if (shared.length) throw new SharedIdentifiersError(shared);
 }
 
 export async function createThirdParty(
-	input: { name: string; names?: string[]; emails?: string[] },
+	input: { name: string; names?: string[]; emails?: string[]; allowShared?: boolean },
 	root?: string
 ): Promise<ThirdParty> {
 	const repo = await repoRoot(root);
 	const emails = normalizeEmails(input.emails);
 	const names = normalizeNames(input.names);
-	await checkThirdPartyIdentifiers(repo, emails, names);
+	if (!input.allowShared) await checkThirdPartyIdentifiers(repo, emails, names);
 	const id = await uniqueThirdPartyId(repo, input.name);
 	const party: ThirdParty = {
 		id,
@@ -743,7 +744,7 @@ export async function createThirdParty(
 
 export async function updateThirdParty(
 	id: string,
-	patch: Partial<Pick<ThirdParty, 'name' | 'names' | 'emails'>>,
+	patch: Partial<Pick<ThirdParty, 'name' | 'names' | 'emails'>> & { allowShared?: boolean },
 	root?: string
 ): Promise<ThirdParty> {
 	const repo = await repoRoot(root);
@@ -751,7 +752,7 @@ export async function updateThirdParty(
 	if (!party) throw new Error('Third party not found');
 	const emails = normalizeEmails(patch.emails ?? party.emails);
 	const names = normalizeNames(patch.names ?? party.names);
-	await checkThirdPartyIdentifiers(repo, emails, names, id);
+	if (!patch.allowShared) await checkThirdPartyIdentifiers(repo, emails, names, id);
 	const next: ThirdParty = {
 		id: party.id,
 		name: patch.name?.trim() || party.name,
@@ -791,7 +792,7 @@ async function automaticPartyIdentifiers(root: string, id: string, except?: stri
 /** Saves an automatic third party as a new one, with every e-mail and name of its transactions. */
 export async function saveAutomaticThirdParty(
 	id: string,
-	input: { name: string; names?: string[]; emails?: string[] },
+	input: { name: string; names?: string[]; emails?: string[]; allowShared?: boolean },
 	root?: string
 ): Promise<ThirdParty> {
 	const repo = await repoRoot(root);
@@ -800,7 +801,8 @@ export async function saveAutomaticThirdParty(
 		{
 			name: input.name,
 			names: [...(input.names ?? []), ...found.names],
-			emails: [...(input.emails ?? []), ...found.emails]
+			emails: [...(input.emails ?? []), ...found.emails],
+			allowShared: input.allowShared
 		},
 		repo
 	);
@@ -810,7 +812,8 @@ export async function saveAutomaticThirdParty(
 export async function linkAutomaticThirdParty(
 	id: string,
 	partyId: string,
-	root?: string
+	root?: string,
+	allowShared = false
 ): Promise<ThirdParty> {
 	const repo = await repoRoot(root);
 	const party = await readThirdPartyFile(repo, partyId);
@@ -820,7 +823,8 @@ export async function linkAutomaticThirdParty(
 		partyId,
 		{
 			names: [...(party.names ?? []), ...found.names],
-			emails: [...(party.emails ?? []), ...found.emails]
+			emails: [...(party.emails ?? []), ...found.emails],
+			allowShared
 		},
 		repo
 	);

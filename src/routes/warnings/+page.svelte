@@ -13,7 +13,7 @@
 		transfer_allocations: m.warnings_transfer_allocations(),
 		transfer_category: m.warnings_transfer_category(),
 		transfer_third_party: m.warnings_transfer_third_party(),
-		third_party_duplicate: m.warnings_third_party_duplicate(),
+		third_party_ambiguous: m.warnings_third_party_ambiguous(),
 		checkpoint: m.warnings_checkpoint(),
 		pending_transaction: m.warnings_pending_transaction(),
 		import: m.warnings_import()

@@ -50,8 +50,8 @@ import {
 	listPendingReplacementCandidates
 } from '#lib/server/queries.ts';
 import { replacePendingTransaction } from '#lib/server/repository.ts';
-import { m } from '#lib/paraglide/messages.js';
 import { readConfig } from './config';
+import { SharedIdentifiersError } from './third-parties';
 
 vi.mock('./git', () => ({
 	commitAll: vi.fn().mockResolvedValue(true),
@@ -903,7 +903,7 @@ it('links customer e-mails to third parties unless a manual choice overrides it'
 	const party = await createThirdParty({ name: 'C D', emails: [' C@d.com '] }, root);
 	expect(party.emails).toEqual(['c@d.com']);
 	await expect(createThirdParty({ name: 'Other', emails: ['c@D.com'] }, root)).rejects.toThrow(
-		m.third_party_email_conflict()
+		SharedIdentifiersError
 	);
 	const linked = {
 		third_party_id: party.id,
@@ -1052,7 +1052,7 @@ it('saves or links automatic third parties with every name of their transactions
 	const saved = await saveAutomaticThirdParty('name:BENOIT MARTIN', { name: 'Benoît' }, root);
 	expect(saved).toMatchObject({ name: 'Benoît', names: ['Benoît Martin'] });
 	await expect(createThirdParty({ name: 'Copy', names: ['BENOIT  MARTIN'] }, root)).rejects.toThrow(
-		m.third_party_name_conflict()
+		SharedIdentifiersError
 	);
 	vi.mocked(statusFingerprint).mockResolvedValue('automatic-saved');
 	expect(
@@ -1070,6 +1070,24 @@ it('saves or links automatic third parties with every name of their transactions
 	expect(
 		(await listThirdPartiesWithCounts()).map((item) => [item.id, item.transaction_count])
 	).toEqual([[saved.id, 2]]);
+
+	const copy = await createThirdParty(
+		{ name: 'Copy', names: ['b martin'], allowShared: true },
+		root
+	);
+	vi.mocked(statusFingerprint).mockResolvedValue('automatic-shared');
+	const debit = (await listTransactions({ account_id: account.id })).transactions.find(
+		(item) => item.amount_cents === -1000
+	);
+	expect(debit).toMatchObject({
+		third_party_id: null,
+		sources: {
+			third_party_id: {
+				source: 'ambiguous',
+				party_ids: expect.arrayContaining([saved.id, copy.id])
+			}
+		}
+	});
 });
 
 it('keeps CSV classification defaults dynamic across unrelated annotation saves and preserves explicit clears', async () => {

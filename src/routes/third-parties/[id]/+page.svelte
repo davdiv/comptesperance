@@ -7,6 +7,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 
 	import Alert from '#lib/components/Alert.svelte';
+	import SharedIdentifiersConfirm from '#lib/components/SharedIdentifiersConfirm.svelte';
 	import TransactionTable from '#lib/components/TransactionTable.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import FormPanel from '#lib/components/FormPanel.svelte';
@@ -35,6 +36,7 @@
 				</span>{/each}{/snippet}
 	</PageHeader>
 	{#if form?.error}<Alert tone="error">{form.error}</Alert>{/if}
+	<SharedIdentifiersConfirm shared={form && 'shared' in form ? form.shared : undefined} />
 	<p class="text-xs text-stone-500">{m.third_party_match_help()}</p>
 
 	<p class="text-sm text-stone-500">{m.third_party_perspective()}</p>

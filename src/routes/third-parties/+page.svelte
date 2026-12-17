@@ -3,6 +3,7 @@
 
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Alert from '#lib/components/Alert.svelte';
+	import SharedIdentifiersConfirm from '#lib/components/SharedIdentifiersConfirm.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import FormPanel from '#lib/components/FormPanel.svelte';
 	import Amount from '#lib/components/Amount.svelte';
@@ -60,6 +61,7 @@
 		</FormPanel>
 	{/if}
 	{#if form?.error}<Alert tone="error">{form.error}</Alert>{/if}
+	<SharedIdentifiersConfirm shared={form && 'shared' in form ? form.shared : undefined} />
 	<div class="table-wrap">
 		<table class="table">
 			<thead>

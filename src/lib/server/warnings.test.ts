@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import {
 	listAccountsWithTotals,
+	listAmbiguousThirdPartyTransactions,
 	listIssues,
 	listOverduePendingTransactions,
 	listThirdPartiesWithCounts,
@@ -16,6 +17,7 @@ import Warnings from '../../routes/warnings/+page.svelte';
 
 vi.mock('./queries', () => ({
 	listAccountsWithTotals: vi.fn(),
+	listAmbiguousThirdPartyTransactions: vi.fn(),
 	listIssues: vi.fn(),
 	listOverduePendingTransactions: vi.fn(),
 	listThirdPartiesWithCounts: vi.fn(),
@@ -28,6 +30,7 @@ beforeEach(() => {
 	vi.mocked(listIssues).mockResolvedValue([]);
 	vi.mocked(listOverduePendingTransactions).mockResolvedValue([]);
 	vi.mocked(listThirdPartiesWithCounts).mockResolvedValue([]);
+	vi.mocked(listAmbiguousThirdPartyTransactions).mockResolvedValue([]);
 });
 
 function group(id: string, incoming = 100, differentProjects = false) {
@@ -155,44 +158,29 @@ it('flags internal transfer members that have a third party', async () => {
 	]);
 });
 
-it('flags e-mails and names shared by several saved third parties', async () => {
+it('flags transactions matching several third parties', async () => {
 	vi.mocked(listThirdPartiesWithCounts).mockResolvedValue([
-		{
-			id: 'jean',
-			name: 'Jean',
-			names: ['Jean Martin'],
-			emails: ['j@example.com'],
-			automatic: false
-		},
-		{
-			id: 'other',
-			name: 'Other',
-			names: ['JEAN MARTIN'],
-			emails: ['j@example.com'],
-			automatic: false
-		},
-		{
-			id: 'name:JEAN MARTIN',
-			name: 'JEAN MARTIN',
-			names: ['JEAN MARTIN'],
-			emails: [],
-			automatic: true
-		}
+		{ id: 'jean', name: 'Jean', automatic: false },
+		{ id: 'other', name: 'Other', automatic: false }
 	] as never);
+	vi.mocked(listAmbiguousThirdPartyTransactions).mockResolvedValue([
+		{
+			account_id: 'b',
+			account_name: 'Bank',
+			id: 'tx',
+			label: 'VIR SEPA RECU /FRM JEAN MARTIN',
+			date: '2026-11-07',
+			party_ids: ['jean', 'other']
+		}
+	]);
 	expect(await listWarnings()).toEqual([
 		{
-			id: 'third_party_duplicate:email:j@example.com',
-			kind: 'third_party_duplicate',
-			subject: 'j@example.com',
-			href: '/third-parties/jean',
-			detail: 'Jean · Other'
-		},
-		{
-			id: 'third_party_duplicate:name:JEAN MARTIN',
-			kind: 'third_party_duplicate',
-			subject: 'JEAN MARTIN',
-			href: '/third-parties/jean',
-			detail: 'Jean · Other'
+			id: 'third_party_ambiguous:b:tx',
+			kind: 'third_party_ambiguous',
+			subject: 'Bank',
+			href: '/transactions/b/tx',
+			detail: 'VIR SEPA RECU /FRM JEAN MARTIN · Jean · Other',
+			date: '2026-11-07'
 		}
 	]);
 });

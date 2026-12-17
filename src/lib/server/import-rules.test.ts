@@ -468,9 +468,14 @@ it('falls back to an automatic /FRM or /BEN counterparty third party for unclaim
 		).values.third_party_id
 	).toBe('name:JEAN MARTIN');
 	const duplicated = [...saved, { id: 'k', name: 'Other Jean', names: ['Jean Martin'] }];
+	expect(resolveImport(credit, {}, 'a', 'ccp', config, duplicated, projects)).toMatchObject({
+		values: { third_party_id: null },
+		sources: { third_party_id: { source: 'ambiguous', party_ids: ['j', 'k'] } }
+	});
 	expect(
-		resolveImport(credit, {}, 'a', 'ccp', config, duplicated, projects).values.third_party_id
-	).toBe('name:JEAN MARTIN');
+		resolveImport(credit, { transfer_id: 't' }, 'a', 'ccp', config, duplicated, projects).sources
+			.third_party_id
+	).toEqual({ source: 'none' });
 	expect(resolveImport(credit, {}, 'a', 'ccp', config, saved, projects).values).toMatchObject({
 		third_party_id: 'j'
 	});
@@ -569,4 +574,39 @@ it('default seeded rules classify fees, sales, refunds, payouts and bank labels'
 		);
 		expect(resolved.values).toMatchObject(expected);
 	}
+});
+
+it('uses a single e-mail owner first, then a single name owner, and assigns nothing when ambiguous', () => {
+	const payment: ParsedTransaction = {
+		...transaction,
+		label: 'Paiement Stripe',
+		description: '',
+		attributes: { customer_name: 'Parent', resource_name: 'Child' }
+	};
+	const resolve = (partyList: ThirdParty[], email: string | null = 'p@example.com') =>
+		resolveImport(payment, {}, 'a', 'stripe', config, partyList, projects, email);
+	const parent = { id: 'parent', name: 'Parent', names: ['Parent'], emails: ['p@example.com'] };
+	const child = { id: 'child', name: 'Child', names: ['Child'] };
+	expect(resolve([parent, child])).toMatchObject({
+		values: { third_party_id: 'parent' },
+		sources: { third_party_id: { source: 'email' } }
+	});
+	expect(resolve([parent, child], null)).toMatchObject({
+		values: { third_party_id: null },
+		sources: { third_party_id: { source: 'ambiguous', party_ids: ['parent', 'child'] } }
+	});
+	const sharedEmail = { ...child, emails: ['p@example.com'] };
+	expect(resolve([{ ...parent, names: [] }, sharedEmail])).toMatchObject({
+		values: { third_party_id: 'child' },
+		sources: { third_party_id: { source: 'name' } }
+	});
+	expect(
+		resolve([
+			{ ...parent, names: [] },
+			{ ...sharedEmail, names: [] }
+		])
+	).toMatchObject({
+		values: { third_party_id: null },
+		sources: { third_party_id: { source: 'ambiguous', party_ids: ['parent', 'child'] } }
+	});
 });
