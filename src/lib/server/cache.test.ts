@@ -1012,7 +1012,7 @@ it('computes automatic third parties from CCP /FRM senders', async () => {
 		expect.objectContaining({
 			id: 'frm:BENOIT MARTIN',
 			name: 'BENOIT MARTIN',
-			aliases: ['BENOIT MARTIN'],
+			aliases: [],
 			automatic: true,
 			transaction_count: 2
 		})

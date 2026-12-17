@@ -379,7 +379,7 @@ export async function loadLedger(
 				return {
 					id,
 					name: automaticSenderThirdPartyName(sender, senderTransactions.get(sender) ?? []),
-					aliases: [sender],
+					aliases: [],
 					emails: [],
 					automatic: true
 				};
