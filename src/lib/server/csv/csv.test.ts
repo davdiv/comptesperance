@@ -441,28 +441,6 @@ describe('Stripe API sync snapshot', () => {
 		]);
 	});
 
-	it('reads resource_name from the payment intent before the charge', () => {
-		const data = JSON.parse(snapshot);
-		const [first, second] = data.charges;
-		first.metadata = { resource_name: 'Old Name' };
-		first.payment_intent = { id: 'pi_1', metadata: { resource_name: 'Jane Doe' } };
-		second.metadata = { resource_name: 'John Smith' };
-		second.payment_intent = 'pi_2';
-		const names = Object.fromEntries(
-			parse(JSON.stringify(data)).transactions.map(({ id, attributes }) => [
-				id,
-				attributes?.resource_name
-			])
-		);
-		expect(names[first.id]).toBe('Jane Doe');
-		expect(names[second.id]).toBe('John Smith');
-	});
-
-	it('still reads version 1 snapshots', () => {
-		const data = { ...JSON.parse(snapshot), stripe_snapshot: 1 };
-		expect(parse(JSON.stringify(data)).transactions).toEqual(parse(snapshot).transactions);
-	});
-
 	it('keeps failed charges in another currency excluded instead of rejecting the snapshot', () => {
 		const data = JSON.parse(snapshot);
 		const failed = data.charges.find(({ id }: { id: string }) => id === 'someId1');

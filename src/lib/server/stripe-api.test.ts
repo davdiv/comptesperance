@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -167,7 +167,6 @@ it('fetches every page, confirms new descriptors and stores a JSON snapshot', as
 	expect(charges[0].params.getAll('expand[]')).toEqual([
 		'data.balance_transaction',
 		'data.customer',
-		'data.payment_intent',
 		'data.refunds.data.balance_transaction'
 	]);
 	expect(charges[0].params.has('created[gte]')).toBe(false);
@@ -200,20 +199,6 @@ it('fetches from a week before the last sync, with older refunded charges, and s
 	expect(param('payouts', 'arrival_date[gte]')).toBe(since);
 	expect(param('payouts', 'created[gte]')).toBeNull();
 	expect(api.requests.map(({ path }) => path)).toContain('charges/someId2');
-});
-
-it('fetches everything again when the only earlier snapshots are version 1', async () => {
-	const { id } = await stripeAccount();
-	await writeKeys({ main: 'rk_test_1' });
-	await mkdir(path.join(root, 'accounts', id, 'statements'), { recursive: true });
-	await writeFile(
-		path.join(root, 'accounts', id, 'statements', '2026-12-14T000000-0123456789abcdef.json'),
-		JSON.stringify({ ...recorded, stripe_snapshot: 1 })
-	);
-	const api = stripeApi({});
-	await syncStripeAccount(id, { root, keysFile, fetch: api.fetch, now });
-	const charges = api.requests.find(({ path }) => path === 'charges');
-	expect(charges?.params.get('created[gte]')).toBeNull();
 });
 
 it('fetches everything again when the key changes between test and live mode', async () => {

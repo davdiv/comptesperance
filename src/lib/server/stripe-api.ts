@@ -21,12 +21,7 @@ const STRIPE_API = 'https://api.stripe.com/v1';
 export const STRIPE_API_VERSION = '2024-11-20.acacia';
 /** Each sync refetches this window before the previous sync, to catch late captures and payout failures. */
 const SYNC_OVERLAP_SECONDS = 7 * 24 * 60 * 60;
-const CHARGE_EXPANSIONS = [
-	'balance_transaction',
-	'customer',
-	'payment_intent',
-	'refunds.data.balance_transaction'
-];
+const CHARGE_EXPANSIONS = ['balance_transaction', 'customer', 'refunds.data.balance_transaction'];
 
 type Params = [string, string][];
 

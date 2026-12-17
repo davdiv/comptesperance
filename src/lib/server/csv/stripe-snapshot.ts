@@ -4,12 +4,8 @@ import { stripeChargeTransactions, type StripeReport } from './stripe';
 import { stripePayoutTransaction } from './stripe-payouts';
 import { utcToLocal } from './values';
 
-/**
- * Version tag of the JSON snapshots written by a Stripe API sync. Version 2 adds expanded payment
- * intents; syncs start over from scratch until the account has a snapshot of the current version.
- */
-export const STRIPE_SNAPSHOT_VERSION = 2;
-const READABLE_SNAPSHOT_VERSIONS: number[] = [1, STRIPE_SNAPSHOT_VERSION];
+/** Version tag of the JSON snapshots written by a Stripe API sync. */
+export const STRIPE_SNAPSHOT_VERSION = 1;
 
 type Expandable<T> = string | T | null | undefined;
 
@@ -50,7 +46,6 @@ export interface StripeApiCharge {
 	invoice?: Expandable<{ id: string }>;
 	metadata?: Record<string, string> | null;
 	outcome?: { reason?: string | null; seller_message?: string | null } | null;
-	payment_intent?: Expandable<{ id: string; metadata?: Record<string, string> | null }>;
 	payment_method?: string | null;
 	receipt_email?: string | null;
 	refunds?: { data: StripeRefund[]; has_more?: boolean } | null;
@@ -85,7 +80,7 @@ export interface StripeApiPayout {
 
 /** Raw API objects fetched by one Stripe sync, stored as a statement file. */
 export interface StripeSnapshot {
-	stripe_snapshot: number;
+	stripe_snapshot: typeof STRIPE_SNAPSHOT_VERSION;
 	/** Unix time of the sync. */
 	fetched_at: number;
 	/** Whether the key was a live one; test and live syncs each start from their own last sync. */
@@ -105,9 +100,7 @@ function readSnapshot(input: string): StripeSnapshot | null {
 	if (!input.trimStart().startsWith('{')) return null;
 	try {
 		const value = JSON.parse(input) as Partial<StripeSnapshot>;
-		return READABLE_SNAPSHOT_VERSIONS.includes(value?.stripe_snapshot as number)
-			? (value as StripeSnapshot)
-			: null;
+		return value?.stripe_snapshot === STRIPE_SNAPSHOT_VERSION ? (value as StripeSnapshot) : null;
 	} catch {
 		return null;
 	}
@@ -172,9 +165,7 @@ function chargeRows(charge: StripeApiCharge): ParsedTransaction[] | string {
 			customer_email: known?.email ?? charge.billing_details?.email ?? charge.receipt_email,
 			invoice_id: expandedId(charge.invoice),
 			transfer: expandedId(charge.transfer),
-			// The payments export shows the payment intent's metadata, which the charge only copies at creation.
-			resource_name:
-				expanded(charge.payment_intent)?.metadata?.resource_name ?? charge.metadata?.resource_name
+			resource_name: charge.metadata?.resource_name
 		})
 	});
 }
