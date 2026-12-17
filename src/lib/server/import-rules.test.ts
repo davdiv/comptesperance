@@ -372,6 +372,17 @@ it('uses third-party precedence: explicit -> rule -> saved email -> saved name -
 	expect(byAutoName.sources.third_party_id).toEqual({ source: 'name' });
 	expect(
 		resolveImport(
+			{ ...stripeTx, attributes: { customer_name: 'Jean/Marie\\Dupont' } },
+			{},
+			'a',
+			'stripe',
+			config,
+			[],
+			projects
+		).values.third_party_id
+	).toBe('name:JEAN MARIE DUPONT');
+	expect(
+		resolveImport(
 			{ ...stripeTx, attributes: { customer_name: 'Someone', resource_name: 'Alice Dupont' } },
 			{},
 			'a',
