@@ -127,6 +127,31 @@ it('flags internal transfer members that have a category', async () => {
 	]);
 });
 
+it('flags internal transfer members that have a third party', async () => {
+	const withParty = group('party');
+	Object.assign(withParty.members[0], {
+		third_party_id: 'stripe',
+		third_party_name: 'Stripe',
+		label: 'Payout',
+		date: '2026-11-06'
+	});
+	vi.mocked(listAccountsWithTotals).mockResolvedValue([
+		{ account_id: 'a', name: 'Cash', checkpoints: [] },
+		{ account_id: 'b', name: 'Bank', checkpoints: [] }
+	] as never);
+	vi.mocked(listTransferGroups).mockResolvedValue([withParty]);
+	expect(await listWarnings()).toEqual([
+		{
+			id: 'third_party:a:party-0',
+			kind: 'transfer_third_party',
+			subject: 'Cash',
+			href: '/transactions/a/party-0',
+			detail: 'Payout · Stripe',
+			date: '2026-11-06'
+		}
+	]);
+});
+
 it('reports no warnings for reconciled data', async () => {
 	vi.mocked(listTransferGroups).mockResolvedValue([group('healthy')]);
 	expect(await listWarnings()).toEqual([]);

@@ -435,6 +435,7 @@
 	"warnings_checkpoint": "Checkpoint mismatch",
 	"warnings_pending_transaction": "Pending transaction to reconcile",
 	"warnings_transfer_category": "Internal transfer with a category",
+	"warnings_transfer_third_party": "Internal transfer with a third party",
 	"warnings_difference": "Recorded − computed",
 	"warnings_empty": "No warnings found.",
 	"checkpoint_history": "Earlier checkpoints ({count})",
