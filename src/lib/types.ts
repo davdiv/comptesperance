@@ -59,6 +59,8 @@ export interface TransactionAnnotation {
 	category_id?: string;
 	third_party_id?: string | null;
 	transfer_id?: string | null;
+	/** Keeps the row out of computed internal transfers after it was unlinked from one. */
+	no_auto_transfer?: boolean;
 	evidence?: string[];
 	payment_mode_id?: string;
 	allocations?: ProjectAllocation[];
@@ -166,7 +168,7 @@ export interface DataConfig {
 export type ClassificationField =
 	'third_party_id' | 'category_id' | 'payment_mode_id' | 'excluded' | 'allocations';
 export interface FieldSource {
-	source: 'explicit' | 'rule' | 'email' | 'alias' | 'guess' | 'none';
+	source: 'explicit' | 'rule' | 'email' | 'alias' | 'guess' | 'transfer' | 'none';
 	rule_id?: string;
 	rule_name?: string;
 }

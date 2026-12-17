@@ -27,7 +27,8 @@ import {
 	deleteThirdParty,
 	uploadEvidence,
 	linkTransfer,
-	unlinkTransfer
+	unlinkTransfer,
+	unlinkAutomaticTransfer
 } from './repository';
 import {
 	getAccountWithTotals,
@@ -1117,4 +1118,69 @@ it('reports issues for orphaned annotations and ignored statement checkpoints, n
 			})
 		])
 	);
+});
+
+it('links Stripe payouts to the bank credit quoting their trace id and mirrors allocations', async () => {
+	const stripe = await createAccount({ name: 'Stripe', source: 'csv', csv_format: 'stripe' }, root);
+	const bank = await createAccount({ name: 'Bank', source: 'csv', csv_format: 'ccp' }, root);
+	const project = await createProject({ name: 'Concert' }, root);
+	await saveImportRule(
+		{
+			name: 'Payouts',
+			conditions: { field: 'label', operator: 'contains', value: 'Virement Stripe' },
+			set: { project_id: project.id }
+		},
+		root
+	);
+	await writeFile(
+		path.join(root, 'accounts', stripe.id, 'statements', 'payouts.csv'),
+		await readFile(new URL('./csv/testdata/stripe-payouts-sample.csv', import.meta.url), 'utf8')
+	);
+	const credit = (eid: string) =>
+		`09/12/2026;VIREMENT SEPA RECU;VIR SEPA RECU;VIR SEPA RECU /FRM STRIPE /EID ${eid} /RNF STRIPE;09/12/2026;974,75`;
+	const bankCsv = [
+		ccp.trimEnd().replace('02/10/2026', '15/12/2026'),
+		credit('STRIPE-MYOTHERID'),
+		credit('STRIPE-UNRELATED')
+	].join('\n');
+	await writeFile(path.join(root, 'accounts', bank.id, 'statements', 'bank.csv'), bankCsv);
+	const creditId = async (eid: string) =>
+		parseCsvStatement(bankCsv, 'ccp').transactions.find((item) =>
+			item.description?.includes(eid + ' ')
+		)!.id;
+	const tracedId = await creditId('STRIPE-MYOTHERID');
+	expect(await getTransaction(stripe.id, 'myId')).toMatchObject({
+		transfer_id: 'auto:myId',
+		allocations: [{ project_id: project.id, amount_cents: -97475 }],
+		sources: { allocations: { source: 'rule' } }
+	});
+	expect(await getTransaction(bank.id, tracedId)).toMatchObject({
+		transfer_id: 'auto:myId',
+		allocations: [{ project_id: project.id, amount_cents: 97475 }],
+		sources: { allocations: { source: 'transfer' } }
+	});
+	expect(await getTransaction(bank.id, await creditId('STRIPE-UNRELATED'))).toMatchObject({
+		transfer_id: null
+	});
+	expect(await getTransaction(stripe.id, 'myFailedId')).toMatchObject({ transfer_id: null });
+	expect((await listWarnings()).filter((item) => item.kind.startsWith('transfer'))).toEqual([]);
+	expect(
+		existsSync(path.join(root, 'accounts', bank.id, 'annotations.json')) &&
+			(await readFile(path.join(root, 'accounts', bank.id, 'annotations.json'), 'utf8'))
+	).not.toContain('auto:');
+
+	await unlinkAutomaticTransfer({ account_id: bank.id, transaction_id: tracedId }, root);
+	vi.mocked(statusFingerprint).mockResolvedValue('automatic-transfer-unlinked');
+	expect(await getTransaction(stripe.id, 'myId')).toMatchObject({ transfer_id: null });
+	expect(await getTransaction(bank.id, tracedId)).toMatchObject({
+		transfer_id: null,
+		allocations: []
+	});
+	await linkTransfer(
+		{ account_id: stripe.id, transaction_id: 'myId' },
+		{ account_id: bank.id, transaction_id: tracedId },
+		root
+	);
+	vi.mocked(statusFingerprint).mockResolvedValue('automatic-transfer-saved');
+	expect((await getTransaction(bank.id, tracedId))?.transfer_id).toMatch(/^tr_/);
 });

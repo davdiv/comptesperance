@@ -21,6 +21,8 @@ import type {
 import { detectCsvFormat, parseCsvStatement } from './csv';
 import { enrichSumupSales } from './csv/sumup';
 import { explicitSources, resolveImport } from './import-rules';
+import { automaticTransferPairs } from './transfer-matcher';
+import { AUTOMATIC_TRANSFER_PREFIX } from '#lib/transfers.ts';
 import {
 	listCsvStatements,
 	mergeStatementTransactions,
@@ -353,6 +355,8 @@ export async function loadLedger(
 		}
 	}
 
+	linkAutomaticTransfers(transactions, csvItems);
+
 	const automaticIds = [
 		...new Set(
 			transactions
@@ -390,4 +394,39 @@ export async function loadLedger(
 		checkpoints,
 		issues
 	};
+}
+
+function mirrorAllocations(from: LedgerTransaction, to: LedgerTransaction) {
+	if (!from.allocations.length || to.allocations.length) return;
+	if (to.sources.allocations.source === 'explicit') return;
+	to.allocations = from.allocations.map((item) => ({
+		project_id: item.project_id,
+		amount_cents: -item.amount_cents
+	}));
+	to.sources = { ...to.sources, allocations: { source: 'transfer' } };
+}
+
+/** Links each Stripe payout to the bank credit quoting its trace id, in the cache only. */
+function linkAutomaticTransfers(transactions: LedgerTransaction[], csvItems: LedgerCsvItem[]) {
+	const key = (accountId: string, id: string) => JSON.stringify([accountId, id]);
+	const payoutKeys = new Set<string>();
+	const optedOut = new Set<string>();
+	for (const { account, transaction, annotation, format } of csvItems) {
+		if (annotation.no_auto_transfer) optedOut.add(key(account.id, transaction.id));
+		else if (
+			format === 'stripe' &&
+			transaction.record_type === 'virement' &&
+			transaction.attributes?.trace_id
+		)
+			payoutKeys.add(key(account.id, transaction.id));
+	}
+	const pool = transactions.filter(
+		(item) => item.source === 'csv' && !optedOut.has(key(item.account_id, item.id))
+	);
+	const payouts = pool.filter((item) => payoutKeys.has(key(item.account_id, item.id)));
+	for (const [payout, credit] of automaticTransferPairs(payouts, pool)) {
+		payout.transfer_id = credit.transfer_id = AUTOMATIC_TRANSFER_PREFIX + payout.id;
+		mirrorAllocations(payout, credit);
+		mirrorAllocations(credit, payout);
+	}
 }

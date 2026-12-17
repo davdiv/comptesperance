@@ -3,6 +3,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import Amount from './Amount.svelte';
 	import TransferMembers from './TransferMembers.svelte';
+	import { isAutomaticTransfer } from '#lib/transfers.ts';
 	let {
 		group,
 		accountNames,
@@ -13,6 +14,9 @@
 <div class="space-y-2">
 	<div class="flex flex-wrap items-center justify-between gap-2">
 		<div class="flex flex-wrap gap-2">
+			{#if isAutomaticTransfer(group.id)}<span class="badge badge-blue">
+					{m.transfer_automatic()}
+				</span>{/if}
 			<span class="badge {group.balanced ? 'badge-blue' : 'badge-amber'}">
 				{group.balanced ? m.transfer_balanced() : m.transfer_unbalanced()}
 			</span>{#if !group.allocations_balanced}<span class="badge badge-amber">
