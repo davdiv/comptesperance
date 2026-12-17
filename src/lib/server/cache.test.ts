@@ -1172,6 +1172,14 @@ it('links Stripe payouts to the bank credit quoting their trace id and mirrors a
 		},
 		root
 	);
+	await saveImportRule(
+		{
+			name: 'No party',
+			conditions: { field: 'third_party_id', operator: 'is_empty' },
+			set: { category_id: 'dons' }
+		},
+		root
+	);
 	await writeFile(
 		path.join(root, 'accounts', stripe.id, 'statements', 'payouts.csv'),
 		await readFile(new URL('./csv/testdata/stripe-payouts-sample.csv', import.meta.url), 'utf8')
@@ -1197,15 +1205,21 @@ it('links Stripe payouts to the bank credit quoting their trace id and mirrors a
 	expect(await getTransaction(bank.id, tracedId)).toMatchObject({
 		transfer_id: 'auto:myId',
 		third_party_id: null,
+		category_id: 'dons',
 		allocations: [{ project_id: project.id, amount_cents: 97475 }],
 		sources: { allocations: { source: 'transfer' } }
 	});
 	expect(await getTransaction(bank.id, await creditId('STRIPE-UNRELATED'))).toMatchObject({
 		transfer_id: null,
-		third_party_id: expect.stringMatching(/^name:/)
+		third_party_id: expect.stringMatching(/^name:/),
+		category_id: ''
 	});
 	expect(await getTransaction(stripe.id, 'myFailedId')).toMatchObject({ transfer_id: null });
-	expect((await listWarnings()).filter((item) => item.kind.startsWith('transfer'))).toEqual([]);
+	expect(
+		(await listWarnings()).filter(
+			(item) => item.kind.startsWith('transfer') && item.kind !== 'transfer_category'
+		)
+	).toEqual([]);
 	expect(
 		existsSync(path.join(root, 'accounts', bank.id, 'annotations.json')) &&
 			(await readFile(path.join(root, 'accounts', bank.id, 'annotations.json'), 'utf8'))
