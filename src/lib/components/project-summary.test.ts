@@ -101,6 +101,16 @@ it('shows the budget summary with filtered and whole-project amounts and edits p
 					amount_cents: -5000,
 					total_cents: -25000,
 					lines: [line]
+				},
+				{
+					kind: null,
+					budget_cents: null,
+					amount_cents: 0,
+					total_cents: 0,
+					lines: [
+						{ ...line, type: 'uncategorized', category_id: null, budget_cents: null },
+						{ ...line, type: 'transfers', category_id: null, budget_cents: null }
+					]
 				}
 			]
 		},
@@ -121,9 +131,12 @@ it('shows the budget summary with filtered and whole-project amounts and edits p
 		'25%',
 		'125%',
 		'name="budget:food"',
-		'value="200.00"'
+		'value="200.00"',
+		'href="/projects/p?category_id=food"',
+		'href="/projects/p?category_id=__none__"'
 	])
 		expect(html).toContain(text);
+	expect(html.match(/data-filter="category_id"/g)).toHaveLength(2);
 	expect(html).not.toContain('name="budget:old"');
 });
 
