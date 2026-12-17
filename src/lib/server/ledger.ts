@@ -355,7 +355,18 @@ export async function loadLedger(
 		}
 	}
 
-	linkAutomaticTransfers(transactions, csvItems);
+	linkAutomaticTransfers(transactions, csvItems, (item, annotation) =>
+		resolveImport(
+			item.transaction,
+			annotation,
+			item.account.id,
+			item.format,
+			config,
+			thirdParties,
+			projects,
+			item.email
+		)
+	);
 
 	const automaticIds = [
 		...new Set(
@@ -419,10 +430,15 @@ function mirrorAllocations(from: LedgerTransaction, to: LedgerTransaction) {
 }
 
 /** Links each Stripe payout to the bank credit quoting its trace id, in the cache only. */
-function linkAutomaticTransfers(transactions: LedgerTransaction[], csvItems: LedgerCsvItem[]) {
+function linkAutomaticTransfers(
+	transactions: LedgerTransaction[],
+	csvItems: LedgerCsvItem[],
+	resolve: (item: LedgerCsvItem, annotation: TransactionAnnotation) => LedgerCsvItem['resolved']
+) {
 	const key = (accountId: string, id: string) => JSON.stringify([accountId, id]);
 	const payoutKeys = new Set<string>();
 	const optedOut = new Set<string>();
+	const items = new Map(csvItems.map((item) => [key(item.account.id, item.transaction.id), item]));
 	for (const { account, transaction, annotation, format } of csvItems) {
 		if (annotation.no_auto_transfer) optedOut.add(key(account.id, transaction.id));
 		else if (
@@ -437,13 +453,16 @@ function linkAutomaticTransfers(transactions: LedgerTransaction[], csvItems: Led
 	);
 	const payouts = pool.filter((item) => payoutKeys.has(key(item.account_id, item.id)));
 	for (const [payout, credit] of automaticTransferPairs(payouts, pool)) {
-		payout.transfer_id = credit.transfer_id = AUTOMATIC_TRANSFER_PREFIX + payout.id;
+		const id = AUTOMATIC_TRANSFER_PREFIX + payout.id;
+		for (const member of [payout, credit]) {
+			member.transfer_id = id;
+			const item = items.get(key(member.account_id, member.id));
+			if (!item || member.sources.third_party_id.source !== 'sender') continue;
+			// Resolve again as a transfer member, without the counterparty third party.
+			item.resolved = resolve(item, { ...item.annotation, transfer_id: id });
+			Object.assign(member, item.resolved.values, { sources: item.resolved.sources });
+		}
 		mirrorAllocations(payout, credit);
 		mirrorAllocations(credit, payout);
-		for (const member of [payout, credit])
-			if (member.sources.third_party_id.source === 'sender') {
-				member.third_party_id = null;
-				member.sources = { ...member.sources, third_party_id: { source: 'none' } };
-			}
 	}
 }
