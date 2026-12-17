@@ -919,13 +919,30 @@ describe('ConditionNode SQLite filtering', () => {
 					payment_mode_id: 'prelevement',
 					excluded: true
 				}
+			},
+			{
+				id: 'tx-4',
+				target: {
+					account_id: 'stripe-1',
+					date: '2026-02-22',
+					amount_cents: 1000,
+					label: 'Pending manual entry',
+					description: '',
+					email: null,
+					attributes: {},
+					notes: '',
+					record_type: 'manual',
+					category_id: '',
+					payment_mode_id: '',
+					excluded: false
+				}
 			}
 		];
 		const insertTx = db.prepare(`
 			INSERT INTO transactions (
 				account_id, id, date, amount_cents, label, description, email,
-				attributes_json, notes, record_type, category_id, payment_mode_id, excluded
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				attributes_json, notes, record_type, category_id, payment_mode_id, excluded, source
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		`);
 		for (const { id, target } of rows) {
 			insertTx.run(
@@ -941,7 +958,8 @@ describe('ConditionNode SQLite filtering', () => {
 				target.record_type ?? '',
 				target.category_id ?? '',
 				target.payment_mode_id ?? '',
-				target.excluded ? 1 : 0
+				target.excluded ? 1 : 0,
+				target.format ? 'csv' : 'manual'
 			);
 		}
 
