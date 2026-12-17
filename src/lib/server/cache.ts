@@ -236,7 +236,7 @@ async function fillDatabase(db: DatabaseSync, root: string, fingerprint: string)
 		CREATE TABLE third_parties (
 			id TEXT PRIMARY KEY,
 			name TEXT NOT NULL,
-			aliases_json TEXT NOT NULL,
+			names_json TEXT NOT NULL,
 			emails_json TEXT NOT NULL,
 			automatic INTEGER NOT NULL
 		);
@@ -365,13 +365,13 @@ async function fillDatabase(db: DatabaseSync, root: string, fingerprint: string)
 
 	insertMeta.run('config', JSON.stringify(ledger.config));
 	const insertThirdParty = db.prepare(
-		'INSERT INTO third_parties (id, name, aliases_json, emails_json, automatic) VALUES (?, ?, ?, ?, ?)'
+		'INSERT INTO third_parties (id, name, names_json, emails_json, automatic) VALUES (?, ?, ?, ?, ?)'
 	);
 	for (const party of ledger.allThirdParties) {
 		insertThirdParty.run(
 			party.id,
 			party.name,
-			JSON.stringify(party.aliases),
+			JSON.stringify(party.names),
 			JSON.stringify(party.emails),
 			party.automatic ? 1 : 0
 		);

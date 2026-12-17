@@ -39,12 +39,14 @@ import {
 	safeJoin
 } from './store';
 import {
-	automaticSenderThirdPartyName,
+	automaticNamePartyName,
+	automaticPartyNameKey,
 	automaticThirdPartyEmail,
 	automaticThirdPartyName,
-	automaticThirdPartySender,
+	isAutomaticThirdParty,
+	nameKey,
 	transactionEmail,
-	transactionSender
+	transactionNames
 } from './third-parties';
 
 export interface LedgerAccount extends AccountFile {
@@ -93,10 +95,12 @@ export interface LedgerCsvItem {
 	annotation: TransactionAnnotation;
 	format: CsvFormat;
 	email: string | null;
+	names: string[];
 	resolved: ReturnType<typeof resolveImport>;
 }
 
 export interface LedgerThirdParty extends ThirdParty {
+	names: string[];
 	emails: string[];
 	automatic: boolean;
 }
@@ -220,7 +224,7 @@ export async function loadLedger(
 	const checkpoints: LedgerCheckpoint[] = [];
 	const issues: LedgerIssue[] = [];
 	const emailTransactions = new Map<string, ParsedTransaction[]>();
-	const senderTransactions = new Map<string, ParsedTransaction[]>();
+	const nameTransactions = new Map<string, ParsedTransaction[]>();
 
 	for (const accountFile of accounts) {
 		const account = accountFile.account;
@@ -311,10 +315,10 @@ export async function loadLedger(
 			if (email) {
 				emailTransactions.set(email, [...(emailTransactions.get(email) ?? []), transaction]);
 			}
-			const sender = transactionSender(transaction);
-			if (sender) {
-				senderTransactions.set(sender, [...(senderTransactions.get(sender) ?? []), transaction]);
-			}
+			const parent = parentId ? byId.get(parentId)?.transaction : undefined;
+			const names = transactionNames(transaction, parent);
+			for (const key of new Set(names.map(nameKey)))
+				nameTransactions.set(key, [...(nameTransactions.get(key) ?? []), transaction]);
 			const annotation = accountFile.annotations?.[transaction.id] ?? {};
 			const resolved = resolveImport(
 				transaction,
@@ -324,9 +328,10 @@ export async function loadLedger(
 				config,
 				thirdParties,
 				projects,
-				email
+				email,
+				names
 			);
-			csvItems.push({ account, transaction, annotation, format, email, resolved });
+			csvItems.push({ account, transaction, annotation, format, email, names, resolved });
 			transactions.push({
 				account_id: account.id,
 				id: transaction.id,
@@ -364,7 +369,8 @@ export async function loadLedger(
 			config,
 			thirdParties,
 			projects,
-			item.email
+			item.email,
+			item.names
 		)
 	);
 
@@ -372,25 +378,25 @@ export async function loadLedger(
 		...new Set(
 			transactions
 				.map((tx) => tx.third_party_id)
-				.filter((id): id is string =>
-					Boolean(id && (automaticThirdPartyEmail(id) || automaticThirdPartySender(id)))
-				)
+				.filter((id): id is string => isAutomaticThirdParty(id))
 		)
 	].sort();
 
 	const allThirdParties: LedgerThirdParty[] = [
 		...thirdParties.map((party) => ({
 			...party,
+			names: party.names ?? [],
 			emails: party.emails ?? [],
 			automatic: false
 		})),
 		...automaticIds.map((id) => {
-			const sender = automaticThirdPartySender(id);
-			if (sender) {
+			const key = automaticPartyNameKey(id);
+			if (key) {
+				const name = automaticNamePartyName(key, nameTransactions.get(key) ?? []);
 				return {
 					id,
-					name: automaticSenderThirdPartyName(sender, senderTransactions.get(sender) ?? []),
-					aliases: [],
+					name,
+					names: [name],
 					emails: [],
 					automatic: true
 				};
@@ -399,7 +405,7 @@ export async function loadLedger(
 			return {
 				id,
 				name: automaticThirdPartyName(email, emailTransactions.get(email) ?? []),
-				aliases: [],
+				names: [],
 				emails: [email],
 				automatic: true
 			};
@@ -457,7 +463,7 @@ function linkAutomaticTransfers(
 		// Members with a counterparty third party are resolved again as transfer members, without it.
 		const updates = [payout, credit].flatMap((member) => {
 			const item = items.get(key(member.account_id, member.id));
-			if (!item || member.sources.third_party_id.source !== 'sender') return [];
+			if (!item || !automaticPartyNameKey(member.third_party_id ?? '')) return [];
 			return [{ member, item, resolved: resolve(item, { ...item.annotation, transfer_id: id }) }];
 		});
 		if (updates.some(({ resolved }) => resolved.values.excluded)) continue;

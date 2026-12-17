@@ -10,6 +10,8 @@ import { getDatabase } from './cache';
 import {
 	createAccount,
 	createThirdParty,
+	linkAutomaticThirdParty,
+	saveAutomaticThirdParty,
 	addManualCheckpoint,
 	createManualTransaction,
 	createProject,
@@ -60,19 +62,19 @@ vi.mock('./git', () => ({
 const ccp = await readFile(new URL('./csv/testdata/ccp-sample.csv', import.meta.url), 'utf8');
 let root: string;
 
-it('records alias provenance and blocks deletion unless the alias is explicitly overridden', async () => {
-	const account = await createAccount({ name: 'Alias', source: 'csv', csv_format: 'ccp' }, root);
-	const party = await createThirdParty({ name: 'Alias party', aliases: ['DUCLOS MARIE'] }, root);
+it('records name provenance and blocks deletion unless the name is explicitly overridden', async () => {
+	const account = await createAccount({ name: 'Names', source: 'csv', csv_format: 'ccp' }, root);
+	const party = await createThirdParty({ name: 'Named party', names: ['Duclos Marie'] }, root);
 	const content = await readFile(new URL('./csv/testdata/ccp-sample.csv', import.meta.url), 'utf8');
 	await writeFile(path.join(root, 'accounts', account.id, 'statements/sample.csv'), content);
 	const transaction = parseCsvStatement(content, 'ccp').transactions[0];
 	expect(await getTransaction(account.id, transaction.id)).toMatchObject({
 		third_party_id: party.id,
-		sources: { third_party_id: { source: 'alias' } }
+		sources: { third_party_id: { source: 'name' } }
 	});
 	await expect(deleteThirdParty(party.id, root)).rejects.toThrow('config_in_use');
 	await upsertAnnotation(account.id, transaction.id, { third_party_id: null }, root);
-	vi.mocked(statusFingerprint).mockResolvedValue('explicit-no-alias');
+	vi.mocked(statusFingerprint).mockResolvedValue('explicit-no-name');
 	expect(await getTransaction(account.id, transaction.id)).toMatchObject({
 		third_party_id: null,
 		sources: { third_party_id: { source: 'explicit' } }
@@ -120,7 +122,7 @@ it('makes one commit for each rules CRUD or reorder mutation and preserves updat
 it('persists ordered rules, resolves retroactively, resets keys, preserves automatic fields on unrelated edits, and blocks referenced entity deletion', async () => {
 	const account = await createAccount({ name: 'Rules', source: 'csv', csv_format: 'sumup' }, root);
 	const project = await createProject({ name: 'Project' }, root);
-	const party = await createThirdParty({ name: 'Alias party', aliases: [''] }, root);
+	const party = await createThirdParty({ name: 'Rule party' }, root);
 	const content = await readFile(
 		new URL('./csv/testdata/sumup-sample.csv', import.meta.url),
 		'utf8'
@@ -1013,7 +1015,7 @@ it('computes automatic third parties from CCP /FRM senders and /BEN beneficiarie
 		expect.objectContaining({
 			id: 'name:BENOIT MARTIN',
 			name: 'BENOIT MARTIN',
-			aliases: [],
+			names: ['BENOIT MARTIN'],
 			automatic: true,
 			transaction_count: 3
 		})
@@ -1022,10 +1024,10 @@ it('computes automatic third parties from CCP /FRM senders and /BEN beneficiarie
 	const debit = transactions.find((item) => item.amount_cents === -500)!;
 	expect(debit.third_party_id).toBeNull();
 	const credit = transactions.find((item) => item.amount_cents === 3000)!;
-	expect(credit.sources.third_party_id).toEqual({ source: 'sender' });
+	expect(credit.sources.third_party_id).toEqual({ source: 'name' });
 
 	await upsertAnnotation(account.id, credit.id, { third_party_id: 'name:BENOIT MARTIN' }, root);
-	const saved = await createThirdParty({ name: 'Benoît', aliases: ['BENOIT MARTIN'] }, root);
+	const saved = await createThirdParty({ name: 'Benoît', names: ['Benoît Martin'] }, root);
 	vi.mocked(statusFingerprint).mockResolvedValue('claimed-sender');
 	expect(await getTransaction(account.id, credit.id)).toMatchObject({
 		third_party_id: saved.id,
@@ -1034,6 +1036,40 @@ it('computes automatic third parties from CCP /FRM senders and /BEN beneficiarie
 	expect(
 		(await listThirdPartiesWithCounts()).map((item) => [item.id, item.transaction_count])
 	).toEqual([[saved.id, 3]]);
+});
+
+it('saves or links automatic third parties with every name of their transactions', async () => {
+	const account = await createAccount({ name: 'Linking', source: 'csv', csv_format: 'ccp' }, root);
+	const [header] = ccp.split('\n');
+	await writeFile(
+		path.join(root, 'accounts', account.id, 'statements', 'linking.csv'),
+		[
+			header,
+			'13/09/2026;VIREMENT RECU;VIR SEPA RECU;VIR SEPA RECU /FRM Benoît Martin /MOTIF COTISATION;13/09/2026;30,00',
+			'14/09/2026;VIREMENT EMIS;VIR SEPA EMIS;VIR SEPA EMIS /BEN B MARTIN /MOTIF ACHAT;14/09/2026;-10,00'
+		].join('\n') + '\n'
+	);
+	const saved = await saveAutomaticThirdParty('name:BENOIT MARTIN', { name: 'Benoît' }, root);
+	expect(saved).toMatchObject({ name: 'Benoît', names: ['Benoît Martin'] });
+	await expect(createThirdParty({ name: 'Copy', names: ['BENOIT  MARTIN'] }, root)).rejects.toThrow(
+		m.third_party_name_conflict()
+	);
+	vi.mocked(statusFingerprint).mockResolvedValue('automatic-saved');
+	expect(
+		(await listThirdPartiesWithCounts()).map((item) => [item.id, item.transaction_count])
+	).toEqual(
+		expect.arrayContaining([
+			[saved.id, 1],
+			['name:B MARTIN', 1]
+		])
+	);
+	expect(await linkAutomaticThirdParty('name:B MARTIN', saved.id, root)).toMatchObject({
+		names: ['Benoît Martin', 'B MARTIN']
+	});
+	vi.mocked(statusFingerprint).mockResolvedValue('automatic-linked');
+	expect(
+		(await listThirdPartiesWithCounts()).map((item) => [item.id, item.transaction_count])
+	).toEqual([[saved.id, 2]]);
 });
 
 it('keeps CSV classification defaults dynamic across unrelated annotation saves and preserves explicit clears', async () => {

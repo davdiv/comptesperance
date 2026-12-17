@@ -72,7 +72,7 @@ export interface ProjectDetails {
 export interface ThirdPartyWithCounts {
 	id: string;
 	name: string;
-	aliases: string[];
+	names: string[];
 	emails: string[];
 	automatic: boolean;
 	transaction_count: number;
@@ -502,7 +502,7 @@ export async function listThirdPartiesWithCounts(
 			: 'LEFT JOIN transactions t ON t.third_party_id = tp.id';
 	const rows = db
 		.prepare(
-			`SELECT tp.id, tp.name, tp.aliases_json, tp.emails_json, tp.automatic,
+			`SELECT tp.id, tp.name, tp.names_json, tp.emails_json, tp.automatic,
 				COUNT(t.id) AS transaction_count,
 				COALESCE(SUM(CASE WHEN t.excluded = 0 THEN t.amount_cents ELSE 0 END), 0) AS total_cents
 			FROM third_parties tp
@@ -514,7 +514,7 @@ export async function listThirdPartiesWithCounts(
 	return rows.map((row) => ({
 		id: String(row.id),
 		name: String(row.name),
-		aliases: parseJsonArray<string>(row.aliases_json),
+		names: parseJsonArray<string>(row.names_json),
 		emails: parseJsonArray<string>(row.emails_json),
 		automatic: Number(row.automatic) === 1,
 		transaction_count: Number(row.transaction_count),

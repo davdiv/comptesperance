@@ -2,8 +2,10 @@ import {
 	listAccountsWithTotals,
 	listIssues,
 	listOverduePendingTransactions,
+	listThirdPartiesWithCounts,
 	listTransferGroups
 } from '#lib/server/queries.ts';
+import { partyIndex } from '#lib/server/third-parties.ts';
 
 export interface WarningRow {
 	id: string;
@@ -12,6 +14,7 @@ export interface WarningRow {
 		| 'transfer_allocations'
 		| 'transfer_category'
 		| 'transfer_third_party'
+		| 'third_party_duplicate'
 		| 'checkpoint'
 		| 'pending_transaction'
 		| 'import';
@@ -23,11 +26,12 @@ export interface WarningRow {
 }
 
 export async function listWarnings(): Promise<WarningRow[]> {
-	const [accounts, groups, pending, issues] = await Promise.all([
+	const [accounts, groups, pending, issues, parties] = await Promise.all([
 		listAccountsWithTotals(),
 		listTransferGroups(),
 		listOverduePendingTransactions(),
-		listIssues()
+		listIssues(),
+		listThirdPartiesWithCounts()
 	]);
 	const names = Object.fromEntries(accounts.map((account) => [account.account_id, account.name]));
 	const warnings: WarningRow[] = [];
@@ -72,6 +76,16 @@ export async function listWarnings(): Promise<WarningRow[]> {
 				date: member.date
 			});
 	}
+	const saved = parties.filter((party) => !party.automatic);
+	const partyNames = Object.fromEntries(saved.map((party) => [party.id, party.name]));
+	for (const duplicate of partyIndex(saved).duplicates)
+		warnings.push({
+			id: `third_party_duplicate:${duplicate.kind}:${duplicate.value}`,
+			kind: 'third_party_duplicate',
+			subject: duplicate.value,
+			href: `/third-parties/${encodeURIComponent(duplicate.party_ids[0])}`,
+			detail: duplicate.party_ids.map((id) => partyNames[id] ?? id).join(' · ')
+		});
 	for (const account of accounts)
 		for (const checkpoint of account.checkpoints)
 			if (!checkpoint.ignored && checkpoint.difference_cents !== 0)

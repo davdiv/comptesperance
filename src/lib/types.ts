@@ -106,7 +106,7 @@ export interface Project {
 export interface ThirdParty {
 	id: string;
 	name: string;
-	aliases: string[];
+	names?: string[];
 	emails?: string[];
 }
 
@@ -168,7 +168,7 @@ export interface DataConfig {
 export type ClassificationField =
 	'third_party_id' | 'category_id' | 'payment_mode_id' | 'excluded' | 'allocations';
 export interface FieldSource {
-	source: 'explicit' | 'rule' | 'email' | 'alias' | 'sender' | 'guess' | 'transfer' | 'none';
+	source: 'explicit' | 'rule' | 'email' | 'name' | 'guess' | 'transfer' | 'none';
 	rule_id?: string;
 	rule_name?: string;
 }

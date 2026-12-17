@@ -17,11 +17,13 @@ import type {
 	TransactionAnnotation
 } from '#lib/types.ts';
 import {
-	automaticSenderThirdPartyId,
+	automaticNamePartyId,
+	automaticPartyNameKey,
 	automaticThirdPartyEmail,
 	automaticThirdPartyId,
-	automaticThirdPartySender,
-	transactionSender
+	nameKey,
+	partyIndex,
+	transactionNames
 } from './third-parties';
 
 export { importPattern, normalizeImportText };
@@ -42,52 +44,17 @@ export function explicitSources(): Record<ClassificationField, FieldSource> {
 	) as Record<ClassificationField, FieldSource>;
 }
 
-export function transactionMatchTexts(
-	transaction: ParsedTransaction,
-	email?: string | null
-): string[] {
-	const raw = [
-		transaction.label,
-		transaction.description,
-		email,
-		transaction.attributes?.customer_email,
-		transaction.attributes?.customer_name,
-		transaction.attributes?.resource_name,
-		transaction.attributes?.customer_description
-	];
-	return [...new Set(raw.filter((item): item is string => Boolean(item)).map(normalizeImportText))];
-}
-
-function partyEmails(parties: ThirdParty[]): Map<string, string> {
-	return new Map(
-		parties.flatMap((party) =>
-			(party.emails ?? []).map((addr) => [addr.trim().toLowerCase(), party.id])
-		)
-	);
-}
-
-function aliasMatch(parties: ThirdParty[], texts: string[]): ThirdParty | undefined {
-	return [...parties]
-		.sort((a, b) => a.name.localeCompare(b.name))
-		.find((party) =>
-			party.aliases.some((alias) => {
-				const needle = normalizeImportText(alias);
-				return needle && texts.some((text) => text.includes(needle));
-			})
-		);
-}
-
-/** Maps automatic third party ids to the saved third party claiming their e-mail or sender name. */
+/** Maps automatic third party ids to the saved third party claiming their e-mail or name. */
 export function automaticPartyResolver(
 	parties: ThirdParty[]
 ): (id: string | null | undefined) => string | null {
-	const emailParties = partyEmails(parties);
+	const index = partyIndex(parties);
 	return (id) => {
 		if (!id) return null;
 		const email = automaticThirdPartyEmail(id);
-		if (email) return emailParties.get(email) ?? id;
-		const sender = automaticThirdPartySender(id);
-		if (sender) return aliasMatch(parties, [sender])?.id ?? id;
+		if (email) return index.emails.get(email) ?? id;
+		const key = automaticPartyNameKey(id);
+		if (key) return index.names.get(key) ?? id;
 		return id;
 	};
 }
@@ -135,12 +102,13 @@ export function resolveImport(
 	config: DataConfig,
 	parties: ThirdParty[],
 	projects: Project[],
-	email: string | null = null
+	email: string | null = null,
+	names: string[] = transactionNames(transaction)
 ): {
 	values: ResolvedImportValues;
 	sources: Record<ClassificationField, FieldSource>;
 } {
-	const emailParties = partyEmails(parties);
+	const index = partyIndex(parties);
 	const resolveParty = automaticPartyResolver(parties);
 	const valid = (field: string, value: unknown): boolean => {
 		if (field === 'excluded') return typeof value === 'boolean';
@@ -164,8 +132,7 @@ export function resolveImport(
 		allocations: []
 	};
 
-	// Pass 1: resolve third_party_id (explicit -> rule -> saved email -> saved alias -> automatic email -> automatic /FRM or /BEN counterparty -> none)
-	const texts = transactionMatchTexts(transaction, email);
+	// Pass 1: resolve third_party_id (explicit -> rule -> saved email -> saved name -> automatic email -> automatic name -> none)
 	if (Object.hasOwn(annotation, 'third_party_id')) {
 		values.third_party_id = resolveParty(annotation.third_party_id);
 		sources.third_party_id = { source: 'explicit' };
@@ -183,21 +150,20 @@ export function resolveImport(
 				rule_id: partyRule.id,
 				rule_name: partyRule.name
 			};
-		} else if (email && emailParties.has(email)) {
-			values.third_party_id = emailParties.get(email)!;
+		} else if (email && index.emails.has(email)) {
+			values.third_party_id = index.emails.get(email)!;
 			sources.third_party_id = { source: 'email' };
 		} else {
-			const sender = transactionSender(transaction);
-			const aliasParty = aliasMatch(parties, sender ? [...texts, sender] : texts);
-			if (aliasParty) {
-				values.third_party_id = aliasParty.id;
-				sources.third_party_id = { source: 'alias' };
+			const namedParty = names.map((name) => index.names.get(nameKey(name))).find(Boolean);
+			if (namedParty) {
+				values.third_party_id = namedParty;
+				sources.third_party_id = { source: 'name' };
 			} else if (email) {
 				values.third_party_id = automaticThirdPartyId(email);
 				sources.third_party_id = { source: 'email' };
-			} else if (sender && !annotation.transfer_id) {
-				values.third_party_id = automaticSenderThirdPartyId(sender);
-				sources.third_party_id = { source: 'sender' };
+			} else if (names.length && !annotation.transfer_id) {
+				values.third_party_id = automaticNamePartyId(names[0]);
+				sources.third_party_id = { source: 'name' };
 			} else {
 				values.third_party_id = null;
 				sources.third_party_id = { source: 'none' };

@@ -7,25 +7,34 @@ import { m } from '#lib/paraglide/messages.js';
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { requireWrite } from '#lib/server/auth.ts';
-import { getThirdParty, listTransactions } from '#lib/server/queries.ts';
-import { createThirdParty, deleteThirdParty, updateThirdParty } from '#lib/server/repository.ts';
 import {
-	automaticThirdPartyEmail,
-	automaticThirdPartySender,
-	readThirdPartyFields
-} from '#lib/server/third-parties.ts';
+	getThirdParty,
+	listThirdPartiesWithCounts,
+	listTransactions
+} from '#lib/server/queries.ts';
+import {
+	deleteThirdParty,
+	linkAutomaticThirdParty,
+	saveAutomaticThirdParty,
+	updateThirdParty
+} from '#lib/server/repository.ts';
+import { isAutomaticThirdParty, readThirdPartyFields } from '#lib/server/third-parties.ts';
 
 export const load: PageServerLoad = async ({ params, url }) => {
 	const state = await transactionFilterState(url, { third_party_id: params.id });
-	const [party, result] = await Promise.all([
+	const [party, result, parties] = await Promise.all([
 		getThirdParty(params.id),
-		listTransactions(thirdPartyQueryFilters(state.filters))
+		listTransactions(thirdPartyQueryFilters(state.filters)),
+		listThirdPartiesWithCounts()
 	]);
 	if (!party) error(404, 'Third party not found');
 	return {
 		...state,
 		...thirdPartyPerspective(result),
 		party,
+		savedParties: party.automatic
+			? parties.filter((item) => !item.automatic).map(({ id, name }) => ({ id, name }))
+			: [],
 		accounts: state.filterOptions.accounts
 	};
 };
@@ -33,31 +42,35 @@ export const load: PageServerLoad = async ({ params, url }) => {
 export const actions: Actions = {
 	update: async ({ request, locals, params }) => {
 		requireWrite(locals.user);
-		const { name, aliases, emails } = readThirdPartyFields(await request.formData());
-		const automaticEmail = automaticThirdPartyEmail(params.id);
-		const automaticSender = automaticThirdPartySender(params.id);
-		if (automaticEmail || automaticSender) {
+		const { name, names, emails } = readThirdPartyFields(await request.formData());
+		if (isAutomaticThirdParty(params.id)) {
 			if (!name) return fail(400, { error: 'Name is required' });
 			let id: string;
 			try {
-				id = (
-					await createThirdParty({
-						name,
-						aliases: automaticSender ? [...new Set([automaticSender, ...aliases])] : aliases,
-						emails: automaticEmail ? [automaticEmail, ...emails] : emails
-					})
-				).id;
+				id = (await saveAutomaticThirdParty(params.id, { name, names, emails })).id;
 			} catch (e) {
 				return fail(400, { error: e instanceof Error ? e.message : 'Creation failed' });
 			}
 			redirect(303, `/third-parties/${id}`);
 		}
 		try {
-			await updateThirdParty(params.id, { name: name || undefined, aliases, emails });
+			await updateThirdParty(params.id, { name: name || undefined, names, emails });
 		} catch (e) {
 			return fail(400, { error: e instanceof Error ? e.message : 'Update failed' });
 		}
 		return { ok: true };
+	},
+	link: async ({ request, locals, params }) => {
+		requireWrite(locals.user);
+		const partyId = String((await request.formData()).get('party_id') ?? '');
+		if (!isAutomaticThirdParty(params.id) || !partyId)
+			return fail(400, { error: 'Third party not found' });
+		try {
+			await linkAutomaticThirdParty(params.id, partyId);
+		} catch (e) {
+			return fail(400, { error: e instanceof Error ? e.message : 'Update failed' });
+		}
+		redirect(303, `/third-parties/${encodeURIComponent(partyId)}`);
 	},
 	delete: async ({ locals, params }) => {
 		requireWrite(locals.user);

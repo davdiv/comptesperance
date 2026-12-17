@@ -168,7 +168,7 @@ it('places hints under edit fields with independent reset forms, or by read-only
 						sources: {
 							category_id: { source: 'explicit' },
 							payment_mode_id: { source: 'rule', rule_id: 'r', rule_name: 'Receipts' },
-							third_party_id: { source: 'alias' },
+							third_party_id: { source: 'name' },
 							excluded: { source: 'guess' },
 							allocations: { source: 'rule', rule_id: 'r', rule_name: 'Receipts' }
 						}
@@ -189,7 +189,7 @@ it('places hints under edit fields with independent reset forms, or by read-only
 				form: null
 			} as never
 		}).body;
-		expect(html).toContain(m.import_source_alias());
+		expect(html).toContain(m.import_source_name());
 		expect(html).toContain(m.import_source_guess());
 		expect(html).toContain(m.import_source_explicit());
 		expect(html).toContain('href="/settings/rules#r"');
