@@ -25,6 +25,7 @@
 	{:else if source.source === 'explicit'}{m.import_source_explicit()}
 	{:else if source.source === 'email'}{m.import_source_email()}
 	{:else if source.source === 'name'}{m.import_source_name()}
+	{:else if source.source === 'ambiguous'}{m.import_source_ambiguous()}
 	{:else if source.source === 'guess'}{m.import_source_guess()}
 	{:else if source.source === 'transfer'}{m.import_source_transfer()}
 	{:else}{m.import_source_none()}{/if}

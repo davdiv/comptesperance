@@ -18,7 +18,11 @@ import {
 	saveAutomaticThirdParty,
 	updateThirdParty
 } from '#lib/server/repository.ts';
-import { isAutomaticThirdParty, readThirdPartyFields } from '#lib/server/third-parties.ts';
+import {
+	isAutomaticThirdParty,
+	readThirdPartyFields,
+	sharedIdentifiersFailure
+} from '#lib/server/third-parties.ts';
 
 export const load: PageServerLoad = async ({ params, url }) => {
 	const state = await transactionFilterState(url, { third_party_id: params.id });
@@ -42,33 +46,48 @@ export const load: PageServerLoad = async ({ params, url }) => {
 export const actions: Actions = {
 	update: async ({ request, locals, params }) => {
 		requireWrite(locals.user);
-		const { name, names, emails } = readThirdPartyFields(await request.formData());
+		const { name, names, emails, allowShared } = readThirdPartyFields(await request.formData());
+		const sharedFields = { name, names: names.join('\n'), emails: emails.join('\n') };
 		if (isAutomaticThirdParty(params.id)) {
 			if (!name) return fail(400, { error: 'Name is required' });
 			let id: string;
 			try {
-				id = (await saveAutomaticThirdParty(params.id, { name, names, emails })).id;
+				id = (await saveAutomaticThirdParty(params.id, { name, names, emails, allowShared })).id;
 			} catch (e) {
+				const shared = sharedIdentifiersFailure(e, '?/update', sharedFields);
+				if (shared) return fail(400, shared);
 				return fail(400, { error: e instanceof Error ? e.message : 'Creation failed' });
 			}
 			redirect(303, `/third-parties/${id}`);
 		}
 		try {
-			await updateThirdParty(params.id, { name: name || undefined, names, emails });
+			await updateThirdParty(params.id, { name: name || undefined, names, emails, allowShared });
 		} catch (e) {
+			const shared = sharedIdentifiersFailure(e, '?/update', sharedFields);
+			if (shared) return fail(400, shared);
 			return fail(400, { error: e instanceof Error ? e.message : 'Update failed' });
 		}
 		return { ok: true };
 	},
 	link: async ({ request, locals, params, url }) => {
 		requireWrite(locals.user);
-		const partyId = String((await request.formData()).get('party_id') ?? '');
+		const form = await request.formData();
+		const partyId = String(form.get('party_id') ?? '');
 		if (!isAutomaticThirdParty(params.id) || !partyId)
 			return fail(400, { error: 'Third party not found' });
 		let id: string;
 		try {
-			id = (await linkAutomaticThirdParty(params.id, partyId)).id;
+			id = (
+				await linkAutomaticThirdParty(
+					params.id,
+					partyId,
+					undefined,
+					form.get('allow_shared') === '1'
+				)
+			).id;
 		} catch (e) {
+			const shared = sharedIdentifiersFailure(e, '?/link', { party_id: partyId });
+			if (shared) return fail(400, shared);
 			return fail(400, { error: e instanceof Error ? e.message : 'Update failed' });
 		}
 		redirect(303, new URL(`/third-parties/${encodeURIComponent(id)}`, url.origin).pathname);

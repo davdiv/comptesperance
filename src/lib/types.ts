@@ -168,9 +168,11 @@ export interface DataConfig {
 export type ClassificationField =
 	'third_party_id' | 'category_id' | 'payment_mode_id' | 'excluded' | 'allocations';
 export interface FieldSource {
-	source: 'explicit' | 'rule' | 'email' | 'name' | 'guess' | 'transfer' | 'none';
+	source: 'explicit' | 'rule' | 'email' | 'name' | 'ambiguous' | 'guess' | 'transfer' | 'none';
 	rule_id?: string;
 	rule_name?: string;
+	/** Saved third parties matched by an ambiguous e-mail or name. */
+	party_ids?: string[];
 }
 export interface ImportRule {
 	id: string;

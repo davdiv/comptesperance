@@ -1,11 +1,11 @@
 import {
 	listAccountsWithTotals,
+	listAmbiguousThirdPartyTransactions,
 	listIssues,
 	listOverduePendingTransactions,
 	listThirdPartiesWithCounts,
 	listTransferGroups
 } from '#lib/server/queries.ts';
-import { partyIndex } from '#lib/server/third-parties.ts';
 
 export interface WarningRow {
 	id: string;
@@ -14,7 +14,7 @@ export interface WarningRow {
 		| 'transfer_allocations'
 		| 'transfer_category'
 		| 'transfer_third_party'
-		| 'third_party_duplicate'
+		| 'third_party_ambiguous'
 		| 'checkpoint'
 		| 'pending_transaction'
 		| 'import';
@@ -26,12 +26,13 @@ export interface WarningRow {
 }
 
 export async function listWarnings(): Promise<WarningRow[]> {
-	const [accounts, groups, pending, issues, parties] = await Promise.all([
+	const [accounts, groups, pending, issues, parties, ambiguous] = await Promise.all([
 		listAccountsWithTotals(),
 		listTransferGroups(),
 		listOverduePendingTransactions(),
 		listIssues(),
-		listThirdPartiesWithCounts()
+		listThirdPartiesWithCounts(),
+		listAmbiguousThirdPartyTransactions()
 	]);
 	const names = Object.fromEntries(accounts.map((account) => [account.account_id, account.name]));
 	const warnings: WarningRow[] = [];
@@ -76,15 +77,17 @@ export async function listWarnings(): Promise<WarningRow[]> {
 				date: member.date
 			});
 	}
-	const saved = parties.filter((party) => !party.automatic);
-	const partyNames = Object.fromEntries(saved.map((party) => [party.id, party.name]));
-	for (const duplicate of partyIndex(saved).duplicates)
+	const partyNames = Object.fromEntries(parties.map((party) => [party.id, party.name]));
+	for (const transaction of ambiguous)
 		warnings.push({
-			id: `third_party_duplicate:${duplicate.kind}:${duplicate.value}`,
-			kind: 'third_party_duplicate',
-			subject: duplicate.value,
-			href: `/third-parties/${encodeURIComponent(duplicate.party_ids[0])}`,
-			detail: duplicate.party_ids.map((id) => partyNames[id] ?? id).join(' · ')
+			id: `third_party_ambiguous:${transaction.account_id}:${transaction.id}`,
+			kind: 'third_party_ambiguous',
+			subject: transaction.account_name,
+			href: `/transactions/${transaction.account_id}/${transaction.id}`,
+			detail: [transaction.label, ...transaction.party_ids.map((id) => partyNames[id] ?? id)].join(
+				' · '
+			),
+			date: transaction.date
 		});
 	for (const account of accounts)
 		for (const checkpoint of account.checkpoints)

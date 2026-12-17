@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import type { ParsedTransaction } from '#lib/types.ts';
 
 function formList(form: FormData, name: string, separator: RegExp = /[\n,]/): string[] {
@@ -43,7 +44,8 @@ export function readThirdPartyFields(form: FormData) {
 	return {
 		name: String(form.get('name') ?? '').trim(),
 		names: normalizeNames(formList(form, 'names', /\n/)),
-		emails: normalizeEmails(formList(form, 'emails'))
+		emails: normalizeEmails(formList(form, 'emails')),
+		allowShared: form.get('allow_shared') === '1'
 	};
 }
 
@@ -55,29 +57,58 @@ export interface PartyIdentifiers {
 }
 
 export interface PartyIndex {
-	/** E-mail -> id of the only saved party owning it. */
-	emails: Map<string, string>;
-	/** Name key -> id of the only saved party owning it. */
-	names: Map<string, string>;
-	/** Values owned by several parties; they match none of them. */
-	duplicates: { kind: 'email' | 'name'; value: string; party_ids: string[] }[];
+	/** E-mail -> ids of the saved parties owning it. */
+	emails: Map<string, string[]>;
+	/** Name key -> ids of the saved parties owning it. */
+	names: Map<string, string[]>;
 }
 
 export function partyIndex(parties: PartyIdentifiers[]): PartyIndex {
-	const index: PartyIndex = { emails: new Map(), names: new Map(), duplicates: [] };
-	const collect = (kind: 'email' | 'name', values: (party: PartyIdentifiers) => string[]) => {
-		const owners = new Map<string, string[]>();
-		for (const party of parties)
-			for (const value of new Set(values(party)))
-				owners.set(value, [...(owners.get(value) ?? []), party.id]);
-		for (const [value, ids] of owners) {
-			if (ids.length === 1) index[kind === 'email' ? 'emails' : 'names'].set(value, ids[0]);
-			else index.duplicates.push({ kind, value, party_ids: ids });
-		}
+	const index: PartyIndex = { emails: new Map(), names: new Map() };
+	const collect = (owners: Map<string, string[]>, values: string[], id: string) => {
+		for (const value of new Set(values)) owners.set(value, [...(owners.get(value) ?? []), id]);
 	};
-	collect('email', (party) => normalizeEmails(party.emails));
-	collect('name', (party) => normalizeNames(party.names).map(nameKey));
+	for (const party of parties) {
+		collect(index.emails, normalizeEmails(party.emails), party.id);
+		collect(index.names, normalizeNames(party.names).map(nameKey), party.id);
+	}
 	return index;
+}
+
+/**
+ * Saved parties matching a transaction: the only owner of its e-mail, else the only owner of its names.
+ * Several ids mean the match is ambiguous.
+ */
+export function matchingParties(
+	index: PartyIndex,
+	email: string | null,
+	names: string[]
+): { ids: string[]; source: 'email' | 'name' } {
+	const byEmail = (email && index.emails.get(email)) || [];
+	if (byEmail.length === 1) return { ids: byEmail, source: 'email' };
+	const byName = [...new Set(names.flatMap((name) => index.names.get(nameKey(name)) ?? []))];
+	if (byName.length === 1) return { ids: byName, source: 'name' };
+	return { ids: [...new Set([...byEmail, ...byName])], source: byEmail.length ? 'email' : 'name' };
+}
+
+/** E-mails or names that already belong to other third parties; saving them needs confirmation. */
+export class SharedIdentifiersError extends Error {
+	constructor(readonly values: string[]) {
+		super(`Shared third party identifiers: ${values.join(', ')}`);
+	}
+}
+
+/** Action failure asking to confirm shared identifiers by resubmitting `fields` with `allow_shared`. */
+export function sharedIdentifiersFailure(
+	error: unknown,
+	action: string,
+	fields: Record<string, string>
+) {
+	if (!(error instanceof SharedIdentifiersError)) return null;
+	return {
+		error: m.third_party_shared_conflict({ values: error.values.join(', ') }),
+		shared: { action, fields }
+	};
 }
 
 type EmailSource = Pick<ParsedTransaction, 'record_type' | 'attributes'>;

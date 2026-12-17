@@ -21,7 +21,7 @@ import {
 	automaticPartyNameKey,
 	automaticThirdPartyEmail,
 	automaticThirdPartyId,
-	nameKey,
+	matchingParties,
 	partyIndex,
 	transactionNames
 } from './third-parties';
@@ -52,10 +52,9 @@ export function automaticPartyResolver(
 	return (id) => {
 		if (!id) return null;
 		const email = automaticThirdPartyEmail(id);
-		if (email) return index.emails.get(email) ?? id;
 		const key = automaticPartyNameKey(id);
-		if (key) return index.names.get(key) ?? id;
-		return id;
+		const owners = email ? index.emails.get(email) : key ? index.names.get(key) : undefined;
+		return owners?.length === 1 ? owners[0] : id;
 	};
 }
 
@@ -132,7 +131,7 @@ export function resolveImport(
 		allocations: []
 	};
 
-	// Pass 1: resolve third_party_id (explicit -> rule -> saved email -> saved name -> automatic email -> automatic name -> none)
+	// Pass 1: resolve third_party_id (explicit -> rule -> only saved owner of the e-mail -> only saved owner of the names -> ambiguous/none, or automatic email -> automatic name -> none)
 	if (Object.hasOwn(annotation, 'third_party_id')) {
 		values.third_party_id = resolveParty(annotation.third_party_id);
 		sources.third_party_id = { source: 'explicit' };
@@ -150,14 +149,16 @@ export function resolveImport(
 				rule_id: partyRule.id,
 				rule_name: partyRule.name
 			};
-		} else if (email && index.emails.has(email)) {
-			values.third_party_id = index.emails.get(email)!;
-			sources.third_party_id = { source: 'email' };
 		} else {
-			const namedParty = names.map((name) => index.names.get(nameKey(name))).find(Boolean);
-			if (namedParty) {
-				values.third_party_id = namedParty;
-				sources.third_party_id = { source: 'name' };
+			const matches = matchingParties(index, email, names);
+			if (matches.ids.length === 1) {
+				values.third_party_id = matches.ids[0];
+				sources.third_party_id = { source: matches.source };
+			} else if (matches.ids.length > 1) {
+				values.third_party_id = null;
+				sources.third_party_id = annotation.transfer_id
+					? { source: 'none' }
+					: { source: 'ambiguous', party_ids: matches.ids };
 			} else if (email) {
 				values.third_party_id = automaticThirdPartyId(email);
 				sources.third_party_id = { source: 'email' };
