@@ -139,7 +139,7 @@
 		{#if hint('excluded')}<FieldSourceHint {...hint('excluded')!} />{/if}
 	</div>
 
-	<fieldset class="space-y-3 border-t border-stone-100 pt-4" id="allocations-editor">
+	<fieldset class="space-y-3 border-t border-stone-100 pt-4" id="allocations">
 		<input type="hidden" name="allocations_shown" value="1" />
 		<div class="flex flex-wrap items-center justify-between gap-2">
 			<legend class="card-title">{m.project_allocations()}</legend>
