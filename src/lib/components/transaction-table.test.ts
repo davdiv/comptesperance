@@ -153,3 +153,14 @@ it('lists only the other projects of split transactions on a project page', () =
 	expect(html).toContain('href="/projects/q"');
 	expect(html).toContain(m.allocation_remaining({ amount: formatMoney(300) }));
 });
+it('keeps the project filter on third-party links from a project page', () => {
+	const transactions = [{ ...row, third_party_id: 'a b', third_party_name: 'Party' }];
+	expect(
+		render(TransactionTable, {
+			props: { transactions, fixedFilters: { project_id: 'p' }, projectId: 'p' }
+		}).body
+	).toContain('href="/third-parties/a%20b?project_id=p"');
+	expect(render(TransactionTable, { props: { transactions } }).body).toContain(
+		'href="/third-parties/a%20b"'
+	);
+});

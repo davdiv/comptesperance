@@ -88,3 +88,13 @@ it('resets candidate filters without changing the main transfer page or filters'
 		'href="/transfers?tab=suggestions&amp;offset=50&amp;search=Group#transfer-create"'
 	);
 });
+it('keeps the project filter on the open-third-party link of a project page', () => {
+	const html = render(TransactionFilters, {
+		props: {
+			current: '/projects/p?third_party_id=t',
+			filters: { third_party_id: 't', project_id: 'p' },
+			fixed: { project_id: 'p' }
+		}
+	}).body;
+	expect(html).toContain('href="/third-parties/t?project_id=p"');
+});

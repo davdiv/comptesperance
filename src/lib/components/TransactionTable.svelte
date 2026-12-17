@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatDate, formatMoney } from '#lib/format.ts';
-	import type { FixedFilters } from '#lib/transaction-filters.ts';
+	import { thirdPartyHref, type FixedFilters } from '#lib/transaction-filters.ts';
 	import FilterLink from './FilterLink.svelte';
 	import Amount from './Amount.svelte';
 	import EmptyState from './EmptyState.svelte';
@@ -62,7 +62,7 @@
 			label={tx.third_party_name ?? tx.third_party_id}
 			current={filterUrl}
 			fixed={fixedFilters}
-			entityHref="/third-parties/{encodeURIComponent(tx.third_party_id)}"
+			entityHref={thirdPartyHref(tx.third_party_id, fixedFilters)}
 		/>{:else}—{/if}
 {/snippet}
 {#snippet category(tx: Row)}

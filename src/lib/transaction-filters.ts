@@ -150,6 +150,12 @@ export function filterHref(
 	}
 	return url.pathname + url.search + url.hash;
 }
+/** Third-party page link that keeps the project filter of a project page. */
+export function thirdPartyHref(id: string, fixed: FixedFilters = {}): string {
+	const href = `/third-parties/${encodeURIComponent(id)}`;
+	return fixed.project_id ? `${href}?project_id=${encodeURIComponent(fixed.project_id)}` : href;
+}
+
 export function resetFilterHref(current: string) {
 	const changes = Object.fromEntries(
 		[...filterFields, 'offset', 'limit'].map((key) => [key, undefined])
