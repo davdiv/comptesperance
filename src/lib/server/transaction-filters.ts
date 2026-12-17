@@ -1,10 +1,9 @@
 import {
-	hasConditions,
 	isConditionGroup,
 	isConditionNot,
 	normalizeConditionNode,
 	normalizeImportText,
-	validateConditionNode,
+	sanitizeFilterCondition,
 	type ConditionLeaf,
 	type ConditionNode
 } from '#lib/conditions.ts';
@@ -31,8 +30,9 @@ export function parseTransactionFilters(
 			if (value) {
 				try {
 					const parsed = normalizeConditionNode(JSON.parse(value));
-					if (hasConditions(parsed) && validateConditionNode(parsed, 'filter') === null) {
-						filters.filter = parsed;
+					const sanitized = sanitizeFilterCondition(parsed);
+					if (sanitized) {
+						filters.filter = sanitized;
 					}
 				} catch {
 					// ignore malformed filter JSON
