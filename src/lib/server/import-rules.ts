@@ -132,10 +132,13 @@ export function resolveImport(
 		allocations: []
 	};
 
-	// Pass 1: resolve third_party_id (explicit -> rule -> none for transfer members -> only saved owner of the e-mail -> only saved owner of the names -> ambiguous/none, or automatic email -> automatic name -> none)
+	// Pass 1: resolve third_party_id (explicit -> none for transfer members -> rule -> only saved owner of the e-mail -> only saved owner of the names -> ambiguous/none, or automatic email -> automatic name -> none)
 	if (Object.hasOwn(annotation, 'third_party_id')) {
 		values.third_party_id = resolveParty(annotation.third_party_id);
 		sources.third_party_id = { source: 'explicit' };
+	} else if (annotation.transfer_id) {
+		values.third_party_id = null;
+		sources.third_party_id = { source: 'none' };
 	} else {
 		const partyRule = config.rules.find(
 			(rule) =>
@@ -150,9 +153,6 @@ export function resolveImport(
 				rule_id: partyRule.id,
 				rule_name: partyRule.name
 			};
-		} else if (annotation.transfer_id) {
-			values.third_party_id = null;
-			sources.third_party_id = { source: 'none' };
 		} else {
 			const matches = matchingParties(index, email, names);
 			if (matches.ids.length === 1) {

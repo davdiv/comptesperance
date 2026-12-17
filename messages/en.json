@@ -46,7 +46,7 @@
 	"condition_operator_eq": "is",
 	"condition_operator_gte": "≥",
 	"condition_operator_lte": "≤",
-	"rules_outputs_help": "Explicit values are never overwritten. A project automatically allocates the full amount (skipped for excluded rows). In an internal transfer between two transactions, a member without allocations gets the opposite of the other member's. Internal transfer members get no third party from their e-mail or name, and excluded rows get no automatic third party.",
+	"rules_outputs_help": "Explicit values are never overwritten. A project automatically allocates the full amount (skipped for excluded rows). In an internal transfer between two transactions, a member without allocations gets the opposite of the other member's. Internal transfer members get no third party from rules, e-mail or name, and excluded rows get no automatic third party.",
 	"rules_text": "Text contains",
 	"rules_pattern": "Regular expression (without /…/)",
 	"rules_direction": "Direction",

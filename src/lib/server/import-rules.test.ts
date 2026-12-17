@@ -456,6 +456,18 @@ it('gives no matched third party to transfer members and no automatic one to exc
 				.values.third_party_id
 		).toBe('a');
 	}
+	const partyRule = rule(
+		{ field: 'format', operator: 'eq', value: 'stripe' },
+		{ third_party_id: 'a' }
+	);
+	const withRule = { ...config, rules: [partyRule] };
+	expect(
+		resolveImport(stripeTx, { transfer_id: 'x' }, 'a', 'stripe', withRule, saved, projects).sources
+			.third_party_id
+	).toEqual({ source: 'none' });
+	expect(
+		resolveImport(stripeTx, {}, 'a', 'stripe', withRule, saved, projects).sources.third_party_id
+	).toMatchObject({ source: 'rule' });
 	expect(
 		resolveImport(
 			stripeTx,
