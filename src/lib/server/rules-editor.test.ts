@@ -161,13 +161,18 @@ it('counts disabled conditions but previews no effect and caps previews at eight
 		before: '',
 		after: ''
 	});
+	const item = context.items.find((entry) => entry.transaction.id === transactionId)!;
+	const transaction = context.transactions.find(
+		(entry) => entry.account_id === accountId && entry.id === transactionId
+	)!;
 	context.items = Array.from({ length: 12 }, (_, index) => ({
-		...context.items.find((item) => item.transaction.id === transactionId)!,
-		transaction: {
-			...context.items[0].transaction,
-			id: String(index),
-			label: labelText
-		}
+		...item,
+		transaction: { ...item.transaction, id: String(index) }
+	}));
+	context.csvItems = context.items;
+	context.transactions = context.items.map((entry) => ({
+		...transaction,
+		id: entry.transaction.id
 	}));
 	const preview = previewImportRule({ ...draft, id: undefined }, context);
 	expect(preview.count).toBe(12);

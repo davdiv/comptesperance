@@ -360,7 +360,7 @@ export async function loadLedger(
 		}
 	}
 
-	linkAutomaticTransfers(transactions, csvItems, (item, annotation) =>
+	applyComputedTransfers(transactions, csvItems, (item, annotation) =>
 		resolveImport(
 			item.transaction,
 			annotation,
@@ -425,8 +425,62 @@ export async function loadLedger(
 	};
 }
 
+type ResolveCsvItem = (
+	item: LedgerCsvItem,
+	annotation: TransactionAnnotation
+) => LedgerCsvItem['resolved'];
+
+const transactionKey = (accountId: string, id: string) => JSON.stringify([accountId, id]);
+
+/** Classification of CSV rows that depends on other rows: automatic transfers and opposite allocations. */
+export function applyComputedTransfers(
+	transactions: LedgerTransaction[],
+	csvItems: LedgerCsvItem[],
+	resolve: ResolveCsvItem
+) {
+	linkAutomaticTransfers(transactions, csvItems, resolve);
+	const groups = new Map<string, LedgerTransaction[]>();
+	for (const item of transactions)
+		if (item.transfer_id)
+			groups.set(item.transfer_id, [...(groups.get(item.transfer_id) ?? []), item]);
+	for (const members of groups.values()) {
+		if (members.length !== 2) continue;
+		mirrorAllocations(members[0], members[1]);
+		mirrorAllocations(members[1], members[0]);
+	}
+}
+
+/** Classifies the CSV rows of a loaded ledger again, e.g. with draft rules, the same way `loadLedger` does. */
+export function reclassifyLedger(
+	ledger: Pick<LoadedLedger, 'transactions' | 'csvItems'>,
+	resolve: ResolveCsvItem
+): Pick<LoadedLedger, 'transactions' | 'csvItems'> {
+	const csvItems = ledger.csvItems.map((item) => ({
+		...item,
+		resolved: resolve(item, item.annotation)
+	}));
+	const items = new Map(
+		csvItems.map((item) => [transactionKey(item.account.id, item.transaction.id), item])
+	);
+	const transactions = ledger.transactions.map((transaction) => {
+		const item =
+			transaction.source === 'csv'
+				? items.get(transactionKey(transaction.account_id, transaction.id))
+				: undefined;
+		if (!item) return { ...transaction };
+		return {
+			...transaction,
+			...item.resolved.values,
+			sources: item.resolved.sources,
+			transfer_id: item.annotation.transfer_id ?? null
+		};
+	});
+	applyComputedTransfers(transactions, csvItems, resolve);
+	return { transactions, csvItems };
+}
+
 function mirrorAllocations(from: LedgerTransaction, to: LedgerTransaction) {
-	if (!from.allocations.length || to.allocations.length) return;
+	if (!from.allocations.length || to.allocations.length || to.excluded) return;
 	if (to.sources.allocations.source === 'explicit') return;
 	to.allocations = from.allocations.map((item) => ({
 		project_id: item.project_id,
@@ -439,9 +493,9 @@ function mirrorAllocations(from: LedgerTransaction, to: LedgerTransaction) {
 function linkAutomaticTransfers(
 	transactions: LedgerTransaction[],
 	csvItems: LedgerCsvItem[],
-	resolve: (item: LedgerCsvItem, annotation: TransactionAnnotation) => LedgerCsvItem['resolved']
+	resolve: ResolveCsvItem
 ) {
-	const key = (accountId: string, id: string) => JSON.stringify([accountId, id]);
+	const key = transactionKey;
 	const payoutKeys = new Set<string>();
 	const optedOut = new Set<string>();
 	const items = new Map(csvItems.map((item) => [key(item.account.id, item.transaction.id), item]));
@@ -460,10 +514,10 @@ function linkAutomaticTransfers(
 	const payouts = pool.filter((item) => payoutKeys.has(key(item.account_id, item.id)));
 	for (const [payout, credit] of automaticTransferPairs(payouts, pool)) {
 		const id = AUTOMATIC_TRANSFER_PREFIX + payout.id;
-		// Members with a counterparty third party are resolved again as transfer members, without it.
+		// Members are resolved again as transfer members, e.g. without automatic third parties.
 		const updates = [payout, credit].flatMap((member) => {
 			const item = items.get(key(member.account_id, member.id));
-			if (!item || !automaticPartyNameKey(member.third_party_id ?? '')) return [];
+			if (!item) return [];
 			return [{ member, item, resolved: resolve(item, { ...item.annotation, transfer_id: id }) }];
 		});
 		if (updates.some(({ resolved }) => resolved.values.excluded)) continue;
@@ -472,7 +526,5 @@ function linkAutomaticTransfers(
 			Object.assign(member, resolved.values, { sources: resolved.sources });
 		}
 		payout.transfer_id = credit.transfer_id = id;
-		mirrorAllocations(payout, credit);
-		mirrorAllocations(credit, payout);
 	}
 }

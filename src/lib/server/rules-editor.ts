@@ -8,7 +8,7 @@ import {
 	type ImportRuleDraft
 } from './import-rule-validation';
 import { readConfig } from './config';
-import { loadLedger } from './ledger';
+import { loadLedger, reclassifyLedger } from './ledger';
 import { ensureDataRepo } from './repository';
 
 export function ruleDraftFromForm(form: FormData): ImportRuleDraft {
@@ -72,7 +72,9 @@ export async function loadRuleContext(root?: string) {
 		thirdParties: ledger.thirdParties,
 		projects: ledger.projects,
 		recordTypes,
-		items
+		items,
+		transactions: ledger.transactions,
+		csvItems: ledger.csvItems
 	};
 }
 
@@ -105,25 +107,34 @@ export function previewImportRule(
 		? context.config.rules.map((item) => (item.id === draft.id ? rule : item))
 		: [...context.config.rules, rule];
 
+	const draftConfig = { ...context.config, rules };
+	const next = reclassifyLedger(context, (item, annotation) =>
+		resolveImport(
+			item.transaction,
+			annotation,
+			item.account.id,
+			item.format,
+			draftConfig,
+			context.thirdParties,
+			context.projects,
+			item.email,
+			item.names
+		)
+	);
+	const key = (accountId: string, id: string) => JSON.stringify([accountId, id]);
+	const before = new Map(context.transactions.map((tx) => [key(tx.account_id, tx.id), tx]));
+	const after = new Map(next.transactions.map((tx) => [key(tx.account_id, tx.id), tx]));
+
 	const evaluated = context.items
-		.map(({ transaction, account, annotation, format, email, names, resolved: current }) => {
-			const next = resolveImport(
-				transaction,
-				annotation,
-				account.id,
-				format,
-				{ ...context.config, rules },
-				context.thirdParties,
-				context.projects,
-				email,
-				names
-			);
+		.map(({ transaction, account, format, email }) => {
+			const current = before.get(key(account.id, transaction.id))!;
+			const updated = after.get(key(account.id, transaction.id))!;
 			const matches = matchesImportRule(
 				{ ...rule, enabled: true },
 				transaction,
 				account.id,
 				format,
-				{ email, thirdPartyId: next.values.third_party_id }
+				{ email, thirdPartyId: updated.third_party_id }
 			);
 			if (!matches) return null;
 
@@ -143,16 +154,16 @@ export function previewImportRule(
 				if (!Object.hasOwn(rule.set, field)) continue;
 				changes.push({
 					field,
-					before: current.values[field],
-					after: next.values[field],
+					before: current[field],
+					after: updated[field],
 					explicit: current.sources[field].source === 'explicit'
 				});
 			}
 			if (rule.set.project_id) {
 				changes.push({
 					field: 'project_id',
-					before: primaryProjectId(current.values.allocations),
-					after: primaryProjectId(next.values.allocations),
+					before: primaryProjectId(current.allocations),
+					after: primaryProjectId(updated.allocations),
 					explicit: current.sources.allocations.source === 'explicit'
 				});
 			}
