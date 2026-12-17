@@ -133,7 +133,7 @@ To enable Stripe API sync, create a JSON file mapping key names of your choice t
 { "association": "rk_live_..." }
 ```
 
-A restricted key with Read access to Charges, Customers, Balance and Payouts is enough. Each Stripe account then names its entry in `stripe_key_name` (see below).
+A restricted key with Read access to Charges, Customers, PaymentIntents, Balance and Payouts is enough. Each Stripe account then names its entry in `stripe_key_name` (see below).
 
 ## Data, backups and upgrades
 
