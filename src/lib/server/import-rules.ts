@@ -132,7 +132,7 @@ export function resolveImport(
 		allocations: []
 	};
 
-	// Pass 1: resolve third_party_id (explicit -> rule -> only saved owner of the e-mail -> only saved owner of the names -> ambiguous/none, or automatic email -> automatic name -> none)
+	// Pass 1: resolve third_party_id (explicit -> rule -> none for transfer members -> only saved owner of the e-mail -> only saved owner of the names -> ambiguous/none, or automatic email -> automatic name -> none)
 	if (Object.hasOwn(annotation, 'third_party_id')) {
 		values.third_party_id = resolveParty(annotation.third_party_id);
 		sources.third_party_id = { source: 'explicit' };
@@ -150,6 +150,9 @@ export function resolveImport(
 				rule_id: partyRule.id,
 				rule_name: partyRule.name
 			};
+		} else if (annotation.transfer_id) {
+			values.third_party_id = null;
+			sources.third_party_id = { source: 'none' };
 		} else {
 			const matches = matchingParties(index, email, names);
 			if (matches.ids.length === 1) {
@@ -157,13 +160,11 @@ export function resolveImport(
 				sources.third_party_id = { source: matches.source };
 			} else if (matches.ids.length > 1) {
 				values.third_party_id = null;
-				sources.third_party_id = annotation.transfer_id
-					? { source: 'none' }
-					: { source: 'ambiguous', party_ids: matches.ids };
-			} else if (email && !annotation.transfer_id) {
+				sources.third_party_id = { source: 'ambiguous', party_ids: matches.ids };
+			} else if (email) {
 				values.third_party_id = automaticThirdPartyId(email);
 				sources.third_party_id = { source: 'email' };
-			} else if (names.length && !annotation.transfer_id) {
+			} else if (names.length) {
 				values.third_party_id = automaticNamePartyId(names[0]);
 				sources.third_party_id = { source: 'name' };
 			} else {
