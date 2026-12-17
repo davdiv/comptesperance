@@ -682,4 +682,8 @@ it('uses a single e-mail owner first, then a single name owner, and assigns noth
 		values: { third_party_id: null },
 		sources: { third_party_id: { source: 'ambiguous', party_ids: ['parent', 'child'] } }
 	});
+	expect(
+		resolveImport(payment, { excluded: true }, 'a', 'stripe', config, [parent, child], projects)
+			.sources.third_party_id
+	).toEqual({ source: 'none' });
 });
