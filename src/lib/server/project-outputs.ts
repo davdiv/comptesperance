@@ -4,7 +4,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { AccountSource } from '#lib/types.ts';
 import { summarizeProjectAllocations } from '#lib/server/balances.ts';
 import { discardTempDatabase, finalizeTempDatabase, openTempDatabase } from '#lib/server/cache.ts';
-import { commitAll } from '#lib/server/git.ts';
+import { commitAll, commitPaths } from '#lib/server/git.ts';
 import {
 	getProjectDetails,
 	listAccountsWithTotals,
@@ -99,6 +99,21 @@ export async function commitWithProjectOutputs(root: string, message: string): P
 		try {
 			await regenerateOutputsFromDb(root, handle.db);
 			const committed = await commitAll(root, message);
+			await finalizeTempDatabase(handle, root);
+			return committed;
+		} catch (error) {
+			await discardTempDatabase(handle);
+			throw error;
+		}
+	});
+}
+
+export async function syncOutputsOnStartup(root: string): Promise<boolean> {
+	return withRepoWriteLock(root, async () => {
+		const handle = await openTempDatabase(root);
+		try {
+			await regenerateOutputsFromDb(root, handle.db);
+			const committed = await commitPaths(root, ['outputs'], 'data: sync CSV outputs');
 			await finalizeTempDatabase(handle, root);
 			return committed;
 		} catch (error) {
