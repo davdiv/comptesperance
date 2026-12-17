@@ -11,6 +11,7 @@ export interface WarningRow {
 		| 'transfer_balance'
 		| 'transfer_allocations'
 		| 'transfer_category'
+		| 'transfer_third_party'
 		| 'checkpoint'
 		| 'pending_transaction'
 		| 'import';
@@ -59,6 +60,15 @@ export async function listWarnings(): Promise<WarningRow[]> {
 				subject: names[member.account_id] ?? member.account_id,
 				href: `/transactions/${member.account_id}/${member.id}`,
 				detail: `${member.label} · ${member.category_name ?? member.category_id}`,
+				date: member.date
+			});
+		for (const member of group.members.filter((item) => item.third_party_id))
+			warnings.push({
+				id: `third_party:${member.account_id}:${member.id}`,
+				kind: 'transfer_third_party',
+				subject: names[member.account_id] ?? member.account_id,
+				href: `/transactions/${member.account_id}/${member.id}`,
+				detail: `${member.label} · ${member.third_party_name ?? member.third_party_id}`,
 				date: member.date
 			});
 	}

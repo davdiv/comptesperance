@@ -435,6 +435,7 @@
 	"warnings_checkpoint": "Écart de solde de contrôle",
 	"warnings_pending_transaction": "Transaction en attente à rapprocher",
 	"warnings_transfer_category": "Transfert interne avec une catégorie",
+	"warnings_transfer_third_party": "Transfert interne avec un tiers",
 	"warnings_difference": "Solde enregistré − calculé",
 	"warnings_empty": "Aucun avertissement détecté.",
 	"checkpoint_history": "Soldes de contrôle antérieurs ({count})",
