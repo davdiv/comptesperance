@@ -76,7 +76,8 @@ it('does not persist guesses when editing only notes or unlinking evidence', asy
 			category_id: 'frais-bancaires',
 			payment_mode_id: 'carte',
 			allocations_shown: '1',
-			evidence_shown: '1'
+			evidence_shown: '1',
+			evidence_listed: 'doc.pdf'
 		})
 	).toEqual({ ok: true, id: 'sale' });
 	expect(saveTransaction).toHaveBeenLastCalledWith(
@@ -118,6 +119,7 @@ it('saves allocations, kept and linked documents and uploads in one call', async
 		['allocation_amount', ''],
 		['allocation_note', ''],
 		['evidence_shown', '1'],
+		['evidence_listed', 'doc.pdf'],
 		['evidence', 'doc.pdf'],
 		['evidence', 'documents/foreign.pdf'],
 		['link_document', 'documents/other.pdf']
@@ -143,6 +145,28 @@ it('saves allocations, kept and linked documents and uploads in one call', async
 		}),
 		[{ name: 'receipt.pdf', data: new Uint8Array([120]) }]
 	);
+});
+it('keeps changes saved elsewhere since the form was opened', async () => {
+	vi.mocked(getTransaction).mockResolvedValue({
+		...transaction,
+		allocations: [{ project_id: 'newer', amount_cents: 1000 }],
+		evidence: ['doc.pdf', 'newer.pdf']
+	} as never);
+	expect(
+		await submit('save', {
+			notes: 'Changed',
+			allocations_shown: '1',
+			allocations_original: '[]',
+			evidence_shown: '1',
+			evidence_listed: 'doc.pdf',
+			evidence: 'doc.pdf'
+		})
+	).toEqual({ ok: true, id: 'sale' });
+	const patch = vi.mocked(saveTransaction).mock.lastCall![2];
+	expect(patch).not.toHaveProperty('allocations');
+	expect(patch).not.toHaveProperty('evidence');
+	await submit('save', { evidence_shown: '1', evidence_listed: 'doc.pdf' });
+	expect(vi.mocked(saveTransaction).mock.lastCall![2]).toMatchObject({ evidence: ['newer.pdf'] });
 });
 it('rejects incomplete allocation rows and unsupported uploads before saving', async () => {
 	expect(

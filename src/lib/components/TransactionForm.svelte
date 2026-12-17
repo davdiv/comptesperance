@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
+	import { allocationsKey } from '#lib/allocations.ts';
 	import { formatMoney } from '#lib/format.ts';
 	import type { Category, FieldSource, PaymentMode, ProjectAllocation } from '#lib/types.ts';
 	import FieldSourceHint from './FieldSourceHint.svelte';
@@ -141,6 +142,11 @@
 
 	<fieldset class="space-y-3 border-t border-stone-100 pt-4" id="allocations">
 		<input type="hidden" name="allocations_shown" value="1" />
+		{#if transaction}<input
+				type="hidden"
+				name="allocations_original"
+				value={allocationsKey(transaction.allocations)}
+			/>{/if}
 		<div class="flex flex-wrap items-center justify-between gap-2">
 			<legend class="card-title">{m.project_allocations()}</legend>
 			{#if hint('allocations')}<FieldSourceHint {...hint('allocations')!} />{/if}
@@ -216,6 +222,7 @@
 			<ul class="space-y-2 text-sm">
 				{#each transaction.evidence as item (item)}
 					<li class="flex items-center gap-3 rounded bg-stone-50 px-3 py-2">
+						<input type="hidden" name="evidence_listed" value={item} />
 						<input
 							type="checkbox"
 							name="evidence"

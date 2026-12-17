@@ -1,5 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import { m } from '#lib/paraglide/messages.js';
+import { allocationsKey } from '#lib/allocations.ts';
 import type { ProjectAllocation } from '#lib/types.ts';
 import { editedClassification } from './annotations';
 import { parseDecimalToCents } from './money';
@@ -24,12 +25,6 @@ function readAllocations(form: FormData): ProjectAllocation[] | null {
 		allocations.push({ project_id, amount_cents, note: notes[index]?.trim() || undefined });
 	}
 	return allocations;
-}
-
-function allocationsKey(allocations: ProjectAllocation[]): string {
-	return JSON.stringify(
-		allocations.map((item) => [item.project_id, item.amount_cents, item.note || ''])
-	);
 }
 
 /** Reads the fields of `TransactionForm.svelte` and saves them in one commit. */
@@ -82,20 +77,26 @@ export async function saveTransactionForm(
 	if (
 		allocations &&
 		(transaction
-			? allocationsKey(allocations) !== allocationsKey(transaction.allocations)
+			? ![
+					String(form.get('allocations_original') ?? ''),
+					allocationsKey(transaction.allocations)
+				].includes(allocationsKey(allocations))
 			: allocations.length)
 	)
 		patch.allocations = allocations;
-	if (form.has('evidence_shown'))
-		patch.evidence = [
-			...new Set([
-				...form
-					.getAll('evidence')
-					.map(String)
-					.filter((item) => transaction?.evidence.includes(item)),
-				...form.getAll('link_document').map(String).filter(Boolean)
-			])
-		];
+	if (form.has('evidence_shown')) {
+		const kept = form.getAll('evidence').map(String);
+		const removed = form
+			.getAll('evidence_listed')
+			.map(String)
+			.filter((item) => !kept.includes(item));
+		const linked = form.getAll('link_document').map(String).filter(Boolean);
+		if (removed.length || linked.length)
+			patch.evidence = [
+				...(transaction?.evidence ?? []).filter((item) => !removed.includes(item)),
+				...linked
+			];
+	}
 	try {
 		const id = await saveTransaction(
 			accountId,
