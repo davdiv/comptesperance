@@ -257,6 +257,7 @@ describe('Stripe payments export', () => {
 			'Statement Descriptor': 'MYASSOCIATION',
 			Status: 'Paid',
 			'Customer Email': 'jane@example.com',
+			'Card Name': 'JANE DOE',
 			'resource_name (metadata)': 'Jane Doe'
 		};
 		const result = parse(`${header}\n${columns.map((column) => values[column] ?? '').join(',')}`);
@@ -267,6 +268,7 @@ describe('Stripe payments export', () => {
 		]);
 		expect(result.transactions[0].attributes).toMatchObject({
 			customer_email: 'jane@example.com',
+			customer_name: 'JANE DOE',
 			resource_name: 'Jane Doe'
 		});
 	});
@@ -439,6 +441,23 @@ describe('Stripe API sync snapshot', () => {
 			{ id: 'someLongId:fee', amount_cents: -175 },
 			{ id: 'someLongId:refund', amount_cents: -5000, date: '2026-12-14T14:14:00' }
 		]);
+	});
+
+	it('reads the customer name, then the billing name, next to the e-mail', () => {
+		const data = JSON.parse(snapshot);
+		const [first, second] = data.charges;
+		first.customer = { id: 'cus_1', email: 'jane@example.com', name: 'Jane Doe' };
+		first.billing_details = { email: 'card@example.com', name: 'J DOE' };
+		second.customer = null;
+		second.billing_details = { email: 'john@example.com', name: 'John Smith' };
+		const names = Object.fromEntries(
+			parse(JSON.stringify(data)).transactions.map(({ id, attributes }) => [
+				id,
+				attributes?.customer_name
+			])
+		);
+		expect(names[first.id]).toBe('Jane Doe');
+		expect(names[second.id]).toBe('John Smith');
 	});
 
 	it('keeps failed charges in another currency excluded instead of rejecting the snapshot', () => {

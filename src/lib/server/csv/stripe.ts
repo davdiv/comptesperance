@@ -34,6 +34,7 @@ const HEADER_NAMES = {
 	customer_id: 'Customer ID',
 	customer_description: 'Customer Description',
 	customer_email: 'Customer Email',
+	customer_name: 'Card Name',
 	invoice_id: 'Invoice ID',
 	transfer: 'Transfer',
 	resource_name: 'resource_name (metadata)'
@@ -67,6 +68,7 @@ const TEXT_ATTRIBUTES: Field[] = [
 	'customer_id',
 	'customer_description',
 	'customer_email',
+	'customer_name',
 	'invoice_id',
 	'transfer',
 	'resource_name'

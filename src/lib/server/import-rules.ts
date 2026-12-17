@@ -45,6 +45,7 @@ export function transactionMatchTexts(
 		transaction.description,
 		email,
 		transaction.attributes?.customer_email,
+		transaction.attributes?.customer_name,
 		transaction.attributes?.resource_name,
 		transaction.attributes?.customer_description
 	];

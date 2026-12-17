@@ -44,7 +44,7 @@ export function automaticThirdPartyEmail(id: string): string | null {
 	return id.startsWith(AUTOMATIC_PREFIX) ? id.slice(AUTOMATIC_PREFIX.length) : null;
 }
 
-/** Name of an automatic third party: the latest Stripe payer name, then customer description, then the e-mail. */
+/** Name of an automatic third party: the latest Stripe customer or card name, then `resource_name`, customer description, e-mail. */
 export function automaticThirdPartyName(
 	email: string,
 	transactions: Pick<ParsedTransaction, 'date' | 'attributes'>[]
@@ -52,5 +52,5 @@ export function automaticThirdPartyName(
 	const latest = [...transactions].sort((a, b) => b.date.localeCompare(a.date));
 	const find = (field: string) =>
 		latest.map((transaction) => transaction.attributes?.[field]?.trim()).find(Boolean);
-	return find('resource_name') || find('customer_description') || email;
+	return find('customer_name') || find('resource_name') || find('customer_description') || email;
 }

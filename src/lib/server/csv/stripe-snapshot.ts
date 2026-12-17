@@ -30,7 +30,7 @@ export interface StripeApiCharge {
 	amount: number;
 	amount_refunded: number;
 	balance_transaction?: Expandable<StripeBalanceTransaction>;
-	billing_details?: { email?: string | null } | null;
+	billing_details?: { email?: string | null; name?: string | null } | null;
 	calculated_statement_descriptor?: string | null;
 	captured: boolean;
 	created: number;
@@ -39,6 +39,7 @@ export interface StripeApiCharge {
 		id: string;
 		deleted?: boolean;
 		email?: string | null;
+		name?: string | null;
 		description?: string | null;
 	}>;
 	description?: string | null;
@@ -163,6 +164,7 @@ function chargeRows(charge: StripeApiCharge): ParsedTransaction[] | string {
 			customer_id: expandedId(charge.customer),
 			customer_description: known?.description,
 			customer_email: known?.email ?? charge.billing_details?.email ?? charge.receipt_email,
+			customer_name: known?.name ?? charge.billing_details?.name,
 			invoice_id: expandedId(charge.invoice),
 			transfer: expandedId(charge.transfer),
 			resource_name: charge.metadata?.resource_name
