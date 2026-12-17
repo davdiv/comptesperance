@@ -346,11 +346,11 @@ export async function saveTransaction(
 	const repo = await repoRoot(root);
 	const id = transactionId ?? randomUUID();
 	const paths = await writeDocumentFiles(repo, uploads);
-	let current: ReturnType<typeof transactionMetadata> | null = null;
+	let message: string | undefined;
 	try {
 		const file = await readStoredAccount(repo, accountId);
 		if (!file) throw new Error('Account not found');
-		current = transactionId ? transactionMetadata(file, transactionId) : null;
+		const current = transactionId ? transactionMetadata(file, transactionId) : null;
 		const previous = current?.data.evidence ?? [];
 		const added = patch.evidence?.filter((item) => !previous.includes(item)) ?? [];
 		if (added.length) {
@@ -370,18 +370,16 @@ export async function saveTransaction(
 		else if (current.source === 'manual') patchManualTransaction(file, id, next);
 		else await patchAnnotation(file, id, annotationPatch(next));
 		await writeStoredAccount(repo, file);
+		message = !current
+			? `data: add transaction to ${accountId}`
+			: current.source === 'manual'
+				? `data: update transaction ${id} in ${accountId}`
+				: `data: annotate transaction ${id} in ${accountId}`;
 	} catch (error) {
 		await removeDocumentFiles(repo, paths);
 		throw error;
 	}
-	await commitData(
-		repo,
-		!current
-			? `data: add transaction to ${accountId}`
-			: current.source === 'manual'
-				? `data: update transaction ${id} in ${accountId}`
-				: `data: annotate transaction ${id} in ${accountId}`
-	);
+	await commitData(repo, message);
 	return id;
 }
 
