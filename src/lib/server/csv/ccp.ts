@@ -172,7 +172,10 @@ export function detectCcp(input: string): boolean {
 function parseSlashAttributes(description: string): Record<string, string> {
 	const attributes: Record<string, string> = {};
 	for (const key of ATTRIBUTE_KEYS) {
-		const pattern = new RegExp(`/${key}\\s+([^/]*?)(?=\\s+/${ATTRIBUTE_KEYS.join('|')}\\s|$)`, 'g');
+		const pattern = new RegExp(
+			`/${key}\\s+([^/]*?)(?=\\s+/(?:${ATTRIBUTE_KEYS.join('|')})\\s|$)`,
+			'g'
+		);
 		for (const match of description.matchAll(pattern)) {
 			const value = text(match[1]);
 			if (value) attributes[key] = value;

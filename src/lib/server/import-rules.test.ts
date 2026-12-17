@@ -374,6 +374,42 @@ it('uses third-party precedence: explicit -> rule -> saved email -> alias -> aut
 	expect(byDateAndParty.values.category_id).toBe('income');
 	expect(byDateAndParty.sources.category_id.source).toBe('rule');
 });
+it('falls back to an automatic /FRM sender third party for unclaimed bank credits', () => {
+	const credit: ParsedTransaction = {
+		...transaction,
+		label: 'VIR SEPA RECU',
+		description: 'VIR SEPA RECU /FRM Jéan  Martin /MOTIF COTISATION',
+		record_type: 'bank',
+		attributes: { FRM: 'Jéan  Martin', MOTIF: 'COTISATION' }
+	};
+	const auto = resolveImport(credit, {}, 'a', 'ccp', config, [], projects);
+	expect(auto.values.third_party_id).toBe('frm:JEAN MARTIN');
+	expect(auto.sources.third_party_id).toEqual({ source: 'sender' });
+
+	const saved = [{ id: 'j', name: 'Jean', aliases: ['jean martin'] }] as ThirdParty[];
+	expect(resolveImport(credit, {}, 'a', 'ccp', config, saved, projects).values).toMatchObject({
+		third_party_id: 'j'
+	});
+	const explicit = resolveImport(
+		credit,
+		{ third_party_id: 'frm:JEAN MARTIN' },
+		'a',
+		'ccp',
+		config,
+		saved,
+		projects
+	);
+	expect(explicit.values.third_party_id).toBe('j');
+	expect(
+		resolveImport(credit, { transfer_id: 'x' }, 'a', 'ccp', config, [], projects).values
+			.third_party_id
+	).toBeNull();
+	expect(
+		resolveImport({ ...credit, record_type: 'fee' }, {}, 'a', 'ccp', config, [], projects).values
+			.third_party_id
+	).toBeNull();
+});
+
 it('uses name-ordered aliases then defaults to none when no rules match', () => {
 	const result = resolveImport(transaction, {}, 'a', 'ccp', config, parties, projects);
 	expect(result.values).toEqual({
