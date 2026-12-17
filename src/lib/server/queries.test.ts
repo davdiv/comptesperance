@@ -729,11 +729,12 @@ it('lists linked transactions for each document including shared files', async (
 	]);
 	for (const id of ['first', 'second']) {
 		db.prepare(
-			'INSERT INTO transactions (account_id, id, label, evidence_json) VALUES (?, ?, ?, ?)'
-		).run('cash', id, id, '["documents/shared.pdf"]');
+			'INSERT INTO transactions (account_id, id, label, description, evidence_json) VALUES (?, ?, ?, ?, ?)'
+		).run('cash', id, id, `${id} description`, '["documents/shared.pdf"]');
 	}
 	const documents = await listDocumentsWithLinks();
 	expect(documents[0].transactions.map((t) => t.id)).toEqual(['first', 'second']);
+	expect(documents[0].transactions[0].description).toBe('first description');
 	expect(documents[1].transactions).toEqual([]);
 	vi.mocked(listDocuments).mockResolvedValue([]);
 	expect(await listDocumentsWithLinks()).toEqual([]);

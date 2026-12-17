@@ -7,7 +7,7 @@
 	import TransactionLink from '#lib/components/TransactionLink.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatDate, formatMoney } from '#lib/format.ts';
-	import { accountSourceLabel } from '#lib/labels.ts';
+	import { accountSourceLabel, transactionText } from '#lib/labels.ts';
 	import Alert from '#lib/components/Alert.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Icon from '#lib/components/Icon.svelte';
@@ -77,7 +77,9 @@
 							<option value="">{m.transaction_pending_choose()}</option>
 							{#each data.replacementCandidates as bank (bank.id)}
 								<option value={bank.id}>
-									{formatDate(bank.date)} · {bank.label} · {formatMoney(bank.amount_cents)}
+									{formatDate(bank.date)} · {transactionText(bank)} · {formatMoney(
+										bank.amount_cents
+									)}
 								</option>
 							{/each}
 						</select>

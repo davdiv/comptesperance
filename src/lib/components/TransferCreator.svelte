@@ -4,6 +4,7 @@
 	import type { TransactionView } from '#lib/server/queries.ts';
 	import type { TransferFilters as TransferFilterState } from '#lib/transfer-filters.ts';
 	import { formatDate } from '#lib/format.ts';
+	import { transactionDetail, transactionLabel } from '#lib/labels.ts';
 	import Amount from './Amount.svelte';
 	import TransferFilters from './TransferFilters.svelte';
 	import Pagination from './Pagination.svelte';
@@ -39,6 +40,11 @@
 	}
 </script>
 
+{#snippet detail(item: TransactionView)}
+	{#if transactionDetail(item)}<span class="block text-xs text-stone-500">
+			{transactionDetail(item)}
+		</span>{/if}
+{/snippet}
 <details class="card p-4 sm:p-5" id="transfer-create">
 	<summary class="cursor-pointer font-medium">{m.transfers_create()}</summary>
 	<div class="mt-4 space-y-4">
@@ -56,7 +62,7 @@
 					/><span class="min-w-0 flex-1 [overflow-wrap:anywhere]">
 						<span class="block text-xs text-stone-500">
 							{accountNames[item.account_id]} · {formatDate(item.date)}
-						</span>{item.label}
+						</span>{transactionLabel(item)}{@render detail(item)}
 					</span><Amount cents={item.amount_cents} class="shrink-0" />
 				</label>
 			{:else}<p class="py-4 text-sm text-stone-500">{m.empty_state()}</p>{/each}
@@ -88,7 +94,7 @@
 							>
 								<span class="block text-xs text-stone-500">
 									{accountNames[item.account_id]}
-								</span>{item.label}
+								</span>{transactionLabel(item)}{@render detail(item)}
 							</span><Amount cents={item.amount_cents} /><button
 								type="button"
 								class="btn-ghost btn-sm"

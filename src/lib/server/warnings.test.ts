@@ -169,6 +169,7 @@ it('flags transactions matching several third parties', async () => {
 			account_name: 'Bank',
 			id: 'tx',
 			label: 'VIR SEPA RECU /FRM JEAN MARTIN',
+			description: 'Cotisation 2026',
 			date: '2026-11-07',
 			party_ids: ['jean', 'other']
 		}
@@ -179,7 +180,7 @@ it('flags transactions matching several third parties', async () => {
 			kind: 'third_party_ambiguous',
 			subject: 'Bank',
 			href: '/transactions/b/tx',
-			detail: 'VIR SEPA RECU /FRM JEAN MARTIN · Jean · Other',
+			detail: 'VIR SEPA RECU /FRM JEAN MARTIN · Cotisation 2026 · Jean · Other',
 			date: '2026-11-07'
 		}
 	]);
@@ -196,7 +197,14 @@ it('reports no warnings for reconciled data', async () => {
 
 it('links overdue pending transactions from the warnings page', async () => {
 	vi.mocked(listOverduePendingTransactions).mockResolvedValue([
-		{ account_id: 'bank', account_name: 'Checking', id: 'one', date: '2026-10-01', label: 'Rent' }
+		{
+			account_id: 'bank',
+			account_name: 'Checking',
+			id: 'one',
+			date: '2026-10-01',
+			label: 'Rent',
+			description: null
+		}
 	]);
 	const data = await load({ url: new URL('http://localhost/warnings') } as never);
 	const html = render(Warnings, { props: { data } as never }).body;

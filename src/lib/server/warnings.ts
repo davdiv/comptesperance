@@ -1,3 +1,4 @@
+import { transactionText } from '#lib/labels.ts';
 import {
 	listAccountsWithTotals,
 	listAmbiguousThirdPartyTransactions,
@@ -64,7 +65,7 @@ export async function listWarnings(): Promise<WarningRow[]> {
 				kind: 'transfer_category',
 				subject: names[member.account_id] ?? member.account_id,
 				href: `/transactions/${member.account_id}/${member.id}`,
-				detail: `${member.label} · ${member.category_name ?? member.category_id}`,
+				detail: `${transactionText(member)} · ${member.category_name ?? member.category_id}`,
 				date: member.date
 			});
 		for (const member of group.members.filter((item) => item.third_party_id))
@@ -73,7 +74,7 @@ export async function listWarnings(): Promise<WarningRow[]> {
 				kind: 'transfer_third_party',
 				subject: names[member.account_id] ?? member.account_id,
 				href: `/transactions/${member.account_id}/${member.id}`,
-				detail: `${member.label} · ${member.third_party_name ?? member.third_party_id}`,
+				detail: `${transactionText(member)} · ${member.third_party_name ?? member.third_party_id}`,
 				date: member.date
 			});
 	}
@@ -84,9 +85,10 @@ export async function listWarnings(): Promise<WarningRow[]> {
 			kind: 'third_party_ambiguous',
 			subject: transaction.account_name,
 			href: `/transactions/${transaction.account_id}/${transaction.id}`,
-			detail: [transaction.label, ...transaction.party_ids.map((id) => partyNames[id] ?? id)].join(
-				' · '
-			),
+			detail: [
+				transactionText(transaction),
+				...transaction.party_ids.map((id) => partyNames[id] ?? id)
+			].join(' · '),
 			date: transaction.date
 		});
 	for (const account of accounts)
@@ -107,7 +109,7 @@ export async function listWarnings(): Promise<WarningRow[]> {
 			kind: 'pending_transaction',
 			subject: transaction.account_name,
 			href: `/transactions/${transaction.account_id}/${transaction.id}`,
-			detail: transaction.label,
+			detail: transactionText(transaction),
 			date: transaction.date
 		});
 	for (const issue of issues)

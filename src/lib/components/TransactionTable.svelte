@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatDate, formatMoney } from '#lib/format.ts';
+	import { transactionDetail, transactionLabel } from '#lib/labels.ts';
 	import { entityHref, type FixedFilters } from '#lib/transaction-filters.ts';
 	import FilterLink from './FilterLink.svelte';
 	import Amount from './Amount.svelte';
@@ -139,14 +140,14 @@
 								href="/transactions/{tx.account_id}/{tx.id}"
 								class="row-link block truncate sm:overflow-visible sm:whitespace-normal"
 							>
-								{tx.label || tx.description || '—'}
+								{transactionLabel(tx)}
 							</a>
 							{#if tx.is_pending}<PendingTransactionBadge />{/if}
-							{#if tx.description?.trim() && tx.description.trim() !== (tx.label || tx.description).trim()}<p
+							{#if transactionDetail(tx)}<p
 									class="mt-1 line-clamp-2 text-xs leading-relaxed text-stone-500 sm:line-clamp-none"
 									title={tx.description}
 								>
-									{tx.description}
+									{transactionDetail(tx)}
 								</p>{/if}
 							{#if projectChips.length || (allocations.length && isPartial)}<div
 									class="mt-1.5 flex flex-wrap items-center gap-1"
