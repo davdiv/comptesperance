@@ -20,6 +20,7 @@ export const PROJECT_CSV_COLUMNS = [
 	'allocated_eur',
 	'transaction_eur',
 	'label',
+	'description',
 	'third_party',
 	'category',
 	'payment_mode',
@@ -33,6 +34,7 @@ export const ACCOUNT_CSV_COLUMNS = [
 	'transaction_id',
 	'amount_eur',
 	'label',
+	'description',
 	'third_party',
 	'category',
 	'payment_mode',
@@ -48,6 +50,7 @@ export interface ProjectCsvRow {
 	allocated_cents: number;
 	transaction_cents: number;
 	label: string;
+	description: string;
 	third_party: string;
 	category: string;
 	payment_mode: string;
@@ -61,6 +64,7 @@ export interface AccountCsvRow {
 	transaction_id: string;
 	amount_cents: number;
 	label: string;
+	description: string;
 	third_party: string;
 	category: string;
 	payment_mode: string;
@@ -156,6 +160,7 @@ export function renderProjectCsv(rows: ProjectCsvRow[], totalCents?: number): st
 		'',
 		'',
 		'',
+		'',
 		''
 	]
 		.map(csvCell)
@@ -171,6 +176,7 @@ export function renderProjectCsv(rows: ProjectCsvRow[], totalCents?: number): st
 				formatCentsEur(row.allocated_cents),
 				formatCentsEur(row.transaction_cents),
 				row.label,
+				row.description,
 				row.third_party,
 				row.category,
 				row.payment_mode,
@@ -200,6 +206,7 @@ export function renderAccountCsv(
 		'',
 		'',
 		'',
+		'',
 		''
 	]
 		.map(csvCell)
@@ -213,6 +220,7 @@ export function renderAccountCsv(
 				row.transaction_id,
 				formatCentsEur(row.amount_cents),
 				row.label,
+				row.description,
 				row.third_party,
 				row.category,
 				row.payment_mode,
@@ -294,6 +302,7 @@ async function regenerateOutputsFromDb(root: string, db: DatabaseSync): Promise<
 			transaction_id: transaction.id,
 			amount_cents: transaction.amount_cents,
 			label: transaction.label,
+			description: transaction.description ?? '',
 			third_party: transaction.third_party_name ?? transaction.third_party_id ?? '',
 			category: transaction.category_name ?? transaction.category_id,
 			payment_mode: transaction.payment_mode_name ?? transaction.payment_mode_id,
@@ -328,6 +337,7 @@ async function regenerateOutputsFromDb(root: string, db: DatabaseSync): Promise<
 					allocated_cents: allocation.amount_cents,
 					transaction_cents: transaction.amount_cents,
 					label: transaction.label,
+					description: transaction.description ?? '',
 					third_party: transaction.third_party_name ?? transaction.third_party_id ?? '',
 					category: transaction.category_name ?? transaction.category_id,
 					payment_mode: transaction.payment_mode_name ?? transaction.payment_mode_id,

@@ -34,7 +34,7 @@ import {
 
 const PROJECT_HEADER = PROJECT_CSV_COLUMNS.join(',');
 const ACCOUNT_HEADER = ACCOUNT_CSV_COLUMNS.join(',');
-const EMPTY_PROJECT_BALANCE = ',,,0.00,,BALANCE,,,,,,';
+const EMPTY_PROJECT_BALANCE = ',,,0.00,,BALANCE,,,,,,,';
 const ccpSample = await readFile(new URL('./csv/testdata/ccp-sample.csv', import.meta.url), 'utf8');
 const sumupSample = await readFile(
 	new URL('./csv/testdata/sumup-sample.csv', import.meta.url),
@@ -84,6 +84,7 @@ it('formats cents to exact euro decimals, renders top balance rows, and escapes 
 			allocated_cents: -2500,
 			transaction_cents: -5000,
 			label: 'Quote "A", comma',
+			description: 'Detail, "quoted"',
 			third_party: 'Vendor, Inc.',
 			category: 'Achats',
 			payment_mode: 'Carte bancaire',
@@ -98,6 +99,7 @@ it('formats cents to exact euro decimals, renders top balance rows, and escapes 
 			allocated_cents: 1000,
 			transaction_cents: 1000,
 			label: 'Simple',
+			description: '',
 			third_party: '',
 			category: '',
 			payment_mode: '',
@@ -112,6 +114,7 @@ it('formats cents to exact euro decimals, renders top balance rows, and escapes 
 			allocated_cents: 500,
 			transaction_cents: 500,
 			label: 'Earlier id',
+			description: '',
 			third_party: '',
 			category: '',
 			payment_mode: '',
@@ -124,10 +127,10 @@ it('formats cents to exact euro decimals, renders top balance rows, and escapes 
 	expect(projectCsv).toBe(
 		[
 			PROJECT_HEADER,
-			',,,-10.00,,BALANCE,,,,,,',
-			'2026-10-05,a-account,tx-1,5.00,5.00,Earlier id,,,,manual,,',
-			'2026-10-05,a-account,tx-2,10.00,10.00,Simple,,,,manual,,',
-			'2026-10-05,b-account,tx-2,-25.00,-50.00,"Quote ""A"", comma","Vendor, Inc.",Achats,Carte bancaire,csv,tr_1,"Half split\nsecond line"'
+			',,,-10.00,,BALANCE,,,,,,,',
+			'2026-10-05,a-account,tx-1,5.00,5.00,Earlier id,,,,,manual,,',
+			'2026-10-05,a-account,tx-2,10.00,10.00,Simple,,,,,manual,,',
+			'2026-10-05,b-account,tx-2,-25.00,-50.00,"Quote ""A"", comma","Detail, ""quoted""","Vendor, Inc.",Achats,Carte bancaire,csv,tr_1,"Half split\nsecond line"'
 		].join('\n') + '\n'
 	);
 
@@ -138,6 +141,7 @@ it('formats cents to exact euro decimals, renders top balance rows, and escapes 
 				transaction_id: 'tx-2',
 				amount_cents: -2500,
 				label: 'Stage, "main"',
+				description: 'Sound system',
 				third_party: 'Vendor',
 				category: 'Achats',
 				payment_mode: 'Espèces',
@@ -150,6 +154,7 @@ it('formats cents to exact euro decimals, renders top balance rows, and escapes 
 				transaction_id: 'tx-1',
 				amount_cents: 1000,
 				label: 'Ticket',
+				description: '',
 				third_party: '',
 				category: '',
 				payment_mode: '',
@@ -164,9 +169,9 @@ it('formats cents to exact euro decimals, renders top balance rows, and escapes 
 	expect(accountCsv).toBe(
 		[
 			ACCOUNT_HEADER,
-			'2026-10-05,,85.00,BALANCE,,,,,,',
-			'2026-10-04,tx-1,10.00,Ticket,,,,manual,,',
-			'2026-10-05,tx-2,-25.00,"Stage, ""main""",Vendor,Achats,Espèces,manual,tr_1,Receipt #1'
+			'2026-10-05,,85.00,BALANCE,,,,,,,',
+			'2026-10-04,tx-1,10.00,Ticket,,,,,manual,,',
+			'2026-10-05,tx-2,-25.00,"Stage, ""main""",Sound system,Vendor,Achats,Espèces,manual,tr_1,Receipt #1'
 		].join('\n') + '\n'
 	);
 });
@@ -196,11 +201,11 @@ it('generates per-account CSVs with checkpoint-reconciled top balance rows and o
 	const cash = await createAccount({ name: 'Cash', source: 'manual' }, root);
 
 	expect(await listOutputs('accounts')).toEqual([`${cash.id}.csv`]);
-	expect(await readAccountOutput(cash.id)).toBe(`${ACCOUNT_HEADER}\n,,0.00,BALANCE,,,,,,\n`);
+	expect(await readAccountOutput(cash.id)).toBe(`${ACCOUNT_HEADER}\n,,0.00,BALANCE,,,,,,,\n`);
 
 	await addManualCheckpoint(cash.id, { date: '2026-09-30', balance_cents: 10000 }, root);
 	expect(await readAccountOutput(cash.id)).toBe(
-		`${ACCOUNT_HEADER}\n2026-09-30,,100.00,BALANCE,,,,,,\n`
+		`${ACCOUNT_HEADER}\n2026-09-30,,100.00,BALANCE,,,,,,,\n`
 	);
 
 	const tx = await createManualTransaction(
@@ -209,6 +214,7 @@ it('generates per-account CSVs with checkpoint-reconciled top balance rows and o
 			date: '2026-10-01',
 			amount_cents: -4000,
 			label: 'Stage rental',
+			description: 'Weekend rig',
 			third_party_id: party.id,
 			category_id: 'achats',
 			payment_mode_id: 'especes',
@@ -230,8 +236,8 @@ it('generates per-account CSVs with checkpoint-reconciled top balance rows and o
 	const lines = (await readAccountOutput(cash.id)).trimEnd().split('\n');
 	expect(lines).toEqual([
 		ACCOUNT_HEADER,
-		'2026-10-01,,60.00,BALANCE,,,,,,',
-		`2026-10-01,${tx.id},-40.00,Stage rental,Sound Co,Achats,Espèces,manual,,Paid in cash`
+		'2026-10-01,,60.00,BALANCE,,,,,,,',
+		`2026-10-01,${tx.id},-40.00,Stage rental,Weekend rig,Sound Co,Achats,Espèces,manual,,Paid in cash`
 	]);
 	expect(lines.join('\n')).not.toContain(excludedTx.id);
 	expect((await git(root, ['show', `HEAD:outputs/accounts/${cash.id}.csv`])).stdout).toBe(
@@ -253,6 +259,7 @@ it('commits sorted manual and CSV allocations, omits excluded rows, and updates 
 			date: '2026-10-01',
 			amount_cents: -4000,
 			label: 'Stage rental',
+			description: 'Main hall',
 			third_party_id: party.id,
 			category_id: 'achats',
 			payment_mode_id: 'especes',
@@ -292,11 +299,11 @@ it('commits sorted manual and CSV allocations, omits excluded rows, and updates 
 
 	const initialA = (await readProjectOutput(projectA.id)).trimEnd().split('\n');
 	expect(initialA[0]).toBe(PROJECT_HEADER);
-	expect(initialA[1]).toBe(`,,,${formatCentsEur(-3000 + csvTx.amount_cents)},,BALANCE,,,,,,`);
+	expect(initialA[1]).toBe(`,,,${formatCentsEur(-3000 + csvTx.amount_cents)},,BALANCE,,,,,,,`);
 	expect(initialA).toHaveLength(4);
 	expect(initialA.join('\n')).not.toContain(excludedTx.id);
 	expect(initialA).toContain(
-		`2026-10-01,${cash.id},${manualTx.id},-30.00,-40.00,Stage rental,Sound Co,Achats,Espèces,manual,,Main stage`
+		`2026-10-01,${cash.id},${manualTx.id},-30.00,-40.00,Stage rental,Main hall,Sound Co,Achats,Espèces,manual,,Main stage`
 	);
 	expect(
 		initialA.some(
@@ -344,7 +351,7 @@ it('commits sorted manual and CSV allocations, omits excluded rows, and updates 
 	expect(await readProjectOutput(projectB.id)).toBe(
 		`${PROJECT_HEADER}\n${EMPTY_PROJECT_BALANCE}\n`
 	);
-	expect(await readAccountOutput(cash.id)).toBe(`${ACCOUNT_HEADER}\n,,0.00,BALANCE,,,,,,\n`);
+	expect(await readAccountOutput(cash.id)).toBe(`${ACCOUNT_HEADER}\n,,0.00,BALANCE,,,,,,,\n`);
 
 	// Re-including and clearing allocations returns projectA to only the CSV transaction
 	await updateManualTransaction(cash.id, manualTx.id, { excluded: false }, root);
@@ -492,7 +499,7 @@ it('includes internal transfer_id in both account and project CSVs and updates o
 	expect(projectCsv).toContain(`,${cash.id},${outTx.id},-50.00,-50.00,`);
 	expect(projectCsv).toContain(`,${savings.id},${inTx.id},50.00,50.00,`);
 	expect(projectCsv.split(transferId).length - 1).toBe(2);
-	expect(projectCsv).toContain(',,,0.00,,BALANCE,,,,,,');
+	expect(projectCsv).toContain(',,,0.00,,BALANCE,,,,,,,');
 
 	await unlinkTransfer({ account_id: cash.id, transaction_id: outTx.id }, root);
 	expect(await readAccountOutput(cash.id)).not.toContain(transferId);
