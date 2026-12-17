@@ -4,7 +4,7 @@ export interface TransferTransaction {
 	date: string;
 	amount_cents: number;
 	label: string;
-	description?: string;
+	description?: string | null;
 	attributes?: Record<string, string>;
 	transfer_id?: string | null;
 	excluded?: boolean;
@@ -38,6 +38,40 @@ function traceIn(from: TransferTransaction, to: TransferTransaction): string | n
 	const escaped = trace.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 	return new RegExp(`(?<![A-Z0-9_-])${escaped}(?![A-Z0-9_-])`).test(textOf(to)) ? trace : null;
 }
+const daysBetween = (a: TransferTransaction, b: TransferTransaction) =>
+	Math.abs(Date.parse(a.date.slice(0, 10)) - Date.parse(b.date.slice(0, 10))) / 86400000;
+
+/**
+ * Stripe payouts paired with the only bank credit quoting their trace id, at the opposite amount
+ * within seven days, when that credit matches no other payout.
+ */
+export function automaticTransferPairs<T extends TransferTransaction>(
+	payouts: T[],
+	pool: T[]
+): [T, T][] {
+	const free = (item: T) => !item.transfer_id && !item.excluded && item.amount_cents !== 0;
+	const candidates = payouts
+		.filter((payout) => free(payout) && payout.amount_cents < 0)
+		.map((payout) => ({
+			payout,
+			credits: pool.filter(
+				(credit) =>
+					free(credit) &&
+					credit.record_type === 'bank' &&
+					credit.account_id !== payout.account_id &&
+					credit.amount_cents === -payout.amount_cents &&
+					daysBetween(payout, credit) <= 7 &&
+					traceIn(payout, credit) !== null
+			)
+		}));
+	const uses = new Map<T, number>();
+	for (const { credits } of candidates)
+		for (const credit of credits) uses.set(credit, (uses.get(credit) ?? 0) + 1);
+	return candidates
+		.filter(({ credits }) => credits.length === 1 && uses.get(credits[0]) === 1)
+		.map(({ payout, credits }) => [payout, credits[0]]);
+}
+
 export function rankTransferCandidates<T extends TransferTransaction>(
 	transaction: TransferTransaction,
 	pool: T[]
@@ -53,10 +87,7 @@ export function rankTransferCandidates<T extends TransferTransaction>(
 				candidate.amount_cents !== -transaction.amount_cents
 			)
 				return [];
-			const days =
-				Math.abs(
-					Date.parse(candidate.date.slice(0, 10)) - Date.parse(transaction.date.slice(0, 10))
-				) / 86400000;
+			const days = daysBetween(candidate, transaction);
 			if (!Number.isFinite(days) || days > 7) return [];
 			const reference =
 				[...tokens(candidate)].find((token) => references.has(token)) ??

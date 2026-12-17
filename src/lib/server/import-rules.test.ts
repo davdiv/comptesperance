@@ -200,8 +200,8 @@ it('applies automatic project allocations unless excluded, transfer, zero-amount
 		parties,
 		projects
 	);
-	expect(transfer.values.allocations).toEqual([]);
-	expect(transfer.sources.allocations).toEqual({ source: 'none' });
+	expect(transfer.values.allocations).toEqual([{ project_id: 'p', amount_cents: 1200 }]);
+	expect(transfer.sources.allocations).toMatchObject({ source: 'rule', rule_id: 'r' });
 
 	const excluded = resolveImport(
 		{ ...transaction, excluded: true },

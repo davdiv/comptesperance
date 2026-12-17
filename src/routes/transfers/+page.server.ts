@@ -6,7 +6,12 @@ import {
 	listTransferGroups,
 	listTransferPool
 } from '#lib/server/queries.ts';
-import { createTransferGroup, unlinkTransfer } from '#lib/server/repository.ts';
+import {
+	createTransferGroup,
+	unlinkAutomaticTransfer,
+	unlinkTransfer
+} from '#lib/server/repository.ts';
+import { isAutomaticTransfer } from '#lib/transfers.ts';
 import { suggestTransferGroups } from '#lib/server/transfer-matcher.ts';
 import { linkBalancedSuggestions } from '#lib/server/transfer-suggestions.ts';
 import {
@@ -60,17 +65,14 @@ export const actions: Actions = {
 		const value = String((await request.formData()).get('member') ?? '');
 		const index = value.indexOf(':');
 		const ref = { account_id: value.slice(0, index), transaction_id: value.slice(index + 1) };
-		const groups = await listTransferGroups();
-		if (
-			index <= 0 ||
-			!groups.some((group) =>
-				group.members.some(
-					(member) => member.account_id === ref.account_id && member.id === ref.transaction_id
-				)
+		const group = (await listTransferGroups()).find((item) =>
+			item.members.some(
+				(member) => member.account_id === ref.account_id && member.id === ref.transaction_id
 			)
-		)
-			return fail(400, { error: m.transfer_invalid() });
-		await unlinkTransfer(ref);
+		);
+		if (index <= 0 || !group) return fail(400, { error: m.transfer_invalid() });
+		if (isAutomaticTransfer(group.id)) await unlinkAutomaticTransfer(ref);
+		else await unlinkTransfer(ref);
 		return { ok: true };
 	},
 	link_suggestion: linkBalancedSuggestions,

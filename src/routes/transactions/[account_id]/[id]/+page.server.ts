@@ -8,6 +8,7 @@ import { listTransferPool } from '#lib/server/queries.ts';
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { requireWrite } from '#lib/server/auth.ts';
+import { isAutomaticTransfer } from '#lib/transfers.ts';
 import { readUploadFiles } from '#lib/server/uploads.ts';
 import { parseDecimalToCents } from '#lib/server/money.ts';
 import {
@@ -21,6 +22,7 @@ import {
 } from '#lib/server/queries.ts';
 import {
 	addTransferMember,
+	createTransferGroup,
 	deleteManualTransaction,
 	linkTransfer,
 	readProject,
@@ -29,6 +31,7 @@ import {
 	replacePendingTransaction,
 	uploadEvidence,
 	unlinkTransfer,
+	unlinkAutomaticTransfer,
 	updateManualTransaction,
 	setTransactionAllocations,
 	upsertAnnotation,
@@ -205,7 +208,20 @@ export const actions: Actions = {
 		if (!other || other.transfer_id || other.excluded)
 			return fail(400, { error: m.transfer_suggestion_invalid() });
 		try {
-			if (transaction.transfer_id) await addTransferMember(transaction.transfer_id, counterpart);
+			if (isAutomaticTransfer(transaction.transfer_id)) {
+				const group = (await listTransferGroups()).find(
+					(item) => item.id === transaction.transfer_id
+				);
+				if (!group) return fail(400, { error: m.transfer_invalid() });
+				await createTransferGroup([
+					...group.members.map((item) => ({
+						account_id: item.account_id,
+						transaction_id: item.id
+					})),
+					counterpart
+				]);
+			} else if (transaction.transfer_id)
+				await addTransferMember(transaction.transfer_id, counterpart);
 			else
 				await linkTransfer(
 					{ account_id: transaction.account_id, transaction_id: transaction.id },
@@ -233,7 +249,8 @@ export const actions: Actions = {
 			)
 		)
 			return fail(400, { error: m.transfer_suggestion_invalid() });
-		await unlinkTransfer(member);
+		if (isAutomaticTransfer(group.id)) await unlinkAutomaticTransfer(member);
+		else await unlinkTransfer(member);
 		return { ok: true };
 	},
 	upload_evidence: async ({ request, locals, params }) => {

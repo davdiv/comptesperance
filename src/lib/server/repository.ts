@@ -360,6 +360,7 @@ function cleanAnnotation(annotation: TransactionAnnotation): TransactionAnnotati
 	if (annotation.third_party_id !== undefined)
 		cleaned.third_party_id = annotation.third_party_id || null;
 	if (annotation.transfer_id) cleaned.transfer_id = annotation.transfer_id;
+	if (annotation.no_auto_transfer) cleaned.no_auto_transfer = true;
 	if (annotation.evidence?.length) cleaned.evidence = annotation.evidence.filter(Boolean);
 	if (annotation.excluded !== undefined) cleaned.excluded = annotation.excluded;
 	return cleaned;
@@ -544,6 +545,18 @@ export async function unlinkTransfer(ref: TransactionRef, root?: string): Promis
 	const repo = await repoRoot(root);
 	await removeTransferMemberInternal(repo, ref);
 	await commitData(repo, 'data: remove transfer member');
+}
+/** Removes a row from a computed internal transfer and keeps it out of computed transfers. */
+export async function unlinkAutomaticTransfer(ref: TransactionRef, root?: string): Promise<void> {
+	const repo = await repoRoot(root);
+	const file = await readStoredAccount(repo, ref.account_id);
+	if (!file) throw new Error('transfer_invalid');
+	const metadata = transactionMetadata(file, ref.transaction_id, 'transfer_invalid');
+	if (metadata.source !== 'csv' || metadata.data.transfer_id) throw new Error('transfer_invalid');
+	await findCsvTransaction(file, ref.transaction_id);
+	storeAnnotation(file, ref.transaction_id, { ...metadata.data, no_auto_transfer: true });
+	await writeStoredAccount(repo, file);
+	await commitData(repo, 'data: remove automatic transfer member');
 }
 export async function linkTransfer(
 	first: TransactionRef,

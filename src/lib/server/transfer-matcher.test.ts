@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { parseCsvStatement } from './csv';
 import {
+	automaticTransferPairs,
 	rankTransferCandidates,
 	suggestTransferGroups,
 	suggestedTransferPairs,
@@ -135,4 +136,39 @@ it('matches a Stripe payout with the CCP credit quoting its trace id', () => {
 		reference: 'STRIPE-MYOTHERID',
 		members: [{ id: 'myId' }, { id: 'traced' }]
 	});
+});
+
+it('pairs Stripe payouts only with a unique bank credit quoting their trace id', () => {
+	const payout = (id: string, trace: string, extra: Partial<TransferTransaction> = {}) =>
+		candidate({
+			id,
+			account_id: 'stripe',
+			amount_cents: -1000,
+			record_type: 'virement',
+			attributes: { trace_id: trace },
+			...extra
+		});
+	const credit = (id: string, trace: string, extra: Partial<TransferTransaction> = {}) =>
+		candidate({
+			id,
+			account_id: 'bank',
+			amount_cents: 1000,
+			record_type: 'bank',
+			description: `VIR SEPA RECU /EID ${trace}`,
+			...extra
+		});
+	const pairIds = (payouts: TransferTransaction[], pool: TransferTransaction[]) =>
+		automaticTransferPairs(payouts, pool).map(([a, b]) => [a.id, b.id]);
+	const p = payout('po_1', 'STRIPE-AAA111');
+	expect(pairIds([p], [p, credit('c1', 'STRIPE-AAA111')])).toEqual([['po_1', 'c1']]);
+	expect(pairIds([p], [credit('c1', 'STRIPE-AAA1112')])).toEqual([]);
+	expect(pairIds([p], [credit('c1', 'STRIPE-AAA111', { amount_cents: 999 })])).toEqual([]);
+	expect(pairIds([p], [credit('c1', 'STRIPE-AAA111', { date: '2027-01-30' })])).toEqual([]);
+	expect(pairIds([p], [credit('c1', 'STRIPE-AAA111', { record_type: 'manual' })])).toEqual([]);
+	expect(pairIds([p], [credit('c1', 'STRIPE-AAA111', { transfer_id: 'tr_x' })])).toEqual([]);
+	expect(pairIds([p], [credit('c1', 'STRIPE-AAA111', { excluded: true })])).toEqual([]);
+	expect(pairIds([{ ...p, transfer_id: 'tr_x' }], [credit('c1', 'STRIPE-AAA111')])).toEqual([]);
+	expect(pairIds([p], [credit('c1', 'STRIPE-AAA111'), credit('c2', 'STRIPE-AAA111')])).toEqual([]);
+	const shared = credit('c1', 'STRIPE-AAA111 STRIPE-BBB222');
+	expect(pairIds([p, payout('po_2', 'STRIPE-BBB222')], [shared])).toEqual([]);
 });

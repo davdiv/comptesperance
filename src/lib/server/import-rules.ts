@@ -202,7 +202,7 @@ export function resolveImport(
 	if (Object.hasOwn(annotation, 'allocations')) {
 		values.allocations = annotation.allocations ?? [];
 		sources.allocations = { source: 'explicit' };
-	} else if (!values.excluded && !annotation.transfer_id && transaction.amount_cents !== 0) {
+	} else if (!values.excluded && transaction.amount_cents !== 0) {
 		const projectRule = matching.find((item) => valid('project_id', item.set.project_id));
 		if (projectRule) {
 			values.allocations = [
