@@ -102,6 +102,10 @@
 		@apply block h-9 w-full rounded-lg border-stone-300 bg-white px-3 text-sm text-stone-900 shadow-xs transition-colors placeholder:text-stone-400 focus:border-brand-500 focus:ring-3 focus:ring-brand-100 disabled:cursor-not-allowed disabled:bg-stone-50;
 	}
 
+	select.control {
+		@apply pr-9;
+	}
+
 	textarea.control {
 		@apply h-auto py-2;
 	}

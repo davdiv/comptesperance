@@ -24,7 +24,12 @@ export async function transactionFilterState(
 		filters,
 		fixedFilters: fixed,
 		filterUrl: url.pathname + url.search,
-		filterOptions: { accounts, thirdParties, projects, recordTypes: [...KNOWN_RECORD_TYPES] },
+		filterOptions: {
+			accounts,
+			thirdParties,
+			projects,
+			recordTypes: [...KNOWN_RECORD_TYPES, 'manual']
+		},
 		includeTransfers: !!filters.include_transfers
 	};
 }

@@ -35,10 +35,3 @@
 
 <input type="hidden" {name} value={serialized} />
 <ConditionNodeEditor node={tree} {mode} {options} {hiddenFields} isRoot onChange={handleChange} />
-{#if options.recordTypes?.length}
-	<datalist id="condition-record-types">
-		{#each options.recordTypes as type (type)}
-			<option value={type}></option>
-		{/each}
-	</datalist>
-{/if}
