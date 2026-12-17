@@ -60,17 +60,18 @@ export const actions: Actions = {
 		}
 		return { ok: true };
 	},
-	link: async ({ request, locals, params }) => {
+	link: async ({ request, locals, params, url }) => {
 		requireWrite(locals.user);
 		const partyId = String((await request.formData()).get('party_id') ?? '');
 		if (!isAutomaticThirdParty(params.id) || !partyId)
 			return fail(400, { error: 'Third party not found' });
+		let id: string;
 		try {
-			await linkAutomaticThirdParty(params.id, partyId);
+			id = (await linkAutomaticThirdParty(params.id, partyId)).id;
 		} catch (e) {
 			return fail(400, { error: e instanceof Error ? e.message : 'Update failed' });
 		}
-		redirect(303, `/third-parties/${encodeURIComponent(partyId)}`);
+		redirect(303, new URL(`/third-parties/${encodeURIComponent(id)}`, url.origin).pathname);
 	},
 	delete: async ({ locals, params }) => {
 		requireWrite(locals.user);
