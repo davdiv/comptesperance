@@ -1183,4 +1183,9 @@ it('links Stripe payouts to the bank credit quoting their trace id and mirrors a
 	);
 	vi.mocked(statusFingerprint).mockResolvedValue('automatic-transfer-saved');
 	expect((await getTransaction(bank.id, tracedId))?.transfer_id).toMatch(/^tr_/);
+	await unlinkTransfer({ account_id: stripe.id, transaction_id: 'myId' }, root);
+	await upsertAnnotation(bank.id, tracedId, { no_auto_transfer: false }, root);
+	vi.mocked(statusFingerprint).mockResolvedValue('saved-transfer-unlinked');
+	expect(await getTransaction(stripe.id, 'myId')).toMatchObject({ transfer_id: null });
+	expect(await getTransaction(bank.id, tracedId)).toMatchObject({ transfer_id: null });
 });
