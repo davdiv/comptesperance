@@ -1,6 +1,13 @@
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getDatabase } from './cache';
+import {
+	evaluateCondition,
+	importPattern,
+	normalizeImportText,
+	type ConditionNode,
+	type ConditionTarget
+} from '#lib/conditions.ts';
 import { listDocuments } from './repository';
 import {
 	getProjectDetails,
@@ -21,12 +28,27 @@ let db: DatabaseSync;
 
 beforeEach(() => {
 	db = new DatabaseSync(':memory:');
+	db.function('norm_text', { deterministic: true }, (value) =>
+		normalizeImportText(value === null || value === undefined ? '' : String(value))
+	);
+	db.function('regex_match', { deterministic: true }, (pattern, value) => {
+		if (pattern === null || pattern === undefined) return 0;
+		try {
+			return importPattern(String(pattern)).test(
+				normalizeImportText(value === null || value === undefined ? '' : String(value))
+			)
+				? 1
+				: 0;
+		} catch {
+			return 0;
+		}
+	});
 	vi.mocked(getDatabase).mockResolvedValue(db);
 	db.exec(`
 		CREATE TABLE projects (id TEXT, name TEXT, description TEXT, budgets_json TEXT);
  CREATE TABLE categories (id TEXT, name TEXT, kind TEXT DEFAULT 'income', archived INTEGER DEFAULT 0);
  CREATE TABLE payment_modes (id TEXT, name TEXT);
-		CREATE TABLE accounts (id TEXT, name TEXT, source TEXT DEFAULT 'manual', reference_checkpoint TEXT);
+		CREATE TABLE accounts (id TEXT, name TEXT, source TEXT DEFAULT 'manual', csv_format TEXT, reference_checkpoint TEXT);
 		CREATE TABLE third_parties (id TEXT, name TEXT);
 		CREATE TABLE project_allocations (project_id TEXT, account_id TEXT, transaction_id TEXT, amount_cents INTEGER, note TEXT);
 		CREATE TABLE transactions (
@@ -834,5 +856,131 @@ describe('transaction allocation names and filters', () => {
 			outgoing_cents: 0,
 			hidden_transfer_count: 0
 		});
+	});
+});
+
+describe('ConditionNode SQLite filtering', () => {
+	it('matches JS evaluateCondition across nested AND/OR/NOT, specific text fields, formats and signed/abs amounts', async () => {
+		db.exec(`
+			INSERT INTO accounts (id, name, source, csv_format) VALUES ('stripe-1', 'Stripe', 'csv', 'stripe');
+			INSERT INTO accounts (id, name, source, csv_format) VALUES ('ccp-1', 'CCP', 'csv', 'ccp');
+		`);
+		const rows: Array<{ id: string; target: ConditionTarget }> = [
+			{
+				id: 'tx-1',
+				target: {
+					account_id: 'stripe-1',
+					format: 'stripe',
+					date: '2026-02-10',
+					amount_cents: 4500,
+					label: 'Paiement École',
+					description: 'Atelier café',
+					email: 'alice@example.com',
+					attributes: { resource_name: 'Alice Élodie', customer_description: 'Don annuel' },
+					notes: 'Validé',
+					record_type: 'vente',
+					category_id: 'ventes',
+					payment_mode_id: 'carte',
+					excluded: false
+				}
+			},
+			{
+				id: 'tx-2',
+				target: {
+					account_id: 'ccp-1',
+					format: 'ccp',
+					date: '2026-02-15',
+					amount_cents: -4500,
+					label: 'VIREMENT FOURNISSEUR',
+					description: 'Facture électricité',
+					email: null,
+					attributes: {},
+					notes: '',
+					record_type: 'bank',
+					category_id: '',
+					payment_mode_id: 'virement',
+					excluded: false
+				}
+			},
+			{
+				id: 'tx-3',
+				target: {
+					account_id: 'stripe-1',
+					format: 'stripe',
+					date: '2026-02-20',
+					amount_cents: -150,
+					label: 'Frais Stripe',
+					description: '',
+					email: null,
+					attributes: {},
+					notes: '',
+					record_type: 'fee',
+					category_id: 'frais',
+					payment_mode_id: 'prelevement',
+					excluded: true
+				}
+			}
+		];
+		const insertTx = db.prepare(`
+			INSERT INTO transactions (
+				account_id, id, date, amount_cents, label, description, email,
+				attributes_json, notes, record_type, category_id, payment_mode_id, excluded
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`);
+		for (const { id, target } of rows) {
+			insertTx.run(
+				target.account_id ?? 'cash',
+				id,
+				target.date,
+				target.amount_cents,
+				target.label,
+				target.description ?? '',
+				target.email ?? null,
+				JSON.stringify(target.attributes ?? {}),
+				target.notes ?? '',
+				target.record_type ?? '',
+				target.category_id ?? '',
+				target.payment_mode_id ?? '',
+				target.excluded ? 1 : 0
+			);
+		}
+
+		const queries: ConditionNode[] = [
+			// Specific text field isolation (label vs description)
+			{ field: 'label', operator: 'contains', value: 'ecole' },
+			{ field: 'label', operator: 'contains', value: 'cafe' },
+			{ field: 'description', operator: 'contains', value: 'cafe' },
+			// Payer metadata & regex
+			{ field: 'payer_name', operator: 'contains', value: 'elodie' },
+			{ field: 'payer_description', operator: 'matches', value: '^don\\b' },
+			// Format via accounts join
+			{ field: 'format', operator: 'eq', value: 'stripe' },
+			// Signed vs absolute amounts
+			{ field: 'amount_cents', operator: 'lte', value: -1000 },
+			{ field: 'abs_amount_cents', operator: 'eq', value: 4500 },
+			// Nested AND / OR / NOT
+			{
+				op: 'and',
+				children: [
+					{
+						op: 'or',
+						children: [
+							{ field: 'category_id', operator: 'is_empty' },
+							{ field: 'payer_name', operator: 'contains', value: 'alice' }
+						]
+					},
+					{ op: 'not', child: { field: 'excluded', operator: 'eq', value: true } }
+				]
+			}
+		];
+
+		for (const filter of queries) {
+			const sqlIds = (await listTransactions({ filter })).transactions.map((t) => t.id).sort();
+			const jsIds = rows
+				.filter(({ target }) => evaluateCondition(filter, target))
+				.map(({ id }) => id)
+				.sort();
+			expect(sqlIds).toEqual(jsIds);
+		}
 	});
 });

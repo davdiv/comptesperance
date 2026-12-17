@@ -1,6 +1,6 @@
+import { emptyConditionGroup, type ConditionNode } from '#lib/conditions.ts';
 import type { ImportRule, ProjectAllocation } from '#lib/types.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { parseDecimalToCents } from './money';
 import { KNOWN_RECORD_TYPES, matchesImportRule, resolveImport } from './import-rules';
 import {
 	RuleValidationError,
@@ -11,29 +11,17 @@ import { readConfig } from './config';
 import { loadLedger } from './ledger';
 import { ensureDataRepo } from './repository';
 
-const CONDITION_TEXT_FIELDS = [
-	'text',
-	'pattern',
-	'account_id',
-	'third_party_id',
-	'direction',
-	'from_date',
-	'to_date',
-	'format',
-	'record_type'
-] as const;
-
 export function ruleDraftFromForm(form: FormData): ImportRuleDraft {
-	const conditions: Record<string, string | number> = {};
+	const rawConditions = String(form.get('conditions_json') ?? '').trim();
+	let conditions: ConditionNode = emptyConditionGroup();
+	if (rawConditions) {
+		try {
+			conditions = JSON.parse(rawConditions) as ConditionNode;
+		} catch {
+			throw new RuleValidationError('invalid');
+		}
+	}
 	const set: Record<string, string | boolean> = {};
-	for (const key of CONDITION_TEXT_FIELDS) {
-		const value = String(form.get('condition_' + key) ?? '').trim();
-		if (value) conditions[key] = value;
-	}
-	for (const key of ['min', 'max']) {
-		const value = String(form.get(key + '_amount') ?? '').trim();
-		if (value) conditions[key + '_cents'] = parseDecimalToCents(value) ?? NaN;
-	}
 	for (const key of ['third_party_id', 'category_id', 'payment_mode_id', 'project_id']) {
 		const value = String(form.get('set_' + key) ?? '').trim();
 		if (value) set[key] = value;
@@ -47,7 +35,7 @@ export function ruleDraftFromForm(form: FormData): ImportRuleDraft {
 		id: String(form.get('id') ?? '') || undefined,
 		name: String(form.get('name') ?? ''),
 		enabled: form.get('enabled') === 'on',
-		conditions: conditions as ImportRule['conditions'],
+		conditions,
 		set
 	};
 }

@@ -44,6 +44,8 @@
 		config={data.config}
 		current={data.filterUrl}
 		fixed={data.fixedFilters}
+		canWrite={data.user.canWrite}
+		thirdPartyPerspective
 	/>
 	<div class="grid gap-4 sm:grid-cols-4">
 		<StatCard label={m.stat_transactions()} value={data.total} />

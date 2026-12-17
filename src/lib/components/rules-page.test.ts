@@ -18,14 +18,17 @@ const rule: ImportRule = {
 	id: 'receipts',
 	name: 'Receipts',
 	conditions: {
-		text: 'VERSEMENT',
-		pattern: 'VRST',
-		account_id: 'a',
-		direction: 'in',
-		min_cents: 0,
-		max_cents: 12000,
-		format: 'ccp',
-		record_type: 'credit'
+		op: 'and',
+		children: [
+			{ field: 'label', operator: 'contains', value: 'VERSEMENT' },
+			{ field: 'description', operator: 'matches', value: 'VRST' },
+			{ field: 'account_id', operator: 'eq', value: 'a' },
+			{ field: 'direction', operator: 'eq', value: 'in' },
+			{ field: 'abs_amount_cents', operator: 'gte', value: 0 },
+			{ field: 'abs_amount_cents', operator: 'lte', value: 12000 },
+			{ field: 'format', operator: 'eq', value: 'ccp' },
+			{ field: 'record_type', operator: 'eq', value: 'credit' }
+		]
 	},
 	set: { category_id: 'income', excluded: false }
 };

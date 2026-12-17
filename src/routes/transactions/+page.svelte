@@ -48,6 +48,7 @@
 		config={data.config}
 		current={data.filterUrl}
 		fixed={data.fixedFilters}
+		canWrite={data.user.canWrite}
 	/>
 	<div class="grid gap-4 sm:grid-cols-2" data-testid="transaction-summary">
 		<StatCard label={m.stat_transactions()} value={data.total}>

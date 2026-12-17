@@ -23,7 +23,12 @@
 </PageHeader>
 {#if form?.error}<Alert tone="error">{form.error}</Alert>{/if}
 {#if draft && data.user.canWrite}
-	<RuleEditor {draft} options={data.options} preview={form?.preview} />
+	<RuleEditor
+		{draft}
+		options={data.options}
+		preview={form?.preview}
+		omittedFilterFields={data.omittedFilterFields}
+	/>
 {:else}
 	<p class="mb-4 text-sm text-stone-500">{m.rules_order_help()} {m.rules_count_help()}</p>
 	{#if !data.rules.length}<div class="card p-6 text-sm text-stone-500">{m.rules_empty()}</div>{/if}

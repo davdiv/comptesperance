@@ -170,7 +170,7 @@ export async function listAccountsWithTotals(
 				COUNT(t.id) AS transaction_count
 			FROM accounts a
 			LEFT JOIN transactions t ON t.account_id = a.id
- ${where.length ? `AND (t.account_id,t.id) IN (SELECT t.account_id,t.id FROM transactions t LEFT JOIN third_parties tp ON tp.id=t.third_party_id LEFT JOIN categories c ON c.id=t.category_id LEFT JOIN payment_modes pm ON pm.id=t.payment_mode_id WHERE ${where.join(' AND ')})` : ''}
+ ${where.length ? `AND (t.account_id,t.id) IN (SELECT t.account_id,t.id FROM transactions t LEFT JOIN accounts a ON a.id=t.account_id LEFT JOIN third_parties tp ON tp.id=t.third_party_id LEFT JOIN categories c ON c.id=t.category_id LEFT JOIN payment_modes pm ON pm.id=t.payment_mode_id WHERE ${where.join(' AND ')})` : ''}
 			GROUP BY a.id, a.name, a.notes, a.source
 			ORDER BY a.name`
 		)
@@ -241,6 +241,7 @@ export async function listTransactions(
 			 COALESCE(SUM(CASE WHEN t.excluded = 0 THEN MAX(t.amount_cents,0) ELSE 0 END),0) AS incoming_cents,
  COALESCE(SUM(CASE WHEN t.excluded = 0 THEN MIN(t.amount_cents,0) ELSE 0 END),0) AS outgoing_cents,
  COALESCE(SUM(CASE WHEN t.excluded = 0 THEN t.amount_cents ELSE 0 END), 0) AS total_cents FROM transactions t
+					 LEFT JOIN accounts a ON a.id = t.account_id
 					 LEFT JOIN third_parties tp ON tp.id = t.third_party_id
 					 LEFT JOIN categories c ON c.id = t.category_id
 					 LEFT JOIN payment_modes pm ON pm.id = t.payment_mode_id ${whereSql}`
@@ -357,7 +358,7 @@ export async function listProjectsWithTotals(
 			`SELECT p.*, COALESCE(SUM(pa.amount_cents), 0) AS total_cents, COUNT(pa.transaction_id) AS allocation_count
 			FROM projects p
 			LEFT JOIN project_allocations pa ON pa.project_id = p.id
-				AND EXISTS (SELECT 1 FROM transactions t LEFT JOIN third_parties tp ON tp.id=t.third_party_id LEFT JOIN categories c ON c.id=t.category_id LEFT JOIN payment_modes pm ON pm.id=t.payment_mode_id
+				AND EXISTS (SELECT 1 FROM transactions t LEFT JOIN accounts a ON a.id=t.account_id LEFT JOIN third_parties tp ON tp.id=t.third_party_id LEFT JOIN categories c ON c.id=t.category_id LEFT JOIN payment_modes pm ON pm.id=t.payment_mode_id
  WHERE t.account_id=pa.account_id AND t.id=pa.transaction_id ${where.length ? ' AND ' + where.join(' AND ') : ''} )
 			GROUP BY p.id
 			ORDER BY p.name`

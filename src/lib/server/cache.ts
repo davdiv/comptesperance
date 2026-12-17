@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { renameSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
+import { importPattern, normalizeImportText } from '#lib/conditions.ts';
 import { ensureRepoDirectories, listDocumentsInRoot } from '#lib/server/account-transactions.ts';
 import { readConfig } from './config';
 import { getEnv } from './env';
@@ -89,6 +90,24 @@ export async function discardTempDatabase(handle: TempDatabaseHandle): Promise<v
 	await rm(handle.buildPath, { force: true });
 }
 
+export function registerDatabaseFunctions(db: DatabaseSync): void {
+	db.function('norm_text', { deterministic: true }, (value) =>
+		normalizeImportText(value === null || value === undefined ? '' : String(value))
+	);
+	db.function('regex_match', { deterministic: true }, (pattern, value) => {
+		if (pattern === null || pattern === undefined) return 0;
+		try {
+			return importPattern(String(pattern)).test(
+				normalizeImportText(value === null || value === undefined ? '' : String(value))
+			)
+				? 1
+				: 0;
+		} catch {
+			return 0;
+		}
+	});
+}
+
 async function buildTempDatabase(
 	root: string,
 	buildPath: string,
@@ -97,6 +116,7 @@ async function buildTempDatabase(
 	await mkdir(path.dirname(buildPath), { recursive: true });
 	await rm(buildPath, { force: true });
 	const db = new DatabaseSync(buildPath);
+	registerDatabaseFunctions(db);
 	try {
 		db.exec('PRAGMA journal_mode = OFF; PRAGMA synchronous = OFF; BEGIN');
 		await fillDatabase(db, root, fingerprint);
@@ -128,6 +148,7 @@ async function installDatabaseFile(
 	await rm(`${dbPath}-wal`, { force: true });
 	await rm(`${dbPath}-shm`, { force: true });
 	database = new DatabaseSync(dbPath);
+	registerDatabaseFunctions(database);
 	database.exec('PRAGMA busy_timeout = 5000');
 	databasePath = dbPath;
 	databaseFingerprint = fingerprint;
@@ -154,6 +175,7 @@ async function fillDatabase(db: DatabaseSync, root: string, fingerprint: string)
 			name TEXT NOT NULL,
 			notes TEXT,
 			source TEXT NOT NULL,
+			csv_format TEXT,
 			reference_checkpoint TEXT
 		);
 		CREATE TABLE balance_checkpoints (
@@ -241,8 +263,8 @@ async function fillDatabase(db: DatabaseSync, root: string, fingerprint: string)
 	insertMeta.run('fingerprint', fingerprint);
 
 	const insertAccount = db.prepare(`
-		INSERT INTO accounts (id, name, notes, source, reference_checkpoint)
-		VALUES (?, ?, ?, ?, ?)
+		INSERT INTO accounts (id, name, notes, source, csv_format, reference_checkpoint)
+		VALUES (?, ?, ?, ?, ?, ?)
 	`);
 	const insertTransaction = db.prepare(`
 		INSERT INTO transactions (
@@ -266,6 +288,7 @@ async function fillDatabase(db: DatabaseSync, root: string, fingerprint: string)
 			account.name ?? account.id,
 			account.notes ?? null,
 			account.source ?? 'manual',
+			account.csv_format ?? null,
 			accountFile.reference_checkpoint ?? null
 		);
 	}

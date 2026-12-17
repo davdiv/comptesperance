@@ -1,3 +1,10 @@
+import {
+	evaluateCondition,
+	hasConditions,
+	importPattern,
+	normalizeImportText,
+	referencesField
+} from '#lib/conditions.ts';
 import type {
 	ClassificationField,
 	DataConfig,
@@ -10,6 +17,8 @@ import type {
 	TransactionAnnotation
 } from '#lib/types.ts';
 import { automaticThirdPartyEmail, automaticThirdPartyId } from './third-parties';
+
+export { importPattern, normalizeImportText };
 
 export const classificationFields: ClassificationField[] = [
 	'third_party_id',
@@ -25,18 +34,6 @@ export function explicitSources(): Record<ClassificationField, FieldSource> {
 	return Object.fromEntries(
 		classificationFields.map((field) => [field, { source: 'explicit' as const }])
 	) as Record<ClassificationField, FieldSource>;
-}
-
-export function importPattern(pattern: string): RegExp {
-	return new RegExp(pattern.normalize('NFD').replace(/\p{Mn}/gu, ''), 'iu');
-}
-
-export function normalizeImportText(value: string): string {
-	return value
-		.normalize('NFD')
-		.replace(/\p{Diacritic}/gu, '')
-		.trim()
-		.toUpperCase();
 }
 
 export function transactionMatchTexts(
@@ -66,23 +63,19 @@ export function matchesImportRule(
 	format: string,
 	context: MatchRuleContext = {}
 ): boolean {
-	if (rule.enabled === false || !Object.keys(rule.conditions).length) return false;
-	const c = rule.conditions;
-	const texts = transactionMatchTexts(transaction, context.email);
-	return (
-		(!c.text || texts.some((text) => text.includes(normalizeImportText(c.text!)))) &&
-		(!c.pattern || texts.some((text) => importPattern(c.pattern!).test(text))) &&
-		(!c.account_id || c.account_id === accountId) &&
-		(!c.third_party_id || c.third_party_id === context.thirdPartyId) &&
-		(!c.format || c.format === format) &&
-		(!c.record_type || c.record_type === transaction.record_type) &&
-		(!c.direction ||
-			(c.direction === 'in' ? transaction.amount_cents > 0 : transaction.amount_cents < 0)) &&
-		(c.min_cents === undefined || Math.abs(transaction.amount_cents) >= c.min_cents) &&
-		(c.max_cents === undefined || Math.abs(transaction.amount_cents) <= c.max_cents) &&
-		(!c.from_date || transaction.date >= c.from_date) &&
-		(!c.to_date || transaction.date <= c.to_date)
-	);
+	if (rule.enabled === false || !hasConditions(rule.conditions)) return false;
+	return evaluateCondition(rule.conditions, {
+		label: transaction.label,
+		description: transaction.description,
+		email: context.email,
+		attributes: transaction.attributes,
+		account_id: accountId,
+		format,
+		record_type: transaction.record_type,
+		third_party_id: context.thirdPartyId,
+		amount_cents: transaction.amount_cents,
+		date: transaction.date
+	});
 }
 
 export interface ResolvedImportValues {
@@ -145,7 +138,7 @@ export function resolveImport(
 	} else {
 		const partyRule = config.rules.find(
 			(rule) =>
-				!rule.conditions.third_party_id &&
+				!referencesField(rule.conditions, 'third_party_id') &&
 				matchesImportRule(rule, transaction, accountId, format, { email }) &&
 				valid('third_party_id', rule.set.third_party_id)
 		);
