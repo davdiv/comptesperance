@@ -4,10 +4,16 @@ import { requireWrite } from '#lib/server/auth.ts';
 import { listThirdPartiesWithCounts } from '#lib/server/queries.ts';
 import { createThirdParty } from '#lib/server/repository.ts';
 import { readThirdPartyFields } from '#lib/server/third-parties.ts';
+import { thirdPartyQueryFilters, transactionFilterState } from '#lib/server/transaction-list.ts';
 
-export const load: PageServerLoad = async () => ({
-	thirdParties: await listThirdPartiesWithCounts()
-});
+export const load: PageServerLoad = async ({ url }) => {
+	const state = await transactionFilterState(url);
+	const thirdParties = await listThirdPartiesWithCounts(thirdPartyQueryFilters(state.filters));
+	return {
+		...state,
+		thirdParties
+	};
+};
 
 export const actions: Actions = {
 	default: async ({ request, locals }) => {

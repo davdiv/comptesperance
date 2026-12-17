@@ -6,14 +6,31 @@
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import FormPanel from '#lib/components/FormPanel.svelte';
 	import Amount from '#lib/components/Amount.svelte';
+	import TransactionFilters from '#lib/components/TransactionFilters.svelte';
 	import type { PageProps } from './$types';
 
 	const { data, form }: PageProps = $props();
+
+	const partyQuery = $derived.by(() => {
+		const url = new URL(data.filterUrl, 'http://localhost');
+		url.searchParams.delete('limit');
+		url.searchParams.delete('offset');
+		const query = url.searchParams.toString();
+		return query ? `?${query}` : '';
+	});
 </script>
 
 <div class="space-y-6">
 	<PageHeader title={m.third_parties_title()} subtitle={m.third_parties_subtitle()} />
 	<p class="text-sm text-stone-500">{m.third_party_perspective()}</p>
+	<TransactionFilters
+		filters={data.filters}
+		options={data.filterOptions}
+		config={data.config}
+		current={data.filterUrl}
+		canWrite={data.user.canWrite}
+		thirdPartyPerspective={true}
+	/>
 	{#if data.user.canWrite}
 		<FormPanel label={m.third_party_new()} open={!!form?.error}>
 			<form method="POST" class="grid gap-4 sm:grid-cols-2">
@@ -57,7 +74,10 @@
 				{#each data.thirdParties as party (party.id)}
 					<tr class="hover:bg-stone-50">
 						<td>
-							<a class="link font-medium" href="/third-parties/{encodeURIComponent(party.id)}">
+							<a
+								class="link font-medium"
+								href="/third-parties/{encodeURIComponent(party.id)}{partyQuery}"
+							>
 								{party.name}
 							</a>{#if party.automatic}<span class="badge badge-neutral ml-2">
 									{m.third_party_automatic()}
