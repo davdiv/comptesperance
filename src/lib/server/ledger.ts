@@ -481,6 +481,7 @@ export function reclassifyLedger(
 
 function mirrorAllocations(from: LedgerTransaction, to: LedgerTransaction) {
 	if (!from.allocations.length || to.allocations.length || to.excluded) return;
+	if (to.amount_cents !== -from.amount_cents) return;
 	if (to.sources.allocations.source === 'explicit') return;
 	to.allocations = from.allocations.map((item) => ({
 		project_id: item.project_id,
