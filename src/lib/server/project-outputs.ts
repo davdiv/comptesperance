@@ -4,7 +4,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { AccountSource } from '#lib/types.ts';
 import { summarizeProjectAllocations } from '#lib/server/balances.ts';
 import { discardTempDatabase, finalizeTempDatabase, openTempDatabase } from '#lib/server/cache.ts';
-import { commitAll, commitPaths } from '#lib/server/git.ts';
+import { commitAll, commitPaths, hasUncommittedChangesOutside } from '#lib/server/git.ts';
 import {
 	getProjectDetails,
 	listAccountsWithTotals,
@@ -110,6 +110,9 @@ export async function commitWithProjectOutputs(root: string, message: string): P
 
 export async function syncOutputsOnStartup(root: string): Promise<boolean> {
 	return withRepoWriteLock(root, async () => {
+		if (await hasUncommittedChangesOutside(root, ['outputs'])) {
+			return false;
+		}
 		const handle = await openTempDatabase(root);
 		try {
 			await regenerateOutputsFromDb(root, handle.db);

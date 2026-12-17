@@ -81,6 +81,15 @@ export async function commitPaths(
 	return true;
 }
 
+export async function hasUncommittedChangesOutside(
+	root: string,
+	excludedPaths: string[]
+): Promise<boolean> {
+	const pathspecs = ['.', ...excludedPaths.map((entry) => `:(exclude)${entry}`)];
+	const status = await git(root, ['status', '--porcelain', '--', ...pathspecs]);
+	return Boolean(status.stdout);
+}
+
 export async function currentHead(root: string): Promise<string | null> {
 	try {
 		const result = await git(root, ['rev-parse', 'HEAD']);

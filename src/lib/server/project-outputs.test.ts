@@ -544,7 +544,7 @@ it('stamps the post-commit fingerprint and swaps the temp SQLite DB into CACHE_D
 	}
 });
 
-it('syncOutputsOnStartup backfills/updates drifted CSVs, commits only outputs/, and is a no-op when clean', async () => {
+it('syncOutputsOnStartup backfills/updates drifted CSVs, skips dirty working trees, and is a no-op when clean', async () => {
 	const project = await createProject({ name: 'Startup' }, root);
 	const cash = await createAccount({ name: 'Cash', source: 'manual' }, root);
 	await createManualTransaction(
@@ -563,7 +563,7 @@ it('syncOutputsOnStartup backfills/updates drifted CSVs, commits only outputs/, 
 	expect(await syncOutputsOnStartup(root)).toBe(false);
 	expect((await git(root, ['rev-parse', 'HEAD'])).stdout).toBe(headBefore);
 
-	// Simulate an existing repo with missing/stale committed CSVs, plus an unrelated dirty file
+	// Simulate an existing repo with missing/stale committed CSVs
 	await rm(path.join(root, 'outputs', 'projects', `${project.id}.csv`));
 	await writeFile(path.join(root, 'outputs', 'accounts', `${cash.id}.csv`), 'stale\n', 'utf8');
 	await git(root, ['add', '-A', '--', 'outputs']);
@@ -574,8 +574,16 @@ it('syncOutputsOnStartup backfills/updates drifted CSVs, commits only outputs/, 
 		GIT_COMMITTER_EMAIL: 'test@example.com'
 	});
 	const headWithDrift = (await git(root, ['rev-parse', 'HEAD'])).stdout;
-	await writeFile(path.join(root, 'unrelated.txt'), 'keep me unstaged\n', 'utf8');
 
+	// An uncommitted change outside outputs/ (e.g. interrupted import) must prevent startup sync
+	const dirtyFile = path.join(root, 'accounts', cash.id, 'uncommitted.csv');
+	await writeFile(dirtyFile, 'Date;Libellé;Montant\n16/10/2026;Uncommitted;99,00\n', 'utf8');
+	expect(await syncOutputsOnStartup(root)).toBe(false);
+	expect((await git(root, ['rev-parse', 'HEAD'])).stdout).toBe(headWithDrift);
+	expect(await readAccountOutput(cash.id)).toBe('stale\n');
+
+	// Once the working tree outside outputs/ is clean, startup sync repairs and commits only outputs/
+	await rm(dirtyFile);
 	expect(await syncOutputsOnStartup(root)).toBe(true);
 	expect((await git(root, ['rev-parse', 'HEAD'])).stdout).not.toBe(headWithDrift);
 	expect((await git(root, ['log', '-1', '--pretty=%s'])).stdout).toBe('data: sync CSV outputs');
@@ -591,7 +599,6 @@ it('syncOutputsOnStartup backfills/updates drifted CSVs, commits only outputs/, 
 	]);
 	expect(await readProjectOutput(project.id)).toContain(',18.00,18.00,Entry,');
 	expect(await readAccountOutput(cash.id)).toContain('2026-10-15,,18.00,BALANCE,');
-	expect((await git(root, ['status', '--porcelain'])).stdout).toBe('?? unrelated.txt');
 
 	// Running again is a no-op
 	expect(await syncOutputsOnStartup(root)).toBe(false);
