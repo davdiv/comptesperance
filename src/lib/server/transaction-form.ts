@@ -53,7 +53,8 @@ export async function saveTransactionForm(
 		const amount = form.has('amount')
 			? parseDecimalToCents(text(form, 'amount'))
 			: transaction?.amount_cents;
-		if (!date || !amount) return fail(400, { error: m.transaction_date_amount_required() });
+		if (!date || amount == null || (!transaction && !amount))
+			return fail(400, { error: m.transaction_date_amount_required() });
 		const label = form.has('label') ? text(form, 'label') : (transaction?.label ?? '');
 		patch = {
 			date,
