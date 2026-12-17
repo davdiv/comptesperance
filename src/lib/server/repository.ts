@@ -344,23 +344,24 @@ export async function saveTransaction(
 ): Promise<string> {
 	checkEvidenceFiles(uploads);
 	const repo = await repoRoot(root);
-	const file = await readStoredAccount(repo, accountId);
-	if (!file) throw new Error('Account not found');
-	const current = transactionId ? transactionMetadata(file, transactionId) : null;
-	const previous = current?.data.evidence ?? [];
-	const added = patch.evidence?.filter((item) => !previous.includes(item)) ?? [];
-	if (added.length) {
-		const documents = new Set((await listDocumentsInRoot(repo)).map((item) => item.path));
-		if (added.some((item) => !documents.has(item))) throw new Error('Document not found');
-	}
-	const next: TransactionPatch = { ...patch };
-	if (patch.evidence) next.evidence = [...new Set(patch.evidence)];
-	if (patch.allocations)
-		next.allocations = await existingProjectAllocations(repo, patch.allocations);
 	const id = transactionId ?? randomUUID();
 	const paths = await writeDocumentFiles(repo, uploads);
+	let current: ReturnType<typeof transactionMetadata> | null = null;
 	try {
-		if (paths.length) next.evidence = [...new Set([...(next.evidence ?? previous), ...paths])];
+		const file = await readStoredAccount(repo, accountId);
+		if (!file) throw new Error('Account not found');
+		current = transactionId ? transactionMetadata(file, transactionId) : null;
+		const previous = current?.data.evidence ?? [];
+		const added = patch.evidence?.filter((item) => !previous.includes(item)) ?? [];
+		if (added.length) {
+			const documents = new Set((await listDocumentsInRoot(repo)).map((item) => item.path));
+			if (added.some((item) => !documents.has(item))) throw new Error('Document not found');
+		}
+		const next: TransactionPatch = { ...patch };
+		if (patch.allocations)
+			next.allocations = await existingProjectAllocations(repo, patch.allocations);
+		if (patch.evidence || paths.length)
+			next.evidence = [...new Set([...(patch.evidence ?? previous), ...paths])];
 		if (!current)
 			file.transactions = [
 				...(file.transactions ?? []),
