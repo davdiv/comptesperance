@@ -497,7 +497,9 @@ export async function listThirdPartiesWithCounts(
 				LEFT JOIN payment_modes pm ON pm.id = t.payment_mode_id
 				WHERE ${txWhere.join(' AND ')}
 			) t ON t.third_party_id = tp.id`
-		: 'LEFT JOIN transactions t ON t.third_party_id = tp.id';
+		: filters.include_transfers === false
+			? `LEFT JOIN transactions t ON t.third_party_id = tp.id AND ${NON_TRANSFER_CONDITION}`
+			: 'LEFT JOIN transactions t ON t.third_party_id = tp.id';
 	const rows = db
 		.prepare(
 			`SELECT tp.id, tp.name, tp.aliases_json, tp.emails_json, tp.automatic,
