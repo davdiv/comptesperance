@@ -35,7 +35,7 @@ interface SumupReport extends ParsedStatement {
 	identifiers: string[];
 }
 
-/** Parses sales, their fees and settlements without changing raw fingerprints. */
+/** Parses sales, their fees and settlements keyed by SumUp transaction reference and type. */
 export function parseSumupReport(input: string): SumupReport {
 	const table = parseHeaderedCsv(input, HEADER_NAMES);
 	if ('error' in table) return { transactions: [], errors: [table.error], identifiers: [] };
@@ -43,6 +43,7 @@ export function parseSumupReport(input: string): SumupReport {
 	const errors: string[] = [];
 	const transactions: ParsedTransaction[] = [];
 	const emails = new Set<string>();
+	const seen = new Map<string, number>();
 
 	for (const { line, raw: rawFields, get: value } of table.rows) {
 		const email = value('email');
@@ -59,7 +60,11 @@ export function parseSumupReport(input: string): SumupReport {
 		const status = value('status') || undefined;
 		const amount = sumupAmountCents(value, recordType);
 		const attributes = buildAttributes(value);
-		const id = fingerprint(rawFields);
+		const transactionRef = value('transaction_ref');
+		const baseId = transactionRef ? `${transactionRef}:${recordType}` : fingerprint(rawFields);
+		const occurrence = (seen.get(baseId) ?? 0) + 1;
+		seen.set(baseId, occurrence);
+		const id = occurrence === 1 ? baseId : `${baseId}-${occurrence}`;
 
 		transactions.push({
 			id,

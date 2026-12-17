@@ -284,6 +284,12 @@ export async function loadLedger(
 			}
 		}
 
+		for (const [id, entry] of byId) {
+			const parentId = entry.transaction.attributes?.parent_id;
+			const parent = parentId ? byId.get(parentId) : undefined;
+			if (parent && parent.fileDate > entry.fileDate) byId.delete(id);
+		}
+
 		for (const id of Object.keys(accountFile.annotations ?? {})) {
 			if (!byId.has(id)) {
 				issues.push({
