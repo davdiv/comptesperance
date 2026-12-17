@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { formatDate } from '#lib/format.ts';
+	import { transactionDetail, transactionLabel } from '#lib/labels.ts';
 	import PendingTransactionBadge from '#lib/components/PendingTransactionBadge.svelte';
 	import Amount from './Amount.svelte';
 	let {
@@ -12,6 +13,7 @@
 			account_id: string;
 			id: string;
 			label: string;
+			description?: string | null;
 			date?: string;
 			amount_cents?: number;
 			is_pending?: boolean;
@@ -19,6 +21,7 @@
 		accountName?: string | null;
 		children?: Snippet;
 	} = $props();
+	const detail = $derived(transactionDetail(transaction));
 	const meta = $derived(
 		[accountName, transaction.date && formatDate(transaction.date)].filter(Boolean).join(' · ')
 	);
@@ -31,7 +34,12 @@
 	>
 		{#if meta}<span class="block text-xs font-normal text-stone-500">
 				{meta}
-			</span>{/if}{transaction.label}
+			</span>{/if}{transactionLabel(transaction)}{#if detail}<span
+				class="mt-0.5 block text-xs font-normal text-stone-500"
+				title={detail}
+			>
+				{detail}
+			</span>{/if}
 	</a>
 	{#if transaction.is_pending}<PendingTransactionBadge />{/if}
 	{#if transaction.amount_cents !== undefined}<Amount

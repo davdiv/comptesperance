@@ -323,7 +323,9 @@ it('counts pending transactions, suggests bank matches and warns only through th
 	await importCsvFile(bank.id, sample, { root });
 	vi.mocked(statusFingerprint).mockResolvedValue('imported');
 	const candidates = await listPendingReplacementCandidates(entry);
-	expect(candidates).toMatchObject([{ date: pending.date, amount_cents: 5790, distance: 0 }]);
+	expect(candidates).toMatchObject([
+		{ date: pending.date, amount_cents: 5790, distance: 0, description: expect.any(String) }
+	]);
 	expect(await listOverduePendingTransactions()).toMatchObject([
 		{ id: pending.id, account_id: bank.id }
 	]);

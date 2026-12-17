@@ -1,3 +1,4 @@
+import { transactionText } from '#lib/labels.ts';
 import { suggestTransferGroups } from '#lib/server/transfer-matcher.ts';
 import { linkBalancedSuggestions } from '#lib/server/transfer-suggestions.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -92,7 +93,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 				value: `${item.account_id}:${item.id}`,
 				account_id: item.account_id,
 				transaction_id: item.id,
-				label: `${accountNames.get(item.account_id) ?? item.account_id} · ${item.date} · ${item.label} · ${(item.amount_cents / 100).toFixed(2)} EUR`
+				label: `${accountNames.get(item.account_id) ?? item.account_id} · ${item.date} · ${transactionText(item)} · ${(item.amount_cents / 100).toFixed(2)} EUR`
 			}))
 	};
 };

@@ -178,6 +178,7 @@ export function previewImportRule(
 				account_name: account.name,
 				date: transaction.date,
 				label: transaction.label,
+				description: transaction.description,
 				amount_cents: transaction.amount_cents,
 				changes,
 				hasChange,
@@ -200,6 +201,7 @@ export function previewImportRule(
 			account_name: item.account_name,
 			date: item.date,
 			label: item.label,
+			description: item.description,
 			amount_cents: item.amount_cents,
 			changes: item.changes
 		}))

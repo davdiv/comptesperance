@@ -303,7 +303,7 @@ export async function listPendingReplacementCandidates(pending: TransactionView)
 	const db = await getDatabase();
 	const rows = db
 		.prepare(
-			`SELECT id, date, label, amount_cents, transfer_id FROM transactions
+			`SELECT id, date, label, description, amount_cents, transfer_id FROM transactions
 			 WHERE account_id = ? AND source = 'csv' AND amount_cents = ? ORDER BY date DESC, id`
 		)
 		.all(pending.account_id, pending.amount_cents);
@@ -313,6 +313,7 @@ export async function listPendingReplacementCandidates(pending: TransactionView)
 				id: String(row.id),
 				date: String(row.date),
 				label: String(row.label),
+				description: stringOrNull(row.description),
 				amount_cents: Number(row.amount_cents),
 				transfer_id: stringOrNull(row.transfer_id)
 			};
@@ -326,7 +327,7 @@ export async function listAmbiguousThirdPartyTransactions() {
 	const db = await getDatabase();
 	const rows = db
 		.prepare(
-			`SELECT t.account_id, a.name AS account_name, t.id, t.label, t.date,
+			`SELECT t.account_id, a.name AS account_name, t.id, t.label, t.description, t.date,
 				json_extract(t.sources_json, '$.third_party_id.party_ids') AS party_ids
 			FROM transactions t
 			JOIN accounts a ON a.id = t.account_id
@@ -339,6 +340,7 @@ export async function listAmbiguousThirdPartyTransactions() {
 		account_name: String(row.account_name),
 		id: String(row.id),
 		label: String(row.label),
+		description: stringOrNull(row.description),
 		date: String(row.date),
 		party_ids: JSON.parse(String(row.party_ids ?? '[]')) as string[]
 	}));
@@ -352,7 +354,7 @@ export async function listOverduePendingTransactions() {
 				SELECT account_id, MAX(substr(date, 1, 10)) AS date
 				FROM transactions WHERE source = 'csv' GROUP BY account_id
 			)
-			SELECT t.account_id, a.name AS account_name, t.id, t.label, t.date
+			SELECT t.account_id, a.name AS account_name, t.id, t.label, t.description, t.date
 			FROM transactions t
 			JOIN accounts a ON a.id = t.account_id
 			JOIN latest_bank_dates bank ON bank.account_id = t.account_id
@@ -365,6 +367,7 @@ export async function listOverduePendingTransactions() {
 		account_name: String(row.account_name),
 		id: String(row.id),
 		label: String(row.label),
+		description: stringOrNull(row.description),
 		date: String(row.date)
 	}));
 }
@@ -664,7 +667,7 @@ export async function listDocumentsWithLinks() {
 	const [documents, db] = await Promise.all([listDocuments(), getDatabase()]);
 	const rows = db
 		.prepare(
-			`SELECT t.account_id, t.id, t.label, t.date, t.amount_cents, a.name AS account_name, e.value AS document_path
+			`SELECT t.account_id, t.id, t.label, t.description, t.date, t.amount_cents, a.name AS account_name, e.value AS document_path
  FROM transactions t
  JOIN accounts a ON a.id = t.account_id
  JOIN json_each(t.evidence_json) e
@@ -679,6 +682,7 @@ export async function listDocumentsWithLinks() {
 				account_id: String(row.account_id),
 				id: String(row.id),
 				label: String(row.label || row.id),
+				description: stringOrNull(row.description),
 				date: String(row.date),
 				amount_cents: Number(row.amount_cents),
 				account_name: String(row.account_name)

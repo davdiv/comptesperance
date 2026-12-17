@@ -29,3 +29,21 @@ export function budgetLineLabel(line: BudgetLine): string {
 	if (line.type === 'uncategorized') return m.category_none();
 	return line.name ?? `${m.config_unknown()} (${line.category_id})`;
 }
+
+type LabelledTransaction = { label?: string | null; description?: string | null };
+
+/** Label shown for a transaction, falling back to its description. */
+export function transactionLabel(tx: LabelledTransaction): string {
+	return tx.label?.trim() || tx.description?.trim() || '—';
+}
+
+/** Description shown next to the label, since bank labels such as "VIREMENT" say little alone. */
+export function transactionDetail(tx: LabelledTransaction): string | null {
+	const description = tx.description?.trim();
+	return description && description !== transactionLabel(tx) ? description : null;
+}
+
+/** Label and description on one line, for plain-text places such as select options. */
+export function transactionText(tx: LabelledTransaction): string {
+	return [transactionLabel(tx), transactionDetail(tx)].filter(Boolean).join(' · ');
+}
