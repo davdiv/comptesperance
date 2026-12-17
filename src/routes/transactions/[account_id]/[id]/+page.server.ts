@@ -213,6 +213,13 @@ export const actions: Actions = {
 					(item) => item.id === transaction.transfer_id
 				);
 				if (!group) return fail(400, { error: m.transfer_invalid() });
+				for (const member of group.members.filter(
+					(item) => item.sources.allocations.source === 'transfer'
+				))
+					await setTransactionAllocations(
+						{ account_id: member.account_id, transaction_id: member.id },
+						member.allocations
+					);
 				await createTransferGroup([
 					...group.members.map((item) => ({
 						account_id: item.account_id,
