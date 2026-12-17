@@ -392,13 +392,21 @@
 					onchange={(event) => changeLeafValue(node, parseDecimalInput(event.currentTarget.value))}
 				/>
 			{:else if node.field === 'record_type'}
-				<input
-					type="text"
+				{@const recordTypes = options.recordTypes ?? []}
+				{@const currentValue = String(node.value ?? '')}
+				<select
 					class="control min-w-40 flex-1 text-sm"
-					list="condition-record-types"
-					value={String(node.value ?? '')}
-					oninput={(event) => changeLeafValue(node, event.currentTarget.value)}
-				/>
+					value={currentValue}
+					onchange={(event) => changeLeafValue(node, event.currentTarget.value)}
+				>
+					<option value="">—</option>
+					{#if currentValue && !recordTypes.includes(currentValue)}
+						<option value={currentValue}>{currentValue}</option>
+					{/if}
+					{#each recordTypes as type (type)}
+						<option value={type}>{type}</option>
+					{/each}
+				</select>
 			{:else}
 				<input
 					type="text"
