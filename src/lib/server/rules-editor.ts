@@ -167,7 +167,10 @@ export function previewImportRule(
 					explicit: current.sources.allocations.source === 'explicit'
 				});
 			}
-			const hasChange = changes.some((change) => change.before !== change.after);
+			const hasChange =
+				changes.some((change) => change.before !== change.after) ||
+				(!!rule.set.project_id &&
+					JSON.stringify(current.allocations) !== JSON.stringify(updated.allocations));
 			const overridden = !hasChange && changes.some((change) => change.explicit);
 			return {
 				id: transaction.id,
