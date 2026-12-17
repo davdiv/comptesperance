@@ -158,9 +158,9 @@ function compileLeafToSql(leaf: ConditionLeaf, params: (string | number)[]): str
 		case 'date': {
 			if (typeof value !== 'string') return '0';
 			params.push(value);
-			if (operator === 'gte') return 't.date >= ?';
-			if (operator === 'lte') return "t.date < date(?, '+1 day')";
-			return 't.date = ?';
+			if (operator === 'gte') return 'substr(t.date, 1, 10) >= ?';
+			if (operator === 'lte') return 'substr(t.date, 1, 10) <= ?';
+			return 'substr(t.date, 1, 10) = ?';
 		}
 		case 'project_id':
 			if (typeof value !== 'string') return '0';

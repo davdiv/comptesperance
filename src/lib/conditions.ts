@@ -522,9 +522,10 @@ export function evaluateCondition(node: ConditionNode, target: ConditionTarget):
 		}
 		case 'date': {
 			if (typeof value !== 'string') return false;
-			if (operator === 'eq') return target.date === value;
-			if (operator === 'gte') return target.date >= value;
-			if (operator === 'lte') return target.date <= value;
+			const day = target.date.slice(0, 10);
+			if (operator === 'eq') return day === value;
+			if (operator === 'gte') return day >= value;
+			if (operator === 'lte') return day <= value;
 			return false;
 		}
 		case 'category_id':

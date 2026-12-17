@@ -139,6 +139,22 @@ describe('evaluateCondition', () => {
 			true
 		);
 	});
+
+	it('compares calendar day prefix for ISO-timestamped dates (e.g. Stripe)', () => {
+		const timestamped = { ...target, date: '2026-03-15T14:30:00Z' };
+		expect(
+			evaluateCondition({ field: 'date', operator: 'eq', value: '2026-03-15' }, timestamped)
+		).toBe(true);
+		expect(
+			evaluateCondition({ field: 'date', operator: 'lte', value: '2026-03-15' }, timestamped)
+		).toBe(true);
+		expect(
+			evaluateCondition({ field: 'date', operator: 'gte', value: '2026-03-15' }, timestamped)
+		).toBe(true);
+		expect(
+			evaluateCondition({ field: 'date', operator: 'lte', value: '2026-03-14' }, timestamped)
+		).toBe(false);
+	});
 });
 
 describe('stripFilterOnlyConditions', () => {
