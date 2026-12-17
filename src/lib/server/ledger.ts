@@ -440,5 +440,10 @@ function linkAutomaticTransfers(transactions: LedgerTransaction[], csvItems: Led
 		payout.transfer_id = credit.transfer_id = AUTOMATIC_TRANSFER_PREFIX + payout.id;
 		mirrorAllocations(payout, credit);
 		mirrorAllocations(credit, payout);
+		for (const member of [payout, credit])
+			if (member.sources.third_party_id.source === 'sender') {
+				member.third_party_id = null;
+				member.sources = { ...member.sources, third_party_id: { source: 'none' } };
+			}
 	}
 }

@@ -1196,11 +1196,13 @@ it('links Stripe payouts to the bank credit quoting their trace id and mirrors a
 	});
 	expect(await getTransaction(bank.id, tracedId)).toMatchObject({
 		transfer_id: 'auto:myId',
+		third_party_id: null,
 		allocations: [{ project_id: project.id, amount_cents: 97475 }],
 		sources: { allocations: { source: 'transfer' } }
 	});
 	expect(await getTransaction(bank.id, await creditId('STRIPE-UNRELATED'))).toMatchObject({
-		transfer_id: null
+		transfer_id: null,
+		third_party_id: expect.stringMatching(/^name:/)
 	});
 	expect(await getTransaction(stripe.id, 'myFailedId')).toMatchObject({ transfer_id: null });
 	expect((await listWarnings()).filter((item) => item.kind.startsWith('transfer'))).toEqual([]);
