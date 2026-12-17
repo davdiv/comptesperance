@@ -118,10 +118,13 @@ function compileLeafToSql(leaf: ConditionLeaf, params: (string | number)[]): str
 
 	switch (field) {
 		case 'account_id':
+			if (typeof value !== 'string') return '0';
+			params.push(value);
+			return "COALESCE(t.account_id, '') = ?";
 		case 'record_type':
 			if (typeof value !== 'string') return '0';
 			params.push(value);
-			return `t.${field} = ?`;
+			return "COALESCE(t.record_type, '') = ?";
 		case 'format':
 			if (typeof value !== 'string') return '0';
 			params.push(value);
@@ -130,17 +133,17 @@ function compileLeafToSql(leaf: ConditionLeaf, params: (string | number)[]): str
 			if (operator === 'is_empty') return "COALESCE(t.third_party_id, '') = ''";
 			if (typeof value !== 'string') return '0';
 			params.push(value);
-			return 't.third_party_id = ?';
+			return "COALESCE(t.third_party_id, '') = ?";
 		case 'category_id':
 			if (operator === 'is_empty') return "COALESCE(t.category_id, '') = ''";
 			if (typeof value !== 'string') return '0';
 			params.push(value);
-			return 't.category_id = ?';
+			return "COALESCE(t.category_id, '') = ?";
 		case 'payment_mode_id':
 			if (operator === 'is_empty') return "COALESCE(t.payment_mode_id, '') = ''";
 			if (typeof value !== 'string') return '0';
 			params.push(value);
-			return 't.payment_mode_id = ?';
+			return "COALESCE(t.payment_mode_id, '') = ?";
 		case 'direction':
 			return value === 'in' ? 't.amount_cents > 0' : 't.amount_cents < 0';
 		case 'amount_cents': {

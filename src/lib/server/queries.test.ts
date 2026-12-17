@@ -958,6 +958,8 @@ describe('ConditionNode SQLite filtering', () => {
 			// Signed vs absolute amounts
 			{ field: 'amount_cents', operator: 'lte', value: -1000 },
 			{ field: 'abs_amount_cents', operator: 'eq', value: 4500 },
+			// NOT on nullable column includes NULL rows
+			{ op: 'not', child: { field: 'third_party_id', operator: 'eq', value: 'party' } },
 			// Nested AND / OR / NOT
 			{
 				op: 'and',
