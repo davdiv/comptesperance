@@ -15,12 +15,12 @@ export function normalizeEmails(emails: string[] = []): string[] {
 	return [...new Set(emails.map((email) => email.trim().toLowerCase()).filter(Boolean))];
 }
 
-/** Comparison key of a name: accents removed, spaces collapsed, uppercase. */
+/** Comparison key of a name: accents removed, slashes and spaces collapsed (keys are used in URLs), uppercase. */
 export function nameKey(name: string): string {
 	return name
 		.normalize('NFD')
 		.replace(/\p{Diacritic}/gu, '')
-		.replace(/\s+/g, ' ')
+		.replace(/[\s/\\\p{Cc}]+/gu, ' ')
 		.trim()
 		.toUpperCase();
 }
