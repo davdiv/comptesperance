@@ -28,7 +28,7 @@ import {
 	reorderImportRules,
 	resetAutomaticField,
 	deleteThirdParty,
-	uploadEvidence,
+	saveTransaction,
 	linkTransfer,
 	unlinkTransfer,
 	unlinkAutomaticTransfer
@@ -182,8 +182,10 @@ it('persists ordered rules, resolves retroactively, resets keys, preserves autom
 		sources: { allocations: { source: 'rule', rule_id: first.id } }
 	});
 	await upsertAnnotation(account.id, transaction.id, { notes: 'Note' }, root);
-	await uploadEvidence(
-		{ account_id: account.id, transaction_id: transaction.id },
+	await saveTransaction(
+		account.id,
+		transaction.id,
+		{},
 		[{ name: 'proof.pdf', data: new Uint8Array([1, 2]) }],
 		root
 	);

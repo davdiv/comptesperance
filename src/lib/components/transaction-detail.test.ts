@@ -52,7 +52,7 @@ it('titles grouped transactions Transfer rather than Link transfer', () => {
 		expect(html).not.toContain('class="card-title">' + rejected + '</h2>');
 	}
 });
-it('ignores orphan allocations in the add-form remainder and exposes removal only to writers', () => {
+it('shows orphan allocations and lets only writers edit them in the transaction form', () => {
 	for (const canWrite of [false, true]) {
 		const html = render(TransactionDetail, {
 			props: {
@@ -98,9 +98,9 @@ it('ignores orphan allocations in the add-form remainder and exposes removal onl
 		expect(html).toContain(m.allocation_deleted_project());
 		expect(html).toContain('Old allocation');
 		expect(html).not.toContain('href="/projects/gone"');
-		expect(html.includes('action="?/add_project_allocation"')).toBe(canWrite);
+		expect(html.includes('name="allocation_project_id"')).toBe(canWrite);
 		expect(html.includes('value="80.00"')).toBe(canWrite);
-		expect(html.includes('name="project_id" value="gone"')).toBe(canWrite);
+		expect(html.includes('<option value="gone"')).toBe(canWrite);
 	}
 });
 it('opens linked evidence documents in a new tab', () => {
@@ -199,7 +199,7 @@ it('places hints under edit fields with independent reset forms, or by read-only
 			const edit = html.match(/<form method="POST" action="\?\/save"[\s\S]*?<\/form>/)![0];
 			expect(edit).toContain('form="reset-category_id"');
 			expect(edit.match(/<form\b/g)).toHaveLength(1);
-			expect(html.slice(html.indexOf('id="allocations"'))).toContain(
+			expect(edit.slice(edit.indexOf('id="allocations-editor"'))).toContain(
 				m.import_source_rule({ name: 'Receipts' })
 			);
 		} else {

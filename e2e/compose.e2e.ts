@@ -183,17 +183,26 @@ test('writer edit mode, account, transaction, allocation, large evidence and CSV
 	await transactionForm.locator('[name="date"]').fill('2026-01-15');
 	await transactionForm.locator('[name="amount"]').fill('12.34');
 	await transactionForm.locator('[name="label"]').fill('E2E donation');
+	await transactionForm.getByRole('button', { name: 'Add allocation', exact: true }).click();
+	await transactionForm
+		.locator('[name="allocation_project_id"]')
+		.selectOption({ label: 'E2E community project' });
+	await expect(transactionForm.locator('[name="allocation_amount"]')).toHaveValue('12.34');
+	const evidence = Buffer.alloc(2 * 1024 * 1024, ' ');
+	evidence.write('%PDF-1.4\n');
+	evidence.write('\n%%EOF\n', evidence.length - 7);
+	const filename = 'e2e-large-evidence.pdf';
+	await transactionForm.locator('input[type="file"]').setInputFiles({
+		name: filename,
+		mimeType: 'application/pdf',
+		buffer: evidence
+	});
 	await transactionForm.getByRole('button', { name: 'Create', exact: true }).click();
+	await expectWriterCommit();
 	await page.getByRole('link', { name: 'E2E donation', exact: true }).click();
 	await expect(page.getByRole('heading', { level: 1, name: 'E2E donation' })).toBeVisible();
-	const transactionUrl = new URL(page.url()).pathname;
-	const allocation = page.locator('form[action="?/add_project_allocation"]');
-	await allocation.locator('[name="project_id"]').selectOption({ label: 'E2E community project' });
-	await allocation.locator('[name="amount"]').fill('12.34');
-	await allocation.getByRole('button').click();
-	await expect(
-		page.locator('#allocations').getByRole('link', { name: 'E2E community project' })
-	).toBeVisible();
+	await expect(page.getByRole('link', { name: filename, exact: true })).toBeVisible();
+	await expect(page.locator('[name="allocation_amount"]')).toHaveValue('12.34');
 	await page.goto(projectUrl);
 	await expect(page.getByRole('link', { name: 'E2E donation', exact: true })).toBeVisible();
 	const projectRow = page.locator('tbody tr').filter({ hasText: 'E2E donation' });
@@ -203,20 +212,6 @@ test('writer edit mode, account, transaction, allocation, large evidence and CSV
 	await expect(page.locator('table, input[name="search"]')).toHaveCount(0);
 	await expect(page.getByRole('link', { name: /Transactions/ })).toHaveCount(2);
 
-	await page.goto(transactionUrl);
-	const evidence = Buffer.alloc(2 * 1024 * 1024, ' ');
-	evidence.write('%PDF-1.4\n');
-	evidence.write('\n%%EOF\n', evidence.length - 7);
-	const filename = 'e2e-large-evidence.pdf';
-	const upload = page.locator('form[action="?/upload_evidence"]');
-	await upload.locator('input[type="file"]').setInputFiles({
-		name: filename,
-		mimeType: 'application/pdf',
-		buffer: evidence
-	});
-	await upload.locator('button').click();
-	await expectWriterCommit();
-	await expect(page.getByRole('link', { name: filename, exact: true })).toBeVisible();
 	await page.goto('/documents');
 	await expect(page.locator('tbody tr').filter({ hasText: filename })).toContainText('2.0 MB');
 	const downloadUrl = await page
@@ -499,16 +494,14 @@ test('transaction pagination and internal-transfer selections, allocation moveme
 			inputs.map((input) => JSON.parse((input as HTMLInputElement).value) as [string, string])
 		);
 	for (const [account, id] of refs) {
-		const response = await page.request.post(
-			`/transactions/${account}/${id}?/add_project_allocation`,
-			{
-				headers: { origin: baseURL! },
-				form: {
-					project_id: projectId,
-					amount: account === bank.split('/').at(-1) ? '-10.00' : '10.00'
-				}
+		const response = await page.request.post(`/transactions/${account}/${id}?/save`, {
+			headers: { origin: baseURL! },
+			form: {
+				allocations_shown: '1',
+				allocation_project_id: projectId,
+				allocation_amount: account === bank.split('/').at(-1) ? '-10.00' : '10.00'
 			}
-		);
+		});
 		expect(response.ok()).toBe(true);
 	}
 	await creator

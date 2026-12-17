@@ -3,8 +3,7 @@
 	import TransferGroupSuggestion from '#lib/components/TransferGroupSuggestion.svelte';
 	import TransferGroupCard from '#lib/components/TransferGroupCard.svelte';
 	import TransferSuggestion from '#lib/components/TransferSuggestion.svelte';
-	import AllocationEditor from '#lib/components/AllocationEditor.svelte';
-	import { documentDisplayName } from '#lib/documents.ts';
+	import TransactionForm from '#lib/components/TransactionForm.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatDate, formatMoney } from '#lib/format.ts';
 	import { accountSourceLabel } from '#lib/labels.ts';
@@ -14,7 +13,6 @@
 	import DocumentLink from '#lib/components/DocumentLink.svelte';
 	import Amount from '#lib/components/Amount.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
-	import ReferenceFields from '#lib/components/ReferenceFields.svelte';
 	import PendingTransactionBadge from '#lib/components/PendingTransactionBadge.svelte';
 	import type { PageProps } from './$types';
 
@@ -23,17 +21,6 @@
 	const account = $derived(data.account);
 	const isManual = $derived(transaction.source === 'manual');
 
-	const remaining = $derived(
-		transaction.amount_cents -
-			transaction.allocations
-				.filter((item) => data.projects.some((project) => project.id === item.project_id))
-				.reduce((sum, item) => sum + item.amount_cents, 0)
-	);
-	const availableProjects = $derived(
-		data.projects.filter(
-			(project) => !transaction.allocations.some((item) => item.project_id === project.id)
-		)
-	);
 	const projectAllocations = $derived(
 		transaction.allocations.map((allocation) => ({
 			allocation,
@@ -69,7 +56,7 @@
 		{/snippet}
 	</PageHeader>
 	{#if !isManual}
-		{#if data.user.canWrite}{#each ['third_party_id', 'category_id', 'payment_mode_id', 'excluded'] as field (field)}
+		{#if data.user.canWrite}{#each ['third_party_id', 'category_id', 'payment_mode_id', 'excluded', 'allocations'] as field (field)}
 				<form id={'reset-' + field} method="POST" action="?/reset_automatic">
 					<input type="hidden" name="field" value={field} />
 				</form>
@@ -191,261 +178,70 @@
 			</div>
 
 			{#if data.user.canWrite}
-				<form method="POST" action="?/save" class="card space-y-3 p-4">
+				<section class="card p-4">
 					<h2 class="card-title">{m.common_edit()}</h2>
-					{#if isManual}
-						<div class="grid gap-3 sm:grid-cols-2">
-							<label class="field">
-								<span class="field-label">{m.transaction_date()}</span><input
-									name="date"
-									type="date"
-									value={transaction.date}
-									required
-									class="control"
-								/>
-							</label>
-							<label class="field">
-								<span class="field-label">{m.common_amount()}</span><input
-									name="amount"
-									value={(transaction.amount_cents / 100).toFixed(2)}
-									required
-									class="control"
-								/>
-							</label>
-							<label class="field">
-								<span class="field-label">{m.common_label()}</span><input
-									name="label"
-									value={transaction.label}
-									class="control"
-								/>
-							</label>
-						</div>
-						<label class="field">
-							<span class="field-label">{m.common_description()}</span><input
-								name="description"
-								value={transaction.description ?? ''}
-								class="control w-full"
-							/>
-						</label>
-					{/if}
-					<div class="grid gap-3 sm:grid-cols-2">
-						<ReferenceFields
-							categories={data.config.categories}
-							paymentModes={data.config.paymentModes}
-							categoryId={transaction.category_id}
-							paymentModeId={transaction.payment_mode_id}
-						>
-							{#snippet categoryHint()}{#if !isManual}<FieldSourceHint
-										source={transaction.sources.category_id}
-										field="category_id"
-										canWrite
-										resetFormId="reset-category_id"
-									/>{/if}{/snippet}
-							{#snippet paymentModeHint()}{#if !isManual}<FieldSourceHint
-										source={transaction.sources.payment_mode_id}
-										field="payment_mode_id"
-										canWrite
-										resetFormId="reset-payment_mode_id"
-									/>{/if}{/snippet}
-						</ReferenceFields>
-						<div class="space-y-1">
-							<label class="field">
-								<span class="field-label">{m.common_third_party()}</span><select
-									name="third_party_id"
-									class="control"
-								>
-									<option value="">—</option>
-									{#each data.thirdParties as party (party.id)}<option
-											value={party.id}
-											selected={transaction.third_party_id === party.id}
-										>
-											{party.name}
-										</option>{/each}
-								</select>
-							</label>{#if !isManual}<FieldSourceHint
-									source={transaction.sources.third_party_id}
-									field="third_party_id"
-									canWrite
-									resetFormId="reset-third_party_id"
-								/>{/if}
-						</div>
+					<TransactionForm
+						class="mt-3"
+						{transaction}
+						action="?/save"
+						submitLabel={m.common_save()}
+						categories={data.config.categories}
+						paymentModes={data.config.paymentModes}
+						projects={data.projects}
+						thirdParties={data.thirdParties}
+						documents={data.documents}
+					/>
+				</section>
+			{:else}
+				<section class="card p-4" id="allocations">
+					<div class="flex flex-wrap items-center justify-between gap-2">
+						<h2 class="card-title">{m.project_allocations()}</h2>
+						{#if !isManual}<FieldSourceHint
+								source={transaction.sources.allocations}
+								field="allocations"
+								canWrite={data.user.canWrite}
+							/>{/if}
 					</div>
-					<label class="field">
-						<span class="field-label">{m.common_notes()}</span><textarea
-							name="notes"
-							placeholder={m.common_notes()}
-							class="control w-full"
-							rows="3">{transaction.notes}</textarea
-						>
-					</label>
-					<label class="flex items-center gap-2 text-sm">
-						<input
-							name="excluded"
-							type="checkbox"
-							class="checkbox"
-							checked={transaction.excluded}
-						/>
-						{m.transaction_excluded()}
-					</label>
-					{#if !isManual}<FieldSourceHint
-							source={transaction.sources.excluded}
-							field="excluded"
-							canWrite
-							resetFormId="reset-excluded"
-						/>{/if}
-					<button class="btn">{m.common_save()}</button>
-				</form>
-			{/if}
-			<section class="card p-4" id="allocations">
-				<div class="flex flex-wrap items-center justify-between gap-2">
-					<h2 class="card-title">{m.project_allocations()}</h2>
-					{#if !isManual}<FieldSourceHint
-							source={transaction.sources.allocations}
-							field="allocations"
-							canWrite={data.user.canWrite}
-						/>{/if}
-				</div>
-				{#if data.user.canWrite && availableProjects.length && remaining !== 0}
-					<form
-						method="POST"
-						action="?/add_project_allocation"
-						class="mt-3 grid gap-4 sm:grid-cols-2"
-					>
-						<label class="field">
-							<span class="field-label">{m.projects_title()}</span><select
-								name="project_id"
-								required
-								class="control"
-							>
-								<option value="">—</option>
-								{#each availableProjects as project (project.id)}<option value={project.id}>
-										{project.name}
-									</option>{/each}
-							</select>
-						</label>
-						<label class="field">
-							<span class="field-label">{m.common_amount()}</span><input
-								name="amount"
-								value={(remaining / 100).toFixed(2)}
-								required
-								class="control"
-							/>
-						</label>
-						<label class="field">
-							<span class="field-label">{m.common_notes()}</span><input
-								name="note"
-								class="control"
-							/>
-						</label>
-						<button class="btn sm:col-span-2 sm:w-fit">{m.project_add_allocation()}</button>
-					</form>
-				{:else if data.user.canWrite}<p class="mt-3 text-sm text-stone-500">
-						{m.allocation_add_unavailable()}
-					</p>
-				{/if}
-				{#if projectAllocations.length}
-					<ul class="mt-4 space-y-2 text-sm">
-						{#each projectAllocations as item (item.allocation.project_id)}
-							<li class="space-y-2 rounded bg-stone-50 px-3 py-2">
-								{#if item.project}
-									<a class="link" href="/projects/{item.project.id}">{item.project.name}</a>
-									{#if data.user.canWrite}<AllocationEditor
-											accountId={transaction.account_id}
-											transactionId={transaction.id}
-											projectId={item.project.id}
-											amount={item.allocation.amount_cents}
-											note={item.allocation.note}
-										/>{:else}<span>
-											{formatMoney(item.allocation.amount_cents)}
-										</span>{#if item.allocation.note}<p>{item.allocation.note}</p>{/if}{/if}
-								{:else}
-									<span class="badge badge-amber">{m.allocation_deleted_project()}</span>
-									<span class="text-stone-500">({item.allocation.project_id})</span>
-									<span>{formatMoney(item.allocation.amount_cents)}</span>
-									{#if item.allocation.note}<p>{item.allocation.note}</p>{/if}
-									{#if data.user.canWrite}
-										<form method="POST" action="?/edit_allocation">
-											<input type="hidden" name="project_id" value={item.allocation.project_id} />
-											<button class="btn-secondary" name="operation" value="remove">
-												{m.common_delete()}
-											</button>
-										</form>
+					{#if projectAllocations.length}
+						<ul class="mt-4 space-y-2 text-sm">
+							{#each projectAllocations as item (item.allocation.project_id)}
+								<li class="space-y-2 rounded bg-stone-50 px-3 py-2">
+									{#if item.project}
+										<a class="link" href="/projects/{item.project.id}">{item.project.name}</a>
+										<span>{formatMoney(item.allocation.amount_cents)}</span>
+										{#if item.allocation.note}<p>{item.allocation.note}</p>{/if}
+									{:else}
+										<span class="badge badge-amber">{m.allocation_deleted_project()}</span>
+										<span class="text-stone-500">({item.allocation.project_id})</span>
+										<span>{formatMoney(item.allocation.amount_cents)}</span>
+										{#if item.allocation.note}<p>{item.allocation.note}</p>{/if}
 									{/if}
-								{/if}
-							</li>
-						{/each}
-					</ul>
-				{:else}<EmptyState message={m.project_no_allocations()} icon="projects" />{/if}
-			</section>
+								</li>
+							{/each}
+						</ul>
+					{:else}<EmptyState message={m.project_no_allocations()} icon="projects" />{/if}
+				</section>
+				<div class="card p-4">
+					<h2 class="card-title">{m.common_evidence()}</h2>
+					{#if transaction.evidence.length}
+						<ul class="mt-3 space-y-2 text-sm">
+							{#each transaction.evidence as item (item)}
+								<li class="flex items-center gap-3 rounded bg-stone-50 px-3 py-2">
+									<Icon name="paperclip" /><DocumentLink
+										path={item}
+										class="min-w-0 flex-1 truncate"
+									/>
+								</li>
+							{/each}
+						</ul>
+					{:else}
+						<EmptyState message={m.transaction_no_evidence()} icon="paperclip" />
+					{/if}
+				</div>
+			{/if}
 		</section>
 
 		<section class="space-y-6">
-			<div class="card p-4">
-				<h2 class="card-title">{m.common_evidence()}</h2>
-				{#if transaction.evidence.length}
-					<ul class="mt-3 space-y-2 text-sm">
-						{#each transaction.evidence as item (item)}
-							<li class="flex items-center justify-between gap-3 rounded bg-stone-50 px-3 py-2">
-								<Icon name="paperclip" /><DocumentLink
-									path={item}
-									class="min-w-0 flex-1 truncate"
-								/>
-								{#if data.user.canWrite}<form method="POST" action="?/delete_evidence">
-										<input type="hidden" name="path" value={item} /><button
-											class="btn-icon text-red-700"
-											aria-label={m.evidence_unlink()}
-											title={m.evidence_unlink()}
-										>
-											<Icon name="link" />
-										</button>
-									</form>{/if}
-							</li>
-						{/each}
-					</ul>
-				{:else}
-					<EmptyState message={m.transaction_no_evidence()} icon="paperclip" />
-				{/if}
-				{#if data.user.canWrite}
-					<form
-						method="POST"
-						action="?/upload_evidence"
-						enctype="multipart/form-data"
-						class="mt-4 flex flex-wrap items-center gap-3"
-					>
-						<input
-							type="file"
-							name="file"
-							multiple
-							required
-							accept=".pdf,.png,.jpg,.jpeg,.webp"
-							class="file-input"
-							aria-label={m.transaction_evidence_upload()}
-						/>
-						<button class="btn">{m.transaction_evidence_upload()}</button>
-					</form>
-					{#if data.documents.length}
-						<form
-							method="POST"
-							action="?/link_evidence"
-							class="mt-5 space-y-3 border-t border-stone-100 pt-4"
-						>
-							<label class="field">
-								<span class="field-label">{m.evidence_existing()}</span>
-								<select name="path" required class="control">
-									<option value="">—</option>
-									{#each data.documents as document (document.path)}<option
-											value={document.path}
-											title={document.path}
-										>
-											{documentDisplayName(document.path)}
-										</option>{/each}
-								</select>
-							</label>
-							<button class="btn-secondary"><Icon name="link" />{m.evidence_link()}</button>
-						</form>
-					{:else}<p class="mt-4 text-xs text-stone-500">{m.evidence_no_available()}</p>{/if}
-				{/if}
-			</div>
 			<section class="card p-4">
 				<h2 class="card-title">
 					{data.group ? m.transfer_group_title() : m.transaction_link_transfer()}
