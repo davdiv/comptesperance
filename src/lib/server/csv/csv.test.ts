@@ -515,6 +515,10 @@ describe('HelloAsso payments export', () => {
 			description: 'Special event "My event" - 01/01/2027 - PARIS',
 			status: 'Payé',
 			attributes: {
+				total_amount_cents: '2000',
+				fee_cents: '0',
+				refunded_cents: '0',
+				payout_cents: '2000',
 				order_id: '201274581',
 				paid_out: 'Non',
 				customer_email: 'a@b.com',
@@ -529,6 +533,10 @@ describe('HelloAsso payments export', () => {
 		});
 		const refunded = transactions.find((item) => item.id === '103700001')!;
 		expect(refunded.attributes).toMatchObject({
+			total_amount_cents: '3500',
+			fee_cents: '0',
+			refunded_cents: '3500',
+			payout_cents: '0',
 			paid_out: 'Oui',
 			payout_date: '2027-01-10',
 			customer_name: 'Claire Martin',
@@ -537,8 +545,14 @@ describe('HelloAsso payments export', () => {
 			siren: '123456789',
 			promo_code: 'PROMO5',
 			promo_cents: '500',
-			refunded_cents: '3500',
 			comment: 'Remboursé sur demande'
+		});
+		const refused = transactions.find((item) => item.id === '103700002')!;
+		expect(refused.attributes).toMatchObject({
+			total_amount_cents: '1000',
+			fee_cents: '0',
+			refunded_cents: '0',
+			payout_cents: '0'
 		});
 		const refundRow = transactions.find((item) => item.id === '103700001:refund')!;
 		expect(refundRow).toMatchObject({

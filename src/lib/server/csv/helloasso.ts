@@ -148,8 +148,14 @@ export function parseHelloassoReport(input: string): HelloassoReport {
 		const statusKey = normalizeStatus(status);
 		const excluded = EXCLUDED_STATUSES.has(statusKey);
 		const refunded = !excluded && REFUNDED_STATUSES.has(statusKey);
+		const refundedCents = refunded ? amount : 0;
 
-		const attributes: Record<string, string> = {};
+		const attributes: Record<string, string> = {
+			total_amount_cents: String(amount),
+			fee_cents: '0',
+			refunded_cents: String(refundedCents),
+			payout_cents: String(excluded ? 0 : amount - refundedCents)
+		};
 		for (const field of TEXT_ATTRIBUTES) {
 			const value = row.get(field);
 			if (value) attributes[field] = value;
@@ -169,7 +175,6 @@ export function parseHelloassoReport(input: string): HelloassoReport {
 			const value = cents(row, field);
 			if (value !== null) attributes[key] = String(value);
 		}
-		if (refunded) attributes.refunded_cents = String(amount);
 
 		transactions.push({
 			id,
