@@ -36,3 +36,19 @@ it('keeps a trimmed Stripe API key name on Stripe accounts only', () => {
 		normalizeCsvAccountSettings({ ...settings, stripe_key_name: ' ' }).stripe_key_name
 	).toBeUndefined();
 });
+
+it('normalizes HelloAsso organization slugs to lowercase on HelloAsso accounts only', () => {
+	const form = new FormData();
+	form.set('csv_format', 'helloasso');
+	form.set('helloasso_slugs', ' My-Asso, other-asso \n my-asso ');
+	form.set('upload_groups', ' helloasso-uploaders ');
+	const settings = readCsvAccountFields(form);
+	expect(normalizeCsvAccountSettings(settings)).toMatchObject({
+		csv_format: 'helloasso',
+		helloasso_slugs: ['my-asso', 'other-asso'],
+		upload_groups: ['helloasso-uploaders']
+	});
+	expect(
+		normalizeCsvAccountSettings({ ...settings, csv_format: 'stripe' }).helloasso_slugs
+	).toBeUndefined();
+});

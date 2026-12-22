@@ -1,5 +1,5 @@
 export type AccountSource = 'csv' | 'manual';
-export const CSV_FORMATS = ['ccp', 'sumup', 'stripe'] as const;
+export const CSV_FORMATS = ['ccp', 'sumup', 'stripe', 'helloasso'] as const;
 export type CsvFormat = (typeof CSV_FORMATS)[number];
 export const DATE_FORMATS = [
 	'yyyy-mm-dd',
@@ -21,6 +21,7 @@ export interface CsvAccountSettings {
 	ccp_account_number?: string;
 	sumup_emails?: string[];
 	stripe_descriptors?: string[];
+	helloasso_slugs?: string[];
 	/** Name of the account's API key in the `STRIPE_API_KEYS_FILE` secrets file. */
 	stripe_key_name?: string;
 	/** Groups whose members can run a Stripe API sync without edit mode. */

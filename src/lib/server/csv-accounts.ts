@@ -14,12 +14,17 @@ const IDENTIFIER_LISTS = {
 		field: 'stripe_descriptors',
 		normalize: (value: string) => value.toUpperCase(),
 		conflict: () => m.import_stripe_conflict()
+	},
+	helloasso: {
+		field: 'helloasso_slugs',
+		normalize: (value: string) => value.toLowerCase(),
+		conflict: () => m.import_helloasso_conflict()
 	}
 } as const;
 type ListFormat = keyof typeof IDENTIFIER_LISTS;
 type IdentityUpdate = Pick<
 	CsvAccountSettings,
-	'ccp_account_number' | 'sumup_emails' | 'stripe_descriptors'
+	'ccp_account_number' | 'sumup_emails' | 'stripe_descriptors' | 'helloasso_slugs'
 >;
 
 function isListFormat(format: unknown): format is ListFormat {
@@ -57,6 +62,7 @@ export function readCsvAccountFields(form: FormData): CsvAccountSettings {
 		ccp_account_number: String(form.get('ccp_account_number') ?? ''),
 		sumup_emails: list('sumup_emails'),
 		stripe_descriptors: list('stripe_descriptors', /\n/),
+		helloasso_slugs: list('helloasso_slugs'),
 		stripe_key_name: String(form.get('stripe_key_name') ?? ''),
 		stripe_sync_groups: list('stripe_sync_groups'),
 		upload_groups: list('upload_groups')

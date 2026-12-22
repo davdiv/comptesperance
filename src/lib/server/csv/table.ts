@@ -10,14 +10,15 @@ export interface CsvRow<F extends string> {
 	get(field: F): string;
 }
 
-/** Parses a comma-separated file whose first line names the columns. */
+/** Parses a delimited file whose first line names the columns. */
 export function parseHeaderedCsv<F extends string>(
 	input: string,
 	headerNames: Record<F, string>,
-	optional: readonly F[] = []
+	optional: readonly F[] = [],
+	delimiter = ','
 ): { rows: CsvRow<F>[] } | { error: string } {
 	const records = parse(input, {
-		delimiter: ',',
+		delimiter,
 		bom: true,
 		skip_empty_lines: true,
 		relax_quotes: true,
@@ -49,7 +50,7 @@ export function parseHeaderedCsv<F extends string>(
 }
 
 /** Whether the first line of the contents contains all the given column names. */
-export function hasHeaderColumns(input: string, names: string[]): boolean {
+export function hasHeaderColumns(input: string, names: string[], delimiter = ','): boolean {
 	const line = input.replace(/^\uFEFF/, '').split(/\r?\n/, 1)[0] ?? '';
-	return line.includes(',') && names.every((name) => line.includes(name));
+	return line.includes(delimiter) && names.every((name) => line.includes(name));
 }

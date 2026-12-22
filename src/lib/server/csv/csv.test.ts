@@ -11,6 +11,10 @@ const stripePayouts = readFileSync(
 	'utf8'
 );
 const stripeSample = readFileSync(new URL('./testdata/stripe-sample.csv', import.meta.url), 'utf8');
+const helloassoSample = readFileSync(
+	new URL('./testdata/helloasso-sample.csv', import.meta.url),
+	'utf8'
+);
 
 it('separates gross SumUp sales, fees and dated net payouts with stable ids', () => {
 	const transactions = parseCsvStatement(sumupSample, 'sumup').transactions;
@@ -476,6 +480,100 @@ describe('Stripe API sync snapshot', () => {
 		data.charges[0].balance_transaction.currency = 'usd';
 		expect(parse(JSON.stringify(data)).errors).toEqual([
 			m.import_stripe_currency({ currency: 'USD' })
+		]);
+	});
+});
+
+describe('HelloAsso payments export', () => {
+	it('detects the export, extracts slugs and reads local dates, amounts and breakdowns', () => {
+		expect(detectCsvFormat(helloassoSample)).toBe('helloasso');
+		const result = parseCsvStatement(helloassoSample, 'helloasso');
+		expect(result).toMatchObject({ errors: [], identifiers: ['xxx'] });
+		expect(
+			result.transactions.map(({ id, date, amount_cents, record_type, excluded }) => [
+				id,
+				date,
+				amount_cents,
+				record_type,
+				excluded
+			])
+		).toEqual([
+			['103728085', '2026-12-22T08:30:50', 2000, 'vente', false],
+			['103721205', '2026-12-21T22:00:41', 2000, 'vente', false],
+			['103700001', '2026-12-20T14:15:00', 3500, 'vente', false],
+			['103700001:refund', '2026-12-20T14:15:00', -3500, 'refund', false],
+			['103700002', '2026-12-19T11:00:00', 1000, 'vente', true],
+			['103700003', '2026-12-18T09:30:00', 1500, 'vente', true]
+		]);
+	});
+
+	it('maps campaign, payer identity and breakdown attributes without creating fee rows', () => {
+		const { transactions } = parseCsvStatement(helloassoSample, 'helloasso');
+		expect(transactions.filter((item) => item.record_type === 'fee')).toHaveLength(0);
+		expect(transactions[0]).toMatchObject({
+			label: 'Paiement HelloAsso',
+			description: 'Special event "My event" - 01/01/2027 - PARIS',
+			status: 'Payé',
+			attributes: {
+				order_id: '201274581',
+				paid_out: 'Non',
+				customer_email: 'a@b.com',
+				customer_name: 'Bernard Dupont',
+				campaign_type: 'Billetterie',
+				payment_type: 'Paiement unique',
+				payment_method: 'Carte bancaire',
+				tarif_cents: '0',
+				options_cents: '1500',
+				don_cents: '500'
+			}
+		});
+		const refunded = transactions.find((item) => item.id === '103700001')!;
+		expect(refunded.attributes).toMatchObject({
+			paid_out: 'Oui',
+			payout_date: '2027-01-10',
+			customer_name: 'Claire Martin',
+			billing_name: 'Acme SAS',
+			company: 'Acme SAS',
+			siren: '123456789',
+			promo_code: 'PROMO5',
+			promo_cents: '500',
+			refunded_cents: '3500',
+			comment: 'Remboursé sur demande'
+		});
+		const refundRow = transactions.find((item) => item.id === '103700001:refund')!;
+		expect(refundRow).toMatchObject({
+			label: 'Remboursement HelloAsso',
+			record_type: 'refund',
+			amount_cents: -3500,
+			attributes: { parent_id: '103700001' }
+		});
+	});
+
+	it('excludes Résilié, En attente, Hors-ligne and refunds Contesté rows', () => {
+		const [header] = helloassoSample.split('\n');
+		const row = (id: string, status: string) =>
+			`1;${id};12,50;22/12/2026 10:00:00;${status};Non;;;;;;;;;Campagne;;;;;;;;;;;;;;;;`;
+		const csv = [
+			header,
+			row('p1', 'Résilié'),
+			row('p2', 'En attente'),
+			row('p3', 'Hors-ligne'),
+			row('p4', 'Contesté')
+		].join('\n');
+		const { transactions } = parseCsvStatement(csv, 'helloasso');
+		expect(
+			transactions.map(({ id, amount_cents, record_type, excluded }) => [
+				id,
+				amount_cents,
+				record_type,
+				excluded
+			])
+		).toEqual([
+			['p1', 1250, 'vente', true],
+			['p2', 1250, 'vente', true],
+			['p3', 1250, 'vente', true],
+			['p4', 1250, 'vente', false],
+			['p4:refund', -1250, 'refund', false]
 		]);
 	});
 });

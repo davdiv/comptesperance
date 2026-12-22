@@ -58,6 +58,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 						ccp_account_number: stored.account.ccp_account_number,
 						sumup_emails: stored.account.sumup_emails,
 						stripe_descriptors: stored.account.stripe_descriptors,
+						helloasso_slugs: stored.account.helloasso_slugs,
 						stripe_key_name: stored.account.stripe_key_name,
 						stripe_sync_groups: stored.account.stripe_sync_groups,
 						upload_groups: stored.account.upload_groups

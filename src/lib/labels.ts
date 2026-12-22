@@ -9,7 +9,8 @@ export function accountSourceLabel(source: AccountSource): string {
 export const CSV_FORMAT_LABELS: Record<CsvFormat, string> = {
 	ccp: 'CCP',
 	sumup: 'SumUp',
-	stripe: 'Stripe'
+	stripe: 'Stripe',
+	helloasso: 'HelloAsso'
 };
 
 /** Formats whose statements let the user choose the date format. */
@@ -17,7 +18,9 @@ export const DATED_CSV_FORMATS: readonly CsvFormat[] = ['ccp', 'stripe'];
 
 export function csvIdentifierLabel(format: CsvFormat): string {
 	if (format === 'ccp') return m.account_ccp_number();
-	return format === 'sumup' ? m.account_sumup_emails() : m.account_stripe_descriptors();
+	if (format === 'sumup') return m.account_sumup_emails();
+	if (format === 'helloasso') return m.account_helloasso_slugs();
+	return m.account_stripe_descriptors();
 }
 
 export function checkpointSourceLabel(source: 'statement' | 'manual'): string {

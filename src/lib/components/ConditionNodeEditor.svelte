@@ -13,6 +13,7 @@
 		type ConditionOperator
 	} from '#lib/conditions.ts';
 	import { conditionFieldLabel, conditionOperatorLabel } from '#lib/rule-display.ts';
+	import { CSV_FORMAT_LABELS } from '#lib/labels.ts';
 	import { CSV_FORMATS, type Category, type PaymentMode } from '#lib/types.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import ConditionNodeEditor from './ConditionNodeEditor.svelte';
@@ -46,11 +47,7 @@
 		onRemove?: () => void;
 	} = $props();
 
-	const formatLabels: Record<(typeof CSV_FORMATS)[number], string> = {
-		ccp: 'CCP',
-		sumup: 'SumUp',
-		stripe: 'Stripe'
-	};
+	const formatLabels = CSV_FORMAT_LABELS;
 
 	const availableFields = $derived(
 		(mode === 'rule' ? RULE_CONDITION_FIELDS : CONDITION_FIELDS).filter(
