@@ -35,7 +35,7 @@ export function statementFileDate(file: string): string {
 	return /^\d{4}-\d{2}-\d{2}(T\d{6})?/.exec(path.basename(file))?.[0] ?? '';
 }
 
-/** The first version of an id wins, except Stripe rows, where the latest-dated file wins. */
+/** The first version of an id wins, except Stripe/HelloAsso rows, where the latest-dated file wins. */
 export function mergeStatementTransactions(
 	byId: Map<string, StatementTransaction>,
 	file: string,
@@ -50,7 +50,7 @@ export function mergeStatementTransactions(
 			continue;
 		}
 		existing.sourceFiles.add(file);
-		if (format === 'stripe' && fileDate > existing.fileDate) {
+		if ((format === 'stripe' || format === 'helloasso') && fileDate > existing.fileDate) {
 			existing.transaction = transaction;
 			existing.fileDate = fileDate;
 			existing.format = format;

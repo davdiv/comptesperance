@@ -41,6 +41,10 @@ const stripePayouts = await readFile(
 	new URL('./csv/testdata/stripe-payouts-sample.csv', import.meta.url),
 	'utf8'
 );
+const helloasso = await readFile(
+	new URL('./csv/testdata/helloasso-sample.csv', import.meta.url),
+	'utf8'
+);
 
 let root: string;
 beforeEach(async () => {
@@ -306,6 +310,56 @@ it('identifies Stripe accounts by statement descriptors saved only on confirmati
 	);
 });
 
+it('identifies HelloAsso accounts by slug, merges later updates and supports upload groups', async () => {
+	const first = await csvAccount('helloasso', 'HelloAsso first', {
+		upload_groups: ['helloasso-uploaders']
+	});
+	const second = await csvAccount('helloasso', 'HelloAsso second');
+	await expect(importCsvFile(null, helloasso, { root })).rejects.toThrow(m.import_pick_account());
+
+	const user = writer();
+	const { key, identifiers } = await preview(first.id, helloasso, user);
+	expect(identifiers).toEqual(['xxx']);
+	const imported = await importCsvFile(first.id, helloasso, {
+		root,
+		user,
+		confirm: 'save',
+		confirmationKey: key
+	});
+	expect(imported.path).toMatch(
+		/^accounts\/helloasso-first\/statements\/2026-12-22-[a-f0-9]{16}\.csv$/
+	);
+	expect((await readStoredAccountById(first.id, root))?.account.helloasso_slugs).toEqual(['xxx']);
+
+	const uploader = session('comptes-readonly, helloasso-uploaders');
+	expect(canUploadCsv(uploader, (await readStoredAccountById(first.id, root))!.account)).toBe(true);
+	expect(canUploadCsv(uploader, (await readStoredAccountById(second.id, root))!.account)).toBe(
+		false
+	);
+
+	const [header, ...rows] = helloasso.trim().split('\n');
+	const refundedRow = rows[0].replace(';Payé;Non;;', ';Remboursé;Oui;24/12/2026;');
+	const newer = [
+		header,
+		'201299999;103799999;10,00;25/12/2026 10:00:00;Payé;Non;;New;Payer;new@example.com;;;;;Event;Billetterie;Paiement unique;10,00;;;;;Carte bancaire;https://www.helloasso.com/associations/xxx/evenements/yyy/paiement-attestation/201299999;;;;;;FRA;',
+		refundedRow
+	].join('\n');
+	await expect(importCsvFile(null, newer, { root, user: uploader })).resolves.toMatchObject({
+		duplicate: false,
+		added: 2,
+		updated: 1,
+		unchanged: 0,
+		path: expect.stringContaining(`accounts/${first.id}/statements/2026-12-25-`)
+	});
+
+	await expect(updateAccount(second.id, { helloasso_slugs: [' XXX '] }, root)).rejects.toThrow(
+		m.import_helloasso_conflict()
+	);
+	await expect(importCsvFile(second.id, helloasso, { root })).rejects.toThrow(
+		m.import_helloasso_conflict()
+	);
+});
+
 it('rejects an otherwise valid statement with neither a statement date nor transactions', async () => {
 	const { id } = await csvAccount('sumup', 'SumUp');
 	const [header] = sumup.split('\n');
@@ -321,7 +375,9 @@ it('requires a configured CSV format and rejects the wrong format in either dire
 		['ccp', sumup],
 		['sumup', ccp],
 		['stripe', sumup],
-		['ccp', stripe]
+		['ccp', stripe],
+		['helloasso', stripe],
+		['stripe', helloasso]
 	] as const) {
 		const { id } = await csvAccount(csv_format);
 		await expect(importCsvFile(id, content, { root })).rejects.toThrow(m.import_wrong_format());

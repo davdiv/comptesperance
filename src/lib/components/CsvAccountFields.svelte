@@ -9,7 +9,12 @@
 </script>
 
 {#snippet listField(
-	name: 'sumup_emails' | 'stripe_descriptors' | 'stripe_sync_groups' | 'upload_groups',
+	name:
+		| 'sumup_emails'
+		| 'stripe_descriptors'
+		| 'helloasso_slugs'
+		| 'stripe_sync_groups'
+		| 'upload_groups',
 	label: string,
 	help: string
 )}
@@ -54,6 +59,12 @@
 			'stripe_sync_groups',
 			m.account_stripe_sync_groups(),
 			m.account_stripe_sync_groups_help()
+		)}
+	{:else if format === 'helloasso'}
+		{@render listField(
+			'helloasso_slugs',
+			m.account_helloasso_slugs(),
+			m.account_helloasso_slugs_help()
 		)}
 	{/if}
 	{@render listField('upload_groups', m.account_upload_groups(), m.account_upload_groups_help())}
