@@ -106,25 +106,34 @@ The app image has a Docker healthcheck; Traefik also has a ping healthcheck. Use
 
 ## Configuration reference
 
-| Variable                                                 | Default                                                           | Purpose                                                                      |
-| -------------------------------------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `DATA_REPO_PATH`                                         | `/data` in image, `./data` in dev                                 | Git data repository (source of truth).                                       |
-| `CACHE_DB_PATH`                                          | `/cache/comptes.sqlite` in image, `./.data/comptes.sqlite` in dev | Disposable SQLite cache.                                                     |
-| `AUTH_DISABLED`                                          | unset/false                                                       | Local-only writer mode; never enable in production.                          |
-| `AUTH_LOGOUT_URL`                                        | unset in app, Compose local Authelia logout                       | Sign-out endpoint; the app appends `rd=<app origin>`.                        |
-| `AUTH_PROFILE_URL`                                       | unset in app, Compose local Authelia settings                     | Optional **Profile & security** link target.                                 |
-| `AUTH_READWRITE_GROUP`                                   | `comptes-readwrite`                                               | Authelia group allowed to write.                                             |
-| `AUTH_READONLY_GROUP`                                    | `comptes-readonly`                                                | Authelia group allowed to read.                                              |
-| `GIT_AUTHOR_NAME` / `GIT_AUTHOR_EMAIL`                   | `comptes app` / `comptes@app.local`                               | Legacy-named settings that control the git committer outside request scope.  |
-| `MAX_EVIDENCE_BYTES`                                     | `26214400` (25 MiB)                                               | Per-file evidence/document limit.                                            |
-| `BODY_SIZE_LIMIT`                                        | `100M` in Compose/image                                           | adapter-node total request-body limit.                                       |
-| `ORIGIN`                                                 | unset                                                             | Public origin for direct HTTP use of the Node server.                        |
-| `TZ`                                                     | `Europe/Paris` in image                                           | Time zone for local times and PDF timestamps.                                |
-| `AUTHELIA_SESSION_SECRET`                                | local demo value                                                  | Authelia session secret; set a random value in production.                   |
-| `AUTHELIA_IDENTITY_VALIDATION_RESET_PASSWORD_JWT_SECRET` | local demo value                                                  | Authelia reset-password token secret; set a random value in production.      |
-| `AUTHELIA_STORAGE_ENCRYPTION_KEY`                        | local demo value                                                  | Authelia storage encryption key; set 64 random hex characters in production. |
+| Variable                                                 | Default                                                           | Purpose                                                                       |
+| -------------------------------------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `DATA_REPO_PATH`                                         | `/data` in image, `./data` in dev                                 | Git data repository (source of truth).                                        |
+| `CACHE_DB_PATH`                                          | `/cache/comptes.sqlite` in image, `./.data/comptes.sqlite` in dev | Disposable SQLite cache.                                                      |
+| `AUTH_DISABLED`                                          | unset/false                                                       | Local-only writer mode; never enable in production.                           |
+| `AUTH_LOGOUT_URL`                                        | unset in app, Compose local Authelia logout                       | Sign-out endpoint; the app appends `rd=<app origin>`.                         |
+| `AUTH_PROFILE_URL`                                       | unset in app, Compose local Authelia settings                     | Optional **Profile & security** link target.                                  |
+| `AUTH_READWRITE_GROUP`                                   | `comptes-readwrite`                                               | Authelia group allowed to write.                                              |
+| `AUTH_READONLY_GROUP`                                    | `comptes-readonly`                                                | Authelia group allowed to read.                                               |
+| `GIT_AUTHOR_NAME` / `GIT_AUTHOR_EMAIL`                   | `comptes app` / `comptes@app.local`                               | Legacy-named settings that control the git committer outside request scope.   |
+| `MAX_EVIDENCE_BYTES`                                     | `26214400` (25 MiB)                                               | Per-file evidence/document limit.                                             |
+| `BODY_SIZE_LIMIT`                                        | `100M` in Compose/image                                           | adapter-node total request-body limit.                                        |
+| `ORIGIN`                                                 | unset                                                             | Public origin for direct HTTP use of the Node server.                         |
+| `TZ`                                                     | `Europe/Paris` in image                                           | Time zone for local times and PDF timestamps.                                 |
+| `STRIPE_API_KEYS_FILE`                                   | unset                                                             | JSON file of Stripe API keys by name; Stripe API sync is disabled when unset. |
+| `AUTHELIA_SESSION_SECRET`                                | local demo value                                                  | Authelia session secret; set a random value in production.                    |
+| `AUTHELIA_IDENTITY_VALIDATION_RESET_PASSWORD_JWT_SECRET` | local demo value                                                  | Authelia reset-password token secret; set a random value in production.       |
+| `AUTHELIA_STORAGE_ENCRYPTION_KEY`                        | local demo value                                                  | Authelia storage encryption key; set 64 random hex characters in production.  |
 
 Compose only passes variables it references. Set app-only variables such as `TZ` or `GIT_AUTHOR_NAME`/`GIT_AUTHOR_EMAIL` under the `app` service's `environment` in your deployment copy.
+
+To enable Stripe API sync, create a JSON file mapping key names of your choice to Stripe API keys, keep it outside the data repository, mount it read-only into the `app` container and set `STRIPE_API_KEYS_FILE` to its path:
+
+```json
+{ "association": "rk_live_..." }
+```
+
+A restricted key with Read access to Charges, Customers, Balance and Payouts is enough. Each Stripe account then names its entry in `stripe_key_name` (see below).
 
 ## Data, backups and upgrades
 
@@ -153,9 +162,13 @@ There is no automatic migration or legacy-format compatibility layer for older d
 
 ## CSV imports and pending bank transactions
 
-The `/import` page accepts CCP and SumUp CSV statements. CSV accounts declare their expected `csv_format`; choose the target account explicitly or use **Auto** to resolve it from the saved CCP account number or SumUp email addresses. Auto import refuses ambiguous or unknown accounts. If a statement contains identifiers not yet saved on the selected account, a read-write user in edit mode is asked whether to save them or import once without saving; upload-group users can import but cannot save identifiers.
+The `/import` page accepts CCP and SumUp CSV statements, and Stripe payments (`unified_payments.csv`) and payouts exports. CSV accounts declare their expected `csv_format`; choose the target account explicitly or use **Auto** to resolve it from the saved CCP account number, SumUp email addresses or Stripe statement descriptors (`stripe_descriptors`). Auto import refuses ambiguous or unknown accounts. If a statement contains identifiers not yet saved on the selected account, a read-write user in edit mode is asked whether to save them or import once without saving; upload-group users can import but cannot save identifiers.
 
 General writers in edit mode can import to any CSV account. Other signed-in users can import only to accounts whose `upload_groups` include one of their Authelia groups. Authorization is checked before parsing the uploaded file.
+
+When a statement's date format is ambiguous, the importer asks for it and saves the choice in `statement_date_formats`.
+
+Stripe accounts with a `stripe_key_name` that exists in `STRIPE_API_KEYS_FILE` show a **Sync** button that fetches charges, fees, refunds and payouts from the Stripe API and stores them as a JSON snapshot under `statements/`. General writers in edit mode can sync any Stripe account; other signed-in users can sync only accounts whose `stripe_sync_groups` include one of their Authelia groups. `upload_groups` do not grant sync access.
 
 Statements are stored unmodified under the account's `statements/` directory. New imports are named `<statement-or-latest-transaction-date>-<content-hash>.csv`; importing identical content into the same account is idempotent and reports the already stored statement instead of duplicating rows. Content-based fingerprints also preserve checkpoint ignore decisions when the same statement appears under another filename. Rows parsed from statements are immutable; corrections, classifications, evidence and allocations live in annotations.
 
@@ -215,8 +228,9 @@ The git data repository is the source of truth; SQLite is disposable and rebuilt
 
 - `config/app.json`: `{ "name": "Comptesperance" }`.
 - `config/categories.json`: `[{ "id": "dons", "name": "Dons", "kind": "income", "archived": false }]`; kind is `income` or `expense`.
+- `config/rules.json`: ordered import rules. Each rule has `id`, `name`, optional `enabled`, `conditions` (`text`, `pattern`, `account_id`, `third_party_id`, `direction`, `min_cents`, `max_cents`, `from_date`, `to_date`, `format`, `record_type`) and `set` (`third_party_id`, `category_id`, `payment_mode_id`, `project_id`, `excluded`). The first matching rule sets each field.
 - `config/payment-modes.json`: `[{ "id": "carte", "name": "Carte bancaire", "archived": false }]`. Missing config files are initialized with French defaults and committed. Settings edits each make one data-repository commit. Used entries can be archived but not deleted.
-- `accounts/<id>/account.json` contains an `account` object with `id`, `name`, `source`, optional `notes` and timestamps. CSV accounts also require `csv_format` (`ccp` or `sumup`) and can store `ccp_account_number`, `sumup_emails` and `upload_groups`. Manual accounts store their entries in top-level `transactions`; CSV accounts use top-level `transactions` only for manually created pending bank transactions and keep imported statements unchanged in `statements/`.
+- `accounts/<id>/account.json` contains an `account` object with `id`, `name`, `source`, optional `notes` and timestamps. CSV accounts also require `csv_format` (`ccp`, `sumup` or `stripe`) and can store `ccp_account_number`, `sumup_emails`, `stripe_descriptors`, `stripe_key_name`, `stripe_sync_groups` and `upload_groups`. Top-level `statement_date_formats` maps statement filenames to their date format. Manual accounts store their entries in top-level `transactions`; CSV accounts use top-level `transactions` only for manually created pending bank transactions and keep imported statements unchanged in `statements/`.
 - Optional top-level `checkpoints` in `account.json` store manual end-of-day balances: `[{ "id": "...", "date": "2026-10-02", "balance_cents": 20000, "note": "Cash count" }]`. They are available for both manual and CSV accounts. Statement checkpoints are derived only in SQLite from every CCP header date and balance; SumUp has none. Optional initial balance/date on account creation creates one manual checkpoint in the same data-repository commit.
 - `reference_checkpoint` optionally stores the checkpoint ID used as the balance anchor. Without a valid reference, the oldest non-ignored checkpoint is the fallback anchor (statement checkpoints win same-date ties, then checkpoint ID order). Current balance is that anchor plus non-excluded transactions on later calendar days; without any checkpoint it starts at zero. Writers can select another non-ignored checkpoint as the reference. Importing a CCP statement preserves the effective pre-import anchor by saving it when needed. Every checkpoint is reconciled against the anchor; recorded minus computed differences on non-ignored checkpoints are warnings.
 - In edit mode, CSV checkpoints can be ignored or restored on the account page; ignored rows stay visible with their computed balance and difference but never anchor balances or produce reconciliation warnings. `ignored_statement_checkpoints` in `account.json` stores SHA-256 fingerprints of normalized CSV contents. Re-importing identical contents, even under another filename, preserves the decision; restoring any identical copy restores all of them. Each ignore/restore mutation makes one data commit. Manual checkpoints remain deletable.
